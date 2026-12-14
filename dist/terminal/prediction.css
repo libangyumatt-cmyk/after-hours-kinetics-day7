@@ -1,0 +1,19 @@
+.pred-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:14px}
+.pred-steps ol,.pred-answer ol{padding-left:1.35em;margin:0}
+.pred-steps li,.pred-answer li{padding-left:3px;margin-bottom:.55em}
+.pred-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:12px}
+.pred-controls label{display:block;font-weight:650;margin-bottom:4px}
+.pred-controls :is(select,input){display:block;width:100%;min-width:0;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-variant-numeric:tabular-nums;padding:4px 9px}
+.pred-calc{color:var(--accent);font-variant-numeric:tabular-nums;margin-top:6px;font-weight:650;line-height:1.6}
+#pred-chart{display:block;width:100%;height:auto;margin:7px 0 0}
+#pred-chart text{font:14px system-ui,sans-serif;fill:var(--axis)}
+.pred-practice,.pred-answer{margin-top:12px}
+.pred-practice table{max-width:550px}
+.pred-practice table :is(th,td){text-align:right;padding:.45em .65em}
+.pred-practice table :is(th,td):first-child{text-align:left}
+.pred-question{margin:12px 0 4px}
+.pred-actions{display:flex;flex-wrap:wrap;gap:6px 8px}
+.pred-answer :is(ol,p){margin-top:9px}
+#pred-reset{margin-top:11px}
+@media(max-width:720px){.pred-work{grid-template-columns:1fr}.pred-page .start-next{align-items:flex-start;flex-direction:column}}
+@media(max-width:370px){.pred-page .context{gap:5px}.pred-page .context img{width:18px;height:18px}.pred-page .context span:first-child{gap:5px}.pred-page .case-nav{gap:3px 8px}}

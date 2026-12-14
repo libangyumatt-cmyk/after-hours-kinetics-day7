@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101015"><meta name="description" content="Work at a 3D night-shift kinetics bench. Prepare two tubes, collect samples, and interpret your own measurements.">
+<title>After Hours · A 3D Kinetics Lab</title>
+<link rel="stylesheet" href="lab.css?v=53">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171620'/%3E%3Cpath d='M7 7h8m-7 0v14a3 3 0 0 0 6 0V7m4 0h8m-7 0v14a3 3 0 0 0 6 0V7' fill='none' stroke='%23d3c5ea' stroke-width='1.6'/%3E%3C/svg%3E">
+<script src="kinetics.js" defer></script><script src="bench-core.js?v=6" defer></script><script src="run.js?v=13" defer></script><script src="book-review.js?v=1" defer></script><script src="course-core.js?v=35" defer></script><script src="day-one.js?v=2" defer></script><script src="terminal/prediction-core.js?v=30" defer></script><script src="terminal/design-core.js" defer></script><script src="terminal/sequence-core.js?v=2" defer></script><script src="terminal/branch-core.js" defer></script><script src="bench-prediction.js?v=30" defer></script><script src="bench-design.js?v=50" defer></script><script src="bench-sequence.js?v=29" defer></script><script src="bench-branch.js?v=49" defer></script><script src="bench-manual-sequence.js" defer></script><script src="bench-day-four.js?v=28" defer></script><script src="desk-sheets.js?v=33" defer></script><script src="desk-folio.js?v=43" defer></script><script src="ink-motion.js?v=35" defer></script><script src="leaf-curl.js?v=3" defer></script><script src="bench-lessons.js?v=54" defer></script><script src="notebook-figures.js?v=2" defer></script><script src="bench-replay.js?v=50" defer></script><script src="lab.js?v=50" defer></script><script src="course-ui.js?v=46" defer></script>
+<script src="paper-projection.js?v=36" defer></script>
+<script src="scene.js?v=50" type="module"></script>
+</head>
+<body>
+<main class="shell">
+  <header class="top"><span class="brand"><i></i>KINETICS LAB</span><span class="edition">AFTER HOURS / KINETICS LAB</span></header>
+  <section class="hero">
+    <div><p class="eyebrow">ROOM 03 <b>·</b> REVERSIBLE KINETICS</p><h1>After Hours<span>.</span></h1></div>
+    <fieldset class="modes"><legend>Bench mode</legend><label><input type="radio" name="mode" value="guided" checked> Guided</label><label><input type="radio" name="mode" value="lab"> Lab mode</label></fieldset>
+  </section>
+  <div class="layout">
+    <div class="mainbench">
+      <section id="viewport" class="viewport" data-scene="calendar" aria-label="3D laboratory">
+        <nav id="replay" aria-label="Replay checkpoints" hidden>
+          <strong>Replay to</strong><div id="replay-stages"></div>
+          <span id="replay-status" role="status"></span>
+        </nav>
+        <div id="stage" class="stage">
+          <div id="fallback" class="fallback"><div><span>CONTROL / B+</span><p id="renderer-note">Opening the 3D laboratory…</p></div></div>
+          <div id="markers" aria-label="Bench objects"></div>
+          <div id="wall-days" aria-label="Experiment calendar" hidden></div>
+          <section id="desk-under-sheet" class="desk-sheet" aria-hidden="true" inert hidden>
+            <header class="desk-header"><div><p id="desk-under-serial"></p><h2 id="desk-under-title"></h2></div><div class="folio-tools"><button id="desk-under-ledger" type="button" tabindex="-1" hidden>Table</button></div></header>
+            <div id="desk-under-body" class="desk-body"></div>
+          </section>
+          <section id="desk-sheet" class="desk-sheet" aria-labelledby="desk-title" hidden>
+            <header class="desk-header" data-page-grip><div><p id="desk-serial"></p><h2 id="desk-title" tabindex="-1">Calculation desk</h2></div><div class="folio-tools"><button id="folio-ledger" type="button" hidden>Table</button><button id="desk-recalculate" type="button" hidden>Recalculate</button></div></header>
+            <div id="desk-body" class="desk-body"></div>
+            <div id="folio-measure" class="desk-body" aria-hidden="true" inert></div>
+            <span id="desk-status" class="sr" role="status"></span>
+            <button id="folio-forward" class="sr folio-next-key" type="button" hidden aria-label="Set this sheet aside">›</button>
+          </section>
+          <section id="archive-sheet" class="desk-sheet" aria-hidden="true" hidden>
+            <header class="desk-header"><div><p id="archive-serial"></p><h2 id="archive-title"></h2></div></header>
+            <div id="archive-body" class="desk-body"></div>
+          </section>
+          <button id="desk-archive" type="button" aria-label="Bring back the previous sheet" hidden><span aria-hidden="true">›</span></button>
+        </div>
+        <div class="viewport-top"><span><i></i> <span id="view-zone">EXPERIMENT WALL</span></span><div class="view-actions"><button id="wall-calendar" type="button" aria-pressed="false">Calendar</button><button id="turn-room" type="button">Room view</button><button id="desk-close" type="button" hidden>Look up</button><button id="expand" type="button" aria-expanded="false">⛶ <span>Expand view</span></button></div></div>
+        <section id="terminal-panel" class="terminal-panel" aria-labelledby="terminal-title" hidden>
+          <header><div><p class="eyebrow" id="terminal-kicker">BENCH TERMINAL</p><h2 id="terminal-title">Experiment terminal</h2></div>
+            <div class="terminal-actions"><button id="terminal-notebook" type="button">Notebook</button><button id="terminal-close" type="button">Close</button></div></header>
+          <iframe id="terminal-frame" title="Interactive kinetics worksheet" referrerpolicy="same-origin"></iframe>
+        </section>
+        <div id="probe-notice" class="probe-notice" hidden role="status"><span class="probe-dots" aria-hidden="true"><i></i><i></i></span><span id="scan-label">Reading both vials</span><span id="scan-time"></span></div>
+        <div id="station" class="station" aria-label="Selected instrument" hidden></div>
+        <div class="viewport-bottom">
+          <nav aria-label="Camera positions" class="views">
+            <button type="button" data-view="room" aria-pressed="true">Room</button><button type="button" data-view="desk" id="desk-view" hidden>Calculation desk</button><button type="button" data-view="prep" aria-pressed="false">Stocks</button><button type="button" data-view="rack" aria-pressed="false">Rack</button><button type="button" data-view="vials" aria-pressed="false">Vials</button><button type="button" data-view="probe" aria-pressed="false">Probe</button><button type="button" data-view="window" aria-pressed="false">Window</button>
+          </nav>
+          <button id="book-in-view" class="book-in-view" type="button" aria-label="Pick up notebook from below the bench">Notebook</button>
+          <span class="look-help" id="look-help">Drag to look · Tap a bench object</span>
+        </div>
+        <div id="pip-controls" class="pip-controls" aria-label="Pipette dial" hidden>
+          <span class="pip-volume-fallback" id="pip-access-volume" aria-live="polite"></span>
+          <div class="pip-steppers"><button type="button" data-dial="50" aria-label="Increase pipette by 50 microliters">+</button><button type="button" data-dial="-50" aria-label="Decrease pipette by 50 microliters">−</button></div>
+          <div class="pip-steppers" id="pipette-fine" hidden><button type="button" data-dial="10" aria-label="Increase pipette by 10 microliters">+10</button><button type="button" data-dial="-10" aria-label="Decrease pipette by 10 microliters">−10</button></div>
+          <div class="pip-steppers"><button type="button" data-dial="250" aria-label="Increase pipette by 250 microliters">+250</button><button type="button" data-dial="-250" aria-label="Decrease pipette by 250 microliters">−250</button></div>
+          <button type="button" id="dose-volume" hidden>Set 150 μL</button><button type="button" id="sample-volume" hidden>Set 50 μL</button><button type="button" id="set-pipette">Set down</button>
+        </div>
+        <p id="tool-feedback" class="tool-feedback" aria-live="polite" hidden></p>
+        <div id="held-book" class="held-book" hidden>
+          <article class="open-book" aria-labelledby="notes-title">
+            <section class="book-leaf book-left">
+              <p class="eyebrow">WORKBENCH 01 / FIELD RECORD</p>
+              <h2 id="notes-title" tabindex="-1">Lab notebook</h2>
+              <p class="book-subtitle">After Hours · Room 03</p>
+              <div id="book-figure-left">
+                <figure id="book-figure" class="book-sketch" hidden>
+                  <figcaption id="book-figure-title"></figcaption>
+                  <label class="book-review-select" id="book-review-picker" hidden>Show comparison<select id="book-review-choice"></select></label>
+                  <svg id="book-figure-svg" aria-hidden="true"></svg>
+                  <div id="book-figure-legend" class="book-figure-legend" hidden></div>
+                  <p id="book-figure-caption"></p>
+                  <button id="book-toggle-review" type="button" hidden>Review last result</button>
+                </figure>
+              </div>
+              <p class="book-folio">KINETICS LAB / 03</p>
+            </section>
+            <div class="book-leaf book-right">
+              <header class="book-edge"><span>FIELD NOTES</span><button id="put-notes" type="button">Set down</button></header>
+              <nav class="book-tabs" aria-label="Notebook sections"><button data-tab="intro" aria-pressed="true">Experiment</button><button data-tab="plan" aria-pressed="false" hidden>Plan</button><button data-tab="log" aria-pressed="false">Operations</button><button data-tab="results" aria-pressed="false" hidden>Results</button><button data-tab="calc" aria-pressed="false">Calculations</button><button data-tab="measurements" aria-pressed="false" hidden>Measurements</button><button data-tab="conclusion" aria-pressed="false">Conclusion</button></nav>
+              <div class="book-pages" id="book-pages">
+    <section id="page-intro">
+      <section id="day-brief" hidden>
+        <p class="eyebrow notebook-day" id="day-heading"></p>
+        <h3 id="day-title" class="day-title"></h3>
+        <div id="book-figure-narrow"></div>
+        <div id="day-notes"></div>
+        <div id="day-assignment" class="day-assignment"><strong>What to do</strong><p id="day-task"></p></div>
+        <section id="terminal-plan">
+          <h3>Before you start</h3>
+          <label class="margin-notes" for="terminal-prediction">What do you expect, and why?
+          <textarea id="terminal-prediction" rows="2" maxlength="450" placeholder="Record a prediction or a question to test."></textarea></label>
+          <div class="day-actions"><button type="button" id="day-start">Start experiment</button><span id="day-save-state" role="status"></span></div>
+        </section>
+        <section id="bench-intro" hidden><button id="bench-intro-link" data-bench-go="rack">Go to the rack</button><details class="recipes"><summary>Review the original worksheet</summary><button id="bench-worksheet">Open worksheet</button></details></section>
+        <div id="day-review" class="day-review" hidden></div>
+      </section>
+      <div id="day-one-intro" hidden>
+        <h3>Same curve, different systems</h3>
+        <div class="experiment-models" aria-label="Candidate mechanisms">
+          <div><span>MODEL I · CLOSED</span><b>A ⇌ B</b><small>A + B is conserved between interventions. B can return to A.</small></div>
+          <div><span>MODEL II · OPEN</span><b>∅ → A → ∅</b><small>A is supplied and lost. B never enters the A balance.</small></div>
+        </div>
+        <h3>Bench protocol</h3>
+        <ol class="day-one-protocol">
+          <li>Start the identical tubes at the mixer. Use <strong>Advance to 5:00</strong> on the timer to stop at the dosing time.</li>
+          <li>Pipette <strong>150 μL solvent</strong> into Control. Give B+ the same volume of either <strong>B stock</strong> or <strong>solvent</strong>. Equal volumes give the same dilution in both tubes.</li>
+          <li>Choose how long to wait. Transfer <strong>50 μL</strong> from each tube into its matching vial. Sampling alone does not stop the reaction. Count each reaction age from mixing to quench, or to the <strong>A probe</strong> reading if the sample stays live.</li>
+          <li>Compare your measured difference in Calculations, then record your conclusion.</li>
+        </ol>
+        <label class="margin-notes" for="day-one-prediction">What will adding B do to A, and why? <small>Optional</small>
+          <textarea id="day-one-prediction" rows="2" maxlength="450" placeholder="Write a prediction before dispensing the first dose."></textarea>
+        </label>
+        <div class="day-actions"><button type="button" id="day-one-bench">Go to the bench</button><span id="day-one-prediction-state"></span></div>
+      </div>
+      <div id="physical-intro">
+      <h3>Where does C come from?</h3>
+      <p>Both models start with <strong>A ⇌ B</strong>. The difference is which species can make C directly.</p>
+      <div class="experiment-models" aria-label="Candidate mechanisms">
+        <div><span>MODEL I</span><b>A ⇌ B → C</b><small>B feeds C.</small></div>
+        <div><span>MODEL II</span><b>B ⇌ A → C</b><small>A feeds C.</small></div>
+      </div>
+      <h3>Why use two tubes?</h3>
+      <p>Give B+ more B than Control while keeping starting A and total volume the same. Compare <strong>ΔC = C<sub>B+</sub> − C<sub>Control</sub></strong> at the same reaction age. Both pathways can eventually make C from added B; how the response develops over time is the clue.</p>
+      <h3>Write your hypothesis <span id="forecast-round"></span></h3>
+      <p>Before mixing, note which model you expect, when you would stop or read the samples, and what result would change your mind. You can revise this until the probe starts.</p>
+      <form id="forecast-form" class="forecast-form">
+        <label for="forecast-model">Which model do you expect?<select id="forecast-model" required><option value="">Choose one</option><option value="I">Model I · B feeds C</option><option value="II">Model II · A feeds C</option><option value="unsure">No preference yet</option></select></label>
+        <div class="forecast-fields"><label for="forecast-age">Planned reaction age <small>min · optional</small><input id="forecast-age" type="number" inputmode="decimal" min=".1" max="120" step=".1" placeholder="e.g. 1.00"></label>
+        <label for="forecast-delta">Predicted ΔC <small>mM · optional</small><input id="forecast-delta" type="number" inputmode="decimal" min="-2" max="2" step="any" placeholder="e.g. +0.100"></label></div>
+        <label for="forecast-why">What do you expect to see, and why? <small>optional</small><textarea id="forecast-why" rows="3" maxlength="450" placeholder="What would make you reconsider your model?"></textarea></label>
+        <div class="forecast-foot"><button id="forecast-save" type="submit">Save hypothesis</button><p id="forecast-state" role="status">Optional. Your experiment is not locked to this plan.</p></div>
+      </form>
+      <details class="recipes" id="original-lesson"><summary>Review the original Level 7 worksheet</summary>
+        <p>Use the original model-prediction lesson and two-sample planning exercise on the terminal, or carry out the full paired experiment at the bench.</p>
+        <button id="day-worksheet" type="button">Open original worksheet</button>
+      </details>
+      </div>
+    </section>
+    <section id="page-plan" aria-labelledby="design-plan-title" hidden></section>
+    <section id="page-results" hidden aria-labelledby="design-results-title"></section>
+    <section id="page-log" hidden>
+      <div id="terminal-log" hidden><h3>Terminal record</h3><div id="terminal-log-content"></div><button id="log-terminal" type="button">Open terminal</button></div>
+      <section id="bench-log" hidden></section><div id="physical-log">
+      <h3>Run log <span id="entry-count"></span></h3>
+      <p id="no-log">Transfers, mix times, sampling, quench times, and probe readings appear here automatically.</p><ol id="log"></ol>
+      <label class="margin-notes">Your observations<textarea id="observations" rows="4" placeholder="Write down what you expected or noticed."></textarea></label>
+      </div>
+    </section>
+    <section id="page-measurements" hidden aria-labelledby="bench-measurements-title">
+      <h3 id="bench-measurements-title">Measurements</h3>
+      <p>Each row shows the probe reading and both model probabilities after that reading. Repeat measurements get their own rows.</p>
+      <button id="bench-measurements-toggle" data-bench-measurements-toggle type="button" hidden>Review last completed run</button>
+      <p id="bench-measurements-empty">No readings yet. Transfer an aliquot to the probe vial and read it to add a row.</p>
+      <table id="bench-measurements-table" hidden>
+        <caption id="bench-measurements-caption">Current run</caption>
+        <thead><tr><th scope="col">Sample</th><th scope="col">Reading<small>a.u.</small></th><th scope="col">Model I</th><th scope="col">Model II</th></tr></thead>
+        <tbody id="bench-measurements-body"></tbody>
+      </table>
+    </section>
+    <section id="page-calc" hidden>
+      <section id="day-one-calc" hidden aria-label="Day 1 calculations">
+        <h3>Compare your A readings</h3>
+        <p>Subtract Control from B+. At equal reaction ages the subtraction also cancels their common dilution.</p>
+        <div id="day-one-readings"></div>
+        <button type="button" id="day-one-subtract" disabled>Calculate ΔA</button>
+        <div id="day-one-difference" class="calculation" role="status" hidden></div>
+        <details class="recipes"><summary>Why an equal dose matters</summary><p>Each tube started with 1.000 mL at 1.000 mM A. Both receive 0.150 mL, so existing material is diluted by 1.000/1.150. Under the open model the source delivers the same amount of A per minute to both tubes; B does not affect it. Under the closed model, a B dose adds 0.261 mM B after dilution. Some can subsequently become A.</p></details>
+      </section>
+      <div id="twin-calc">
+      <h3>Solution preparation</h3>
+      <div id="recipe-results"></div>
+      <h3>Compare two probe readings</h3><p>Choose the two measurements to subtract. Each reading carries its effective reaction age.</p>
+      <div class="compare-form"><label>Sample<select id="calc-left" aria-label="Sample to subtract from"></select></label><span aria-hidden="true">−</span><label>Reference<select id="calc-right" aria-label="Reference to subtract"></select></label></div>
+      <button id="do-compare" type="button">Calculate ΔC and Δt</button><div id="difference" class="calculation" role="status" hidden></div>
+      <section class="probability-page" aria-labelledby="prob-title">
+        <h3 id="prob-title">Model probabilities</h3>
+        <p id="prob-intro">The model update uses B+ minus Control from one run. It compares that difference to the predictions at the measured reaction age.</p>
+        <div class="probability-controls"><label for="prob-run">Evidence pair<select id="prob-run" disabled></select></label><button id="do-prob" type="button" disabled>Calculate posterior</button></div>
+        <p id="prob-state" class="probability-result" role="status">Read both vials to unlock a probability update.</p>
+        <div id="prob-result" hidden></div>
+      </section>
+      </div>
+    </section>
+    <section id="page-conclusion" hidden><section id="bench-conclusion" hidden></section>
+      <div id="book-figure-compact-result"></div>
+      <section id="day-one-conclusion" hidden aria-label="Day 1 conclusion">
+        <h3>Which mechanism does your evidence support?</h3>
+        <p id="day-one-conclusion-note">Take two probe readings at the bench first.</p>
+        <form id="day-one-decide" class="day-one-decide" hidden>
+          <label for="day-one-answer">Your conclusion</label>
+          <select id="day-one-answer" required><option value="">Select one</option><option value="0">Model I · closed</option><option value="1">Model II · open</option><option value="2">Insufficient evidence</option></select>
+          <button type="submit">Log conclusion and reveal</button>
+        </form>
+        <div id="day-one-outcome" class="calculation" role="status" hidden></div>
+        <button id="day-one-retry" type="button" hidden>Set up fresh tubes</button>
+      </section>
+      <div id="twin-conclusion">
+      <h3>Mechanism record</h3><p><strong>I:</strong> A ⇌ B, B → C<br><strong>II:</strong> A ⇌ B, A → C</p>
+      <h3>Prediction vs. observation</h3><div id="forecast-comparison"><p>Read both vials to compare the result with your hypothesis.</p></div>
+      <p id="conclusion-status">Record a pair of readings to log a conclusion.</p>
+      <form id="interpret" hidden><label for="decision">Your conclusion</label><select id="decision" required><option value="">Select one</option><option value="0">I · B makes C directly</option><option value="1">II · B goes through A</option><option value="2">Not enough evidence</option></select><button type="submit">Log conclusion</button></form>
+      <button id="review" type="button" hidden>Open review</button><p id="outcome" hidden></p>
+      <details class="recipes"><summary>Simulation assumptions</summary><p>A stock and B stock are 2.00 mM. Mixing starts reaction kinetics in this simulation; drawing does not stop them. Virtual quenching stops them instantly without dilution. A live vial is measured at the probe time. Glass tints identify vessels, not C concentrations.</p></details>
+      </div>
+    </section>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+      <p id="phone-day-goal" class="phone-day-goal" aria-label="Today’s objective"></p>
+      <div id="day-strip" class="day-strip"><span id="day-strip-title"></span><span id="calendar-progress" aria-label="Calendar progress"></span><span id="day-complete" class="sr" role="status"></span><button id="strip-terminal" type="button" hidden>Open bench terminal</button></div>
+      <button id="open-notes" type="button" class="notebook-strip" aria-expanded="false" aria-controls="held-book">
+        <span class="notebook-icon" aria-hidden="true">▤</span><span><strong>Lab notebook</strong><small id="notes-summary">No entries yet</small></span><span class="notes-open">Pick up notebook</span>
+      </button>
+    </div>
+    <aside class="console" id="guided" aria-label="Guided shortcuts">
+      <p class="eyebrow">GUIDED / FIELD MANUAL</p><h2 id="phase-title"></h2><p id="phase-copy"></p>
+      <div id="shortcuts"></div>
+      <details class="recipes" id="recipe-help"><summary>Example recipes</summary><p><strong>Control:</strong> 250 μL A, 250 μL B, 800 μL solvent.</p><p><strong>B+:</strong> 250 μL A, 550 μL B, 500 μL solvent.</p><p>Match total volume and A stock volume, but vary B. The example is not the only valid recipe.</p></details>
+    </aside>
+  </div>
+  <footer class="bench-footer"><span>After Hours / Virtual bench</span><button type="button" id="reset" class="quiet" hidden>Reset experiment</button></footer>
+</main>
+
+
+</body>
+</html>

@@ -1,0 +1,11 @@
+.terminal-doc{color-scheme:dark;--bg:#171520;--sub:#c4baca;--page:#14131d;--ink:#eee8f0;--fg:#eee8f0;--muted:#c4baca;--card:#211e2c;--paper:#211e2c;--surface:#252131;--border:#504558;--line:#504558;--accent:#cfb6e9;--sel:#362943;--grid:#494056;--axis:#b8acc3;--a:#d1b7f0;--b:#a9d9ce;--observed:#f0dac4}
+.terminal-doc body{margin:0;background:#171520;color:#efe8f2}
+.terminal-doc .orbit-page{padding:10px clamp(9px,2.8vw,32px) 22px;margin:0 auto;max-width:970px}
+.terminal-doc .context,.terminal-doc .orbit-page>footer a[href="./"]{display:none}
+.terminal-doc .orbit-page :is(.heading,.snar-hero){margin:3px 0 10px;padding:9px 0 10px;border:0;border-bottom:1px solid #504558;border-radius:0;background:none}
+.terminal-doc .orbit-page :is(.heading,.snar-hero) h1{font:700 clamp(1.3rem,3.6vw,2rem)/1.14 system-ui;margin:4px 0;color:#f3edf6}
+.terminal-doc .orbit-page :is(.heading,.snar-hero) .lead{display:none}
+.terminal-doc .section{padding-block:12px;margin-top:0}
+.terminal-doc .orbit-page h2{font-size:1.14rem}
+.terminal-doc .terminal-note{margin-top:10px;color:#d4bbef}
+.terminal-doc a{overflow-wrap:anywhere}

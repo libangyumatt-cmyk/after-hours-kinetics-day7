@@ -1,0 +1,71 @@
+/* Common presentation for the English lab. The experiment logic and each
+   level's chart coordinates live in their existing files. */
+.orbit-page{max-width:1040px}
+.orbit-page .heading{
+  margin:24px 0 28px;
+  padding:clamp(20px,4.4vw,50px);
+  background:linear-gradient(130deg,var(--sel),var(--card) 84%);
+  border:1px solid var(--border);
+  border-radius:20px;
+}
+.orbit-page .heading h1{
+  max-width:22ch;
+  font-size:clamp(2rem,5.7vw,3.65rem);
+  line-height:1.08;
+  letter-spacing:-.048em;
+  text-wrap:balance;
+}
+.heading .lead{max-width:64ch;line-height:1.52}
+.lab-link{
+  display:inline-flex;align-items:center;min-height:44px;
+  margin-top:9px;font-weight:700;color:var(--accent);text-underline-offset:.18em;
+}
+.catalog .catalog-hero{padding-block:clamp(20px,4.4vw,50px)}
+.level-card{border-left:3px solid var(--a)}
+section[aria-labelledby="extra-title"] .level-card{border-left-color:var(--b)}
+.level-grid li:last-child:nth-child(odd){grid-column:auto}
+.level-kicker{flex-wrap:wrap;gap:4px 8px}
+.level-kicker span{border-radius:7px}
+.orbit-page h2{font-size:clamp(1.32rem,3vw,1.65rem);line-height:1.22;letter-spacing:-.025em}
+.orbit-page h3{line-height:1.28}
+.section{padding-block:clamp(18px,3.4vw,30px);scroll-margin-top:12px}
+.briefing p,.section>p,.section>details p{max-width:72ch}
+.briefing>p+p,.section>p+p{margin-top:9px}
+.section>.sub,.section>.briefing p{font-size:1rem;line-height:1.62}
+.section summary{text-underline-offset:.12em;line-height:1.4}
+.briefing details,.rev-example-card details{
+  margin-top:10px;padding:4px 12px;border:1px solid var(--border);
+  border-radius:10px;background:var(--card);
+}
+.briefing details p,.rev-example-card details p{margin:3px 0 9px}
+.model-card,.branch-cards .scheme,.stress-pair .surface{border-top:3px solid var(--a)}
+.model-card:nth-child(2),.branch-cards .scheme:nth-child(2),.stress-pair .surface:nth-child(2){border-top-color:var(--b)}
+.orbit-page input,.orbit-page select{min-width:0;max-width:100%}
+.orbit-page fieldset,.orbit-page .surface{min-width:0}
+.orbit-page input[type="radio"]{flex:none}
+.lab-table{max-width:100%;overflow-x:auto}
+.lab-table th,.lab-table td{padding:7px 8px;text-align:right}
+.lab-table th:first-child,.lab-table td:first-child{text-align:left}
+.lab-table table{font-variant-numeric:tabular-nums}
+.posterior-table td,.posterior-table th{white-space:normal}
+.legend{row-gap:6px}
+.start-next a{white-space:normal}
+.design-head{flex-wrap:wrap;gap:7px 12px}
+.reading .steps{flex:none}
+.branch-controls{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr)}
+@media(max-width:760px){
+  .orbit-page .heading{margin:14px 0 18px;border-radius:14px}
+  .orbit-page .context img{width:21px;height:21px}
+  .start-next{align-items:flex-start;flex-direction:column}
+  .orbit-page .legend{font-size:.9rem}
+}
+@media(max-width:560px){
+  .layout-main-support,.pred-work,.rev-workbench,.prob-grid,.branch-world,.design-grid{grid-template-columns:minmax(0,1fr)}
+  .branch-controls{grid-template-columns:minmax(0,1fr)}
+  .choices,.branch-choices{grid-template-columns:minmax(0,1fr)}
+  .orbit-page .model-flows{grid-template-columns:minmax(0,1fr)}
+  .orbit-page .reading-title small{display:block;margin-left:0}
+  .phase-rail li{font-size:.875rem;padding:7px 3px;line-height:1.3}
+  #chart text,#design-chart text,#seq-chart text,#pred-chart text,#branch-chart text,#rev-chart text,#stress-chart text,#example-chart text{font-size:16px}
+  .orbit-page .lab-table th,.orbit-page .lab-table td{padding:5px 4px}
+}

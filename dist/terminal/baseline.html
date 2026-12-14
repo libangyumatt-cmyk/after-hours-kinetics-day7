@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en" class="terminal-doc" data-experiment="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Two mechanisms fit the same curve. Design a simulated intervention and see what the data can distinguish.">
+<title>One Curve, Two Mechanisms | Kinetics Blind Lab</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="lab.css">
+<link rel="stylesheet" href="design.css">
+<script defer src="kinetics.js"></script>
+<script defer src="ui.js"></script>
+<script defer src="model-flow.js"></script>
+<script defer src="fresh-entry.js"></script>
+<link rel="stylesheet" href="lab-english.css">
+<link rel="stylesheet" href="bench-terminal.css">
+<script defer src="course-bridge.js"></script>
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to the experiment</a>
+<main id="main-content" class="orbit-page" tabindex="-1">
+<header class="context"><span><img alt="" src="icon.svg"> Kinetics Blind Lab</span><div class="case-nav"><span id="round">Run 1</span><a class="lab-nav" href="./">All levels</a></div></header>
+<header class="heading">
+<p class="eyebrow">KINETICS / CASE 01</p>
+<h1>One Curve, Two Mechanisms</h1>
+<p class="lead">You can change the system once. What would make the two mechanisms predict different outcomes?</p>
+<a class="lab-link" href="#intervention">Choose an intervention</a>
+</header>
+
+<section class="section" aria-labelledby="observed">
+<div class="layout-main-support">
+<div class="layout-primary surface plotbox">
+<h2 id="observed">Start with the data</h2>
+<p class="sub" id="plot-note">Initially A = 1 and B = 0. The probe measures only A.</p>
+<svg id="chart" viewBox="0 0 460 274" role="img" aria-labelledby="chart-title chart-desc">
+<title id="chart-title">Concentration of A over time</title><desc id="chart-desc">Open the table below the chart to see the numerical baseline readings.</desc>
+</svg>
+<div id="legend" class="legend"><span><i class="dot"></i>Baseline measurements</span></div>
+<div class="fit-controls"><button type="button" id="fit" class="secondary">Fit baseline</button>
+<p class="sub" id="fit-out" role="status" hidden></p></div>
+<details class="raw"><summary>View measurements</summary><div id="samples" class="tablewrap"></div></details>
+</div>
+<aside class="layout-secondary models" aria-labelledby="models">
+<div class="models-header">
+  <h2 id="models">Two candidate models</h2>
+  <button type="button" id="flow-toggle" class="secondary" aria-controls="model-flows">Play animation</button>
+</div>
+<div class="model-flows" id="model-flows">
+  <figure class="model-card">
+    <figcaption><p class="eyebrow">Model I · Closed system</p><h3>A ⇌ B</h3></figcaption>
+    <svg class="flow-figure" viewBox="0 0 240 118" role="img" aria-labelledby="closed-title closed-desc">
+      <title id="closed-title">Reversible conversion in a closed system</title>
+      <desc id="closed-desc">A and B interconvert inside a closed boundary, conserving their total amount.</desc>
+      <defs>
+        <marker id="closed-a-head" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 7 3.5 0 7Z" class="flow-a-fill"/></marker>
+        <marker id="closed-b-head" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 7 3.5 0 7Z" class="flow-b-fill"/></marker>
+      </defs>
+      <rect class="system-boundary" x="12" y="9" width="216" height="100" rx="15"/>
+      <text class="flow-caption" x="120" y="32">A + B conserved</text>
+      <circle class="node-a" cx="54" cy="70" r="20"/><text class="node-label" x="54" y="76">A</text>
+      <circle class="node-b" cx="186" cy="70" r="20"/><text class="node-label" x="186" y="76">B</text>
+      <path class="flow-arrow flow-a-stroke" d="M80 60H160" marker-end="url(#closed-a-head)"/>
+      <path class="flow-arrow flow-b-stroke" d="M160 80H80" marker-end="url(#closed-b-head)"/>
+      <circle class="flow-pulse flow-a-fill" cx="81" cy="60" r="4" style="--travel:70px;--delay:-.35s"/>
+      <circle class="flow-pulse flow-b-fill" cx="159" cy="80" r="4" style="--travel:-70px;--delay:-1.25s"/>
+    </svg>
+    <p>A and B interconvert within the vessel. Nothing enters or leaves.</p>
+  </figure>
+  <figure class="model-card">
+    <figcaption><p class="eyebrow">Model II · Open system</p><h3>Supply and loss of A</h3></figcaption>
+    <svg class="flow-figure" viewBox="0 0 240 118" role="img" aria-labelledby="open-title open-desc">
+      <title id="open-title">Constant input and first-order loss in an open system</title>
+      <desc id="open-desc">Arrows cross the boundary. A enters at a constant rate and leaves at a rate proportional to its concentration. B has no arrows.</desc>
+      <defs>
+        <marker id="open-a-head" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 7 3.5 0 7Z" class="flow-a-fill"/></marker>
+      </defs>
+      <rect class="system-boundary" x="85" y="9" width="70" height="100" rx="15"/>
+      <text class="flow-caption" x="43" y="31">Input</text>
+      <text class="flow-caption" x="197" y="31">Loss ∝ A</text>
+      <circle class="node-a" cx="120" cy="54" r="19"/><text class="node-label" x="120" y="60">A</text>
+      <circle class="node-b" cx="120" cy="91" r="12"/><text class="node-label node-small" x="120" y="96">B</text>
+      <path class="flow-arrow flow-a-stroke" d="M22 54H95" marker-end="url(#open-a-head)"/>
+      <path class="flow-arrow flow-a-stroke" d="M145 54H218" marker-end="url(#open-a-head)"/>
+      <circle class="flow-pulse flow-a-fill" cx="23" cy="54" r="4" style="--travel:63px;--delay:-.35s"/>
+      <circle class="flow-pulse flow-a-fill" cx="146" cy="54" r="4" style="--travel:63px;--delay:-1.25s"/>
+    </svg>
+    <p>More A means faster loss. B does not affect input or loss.</p>
+  </figure>
+</div>
+<p class="model-note">The animation shows the direction of flow, not the rate.</p>
+</aside>
+</div>
+</section>
+
+<section class="section" aria-labelledby="intervention">
+<h2 id="intervention">Choose one intervention</h2>
+<p class="sub">Intervene at t = 5 and keep measuring only A. Sampling times and vessel volume are the same for all three options.</p>
+<form id="plan" autocomplete="off">
+<fieldset><legend class="sr">Intervention</legend>
+<div class="choices">
+<label><input type="radio" name="choice" value="0" required><span><strong>Observe for longer</strong><small>Leave the sample alone and keep measuring A.</small></span></label>
+<label><input type="radio" name="choice" value="1"><span><strong>Swap equal amounts of A for B</strong><small>Decrease A by 0.30 and increase B by 0.30.</small></span></label>
+<label><input type="radio" name="choice" value="2"><span><strong>Add B only</strong><small>Increase B by 0.30 without changing A at the instant of addition.</small></span></label>
+</div>
+</fieldset>
+<p class="sub">Before running it, ask: Which option makes the two predictions for <em>A</em> diverge?</p>
+<button type="submit">Lock in and run</button>
+</form>
+</section>
+
+<section id="result" class="section" aria-labelledby="decision-title" hidden>
+<h2 id="decision-title" tabindex="-1">Your conclusion</h2>
+<p id="obs-summary" class="sub"></p>
+<form id="decide" autocomplete="off">
+<fieldset><legend class="sr">Choose the model better supported by the measurements</legend>
+<div class="choices">
+<label><input type="radio" name="guess" value="0" required><span><strong>Model I</strong><small>Closed and reversible</small></span></label>
+<label><input type="radio" name="guess" value="1"><span><strong>Model II</strong><small>Supply and loss</small></span></label>
+<label><input type="radio" name="guess" value="2"><span><strong>Insufficient evidence</strong><small>Both could explain the data</small></span></label>
+</div>
+</fieldset>
+<button type="submit">Submit and reveal</button>
+</form>
+<div role="status" id="debrief" class="surface debrief" hidden>
+<h3 id="outcome" tabindex="-1"></h3>
+<p id="explanation"></p>
+<p id="measurement" class="sub"></p>
+<details id="theory"><summary>Why can't the original curve distinguish them?</summary>
+<p>Both models can give A(t) = p + (1 − p)e<sup>−kt</sup>. In the closed system, p is the fraction of the total present as A at equilibrium and k is the sum of the two rate constants. In the open system, k is the loss rate constant for A and kp is its input rate.</p>
+<p>After an intervention, both models give an extra term ΔA·e<sup>−kΔt</sup>. Only the closed model also gives p·(ΔA + ΔB)·(1 − e<sup>−kΔt</sup>), which accounts for the change in total concentration.</p>
+</details>
+<div class="actions"><button id="compare" type="button" class="secondary">Compare with a random intervention</button><button id="next" type="button" class="secondary">Start a new run</button></div>
+<p id="score" class="sub" role="status" hidden></p>
+<p class="sub"><a class="lab-nav" href="prediction.html">Level 2: From Arrows to Readouts</a></p>
+</div>
+</section>
+<footer>Simulated data. Time and concentration are in arbitrary units. Measurement noise has standard deviation 0.02. Re-entering starts a fresh run.</footer>
+</main>
+</body>
+</html>

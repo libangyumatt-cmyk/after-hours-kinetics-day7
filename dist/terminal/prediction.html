@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" class="terminal-doc" data-experiment="2">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<meta name="description" content="Use reaction arrows, rate constants, and starting concentrations to predict a reading at a chosen time.">
+<title>From Arrows to Readouts | Kinetics Blind Lab</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="prediction.css">
+<script defer src="prediction-core.js"></script><script defer src="prediction-ui.js?v=2"></script><script defer src="fresh-entry.js"></script>
+<link rel="stylesheet" href="lab-english.css">
+<link rel="stylesheet" href="bench-terminal.css">
+<script defer src="course-bridge.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#worked">Skip to the worked example</a>
+<main class="orbit-page pred-page">
+<header class="context"><span><img alt="" src="icon.svg"> Kinetics Blind Lab</span><nav class="case-nav" aria-label="Level navigation"><a class="lab-nav" href="baseline.html">Level 1</a><a class="lab-nav" href="./">All levels</a></nav></header>
+<header class="heading">
+<p class="eyebrow">KINETICS / CASE 02</p><h1>From Arrows to Readouts</h1>
+<p class="lead">A reaction arrow alone cannot give you a concentration. You also need the rate, the starting concentrations, and the sampling time.</p>
+</header>
+<section class="section" id="worked" aria-labelledby="worked-title">
+<h2 id="worked-title">Work through one arrow: A → B</h2>
+<p class="sub">Assume an irreversible first-order reaction. For every unit of A consumed, one unit of B forms. Start with [A]₀ = 1.000 and [B]₀ = 0.</p>
+<div class="pred-work">
+<div class="surface pred-steps">
+<ol>
+<li><strong>Write the rate law.</strong> A is consumed at rate k[A], so d[A]/dt = −k[A].</li>
+<li><strong>Integrate to the sampling time.</strong> Separate variables and integrate: ln([A](t)/[A]₀) = −kt, so [A](t) = [A]₀e<sup>−kt</sup>.</li>
+<li><strong>Use the amount consumed to find the product.</strong> B has no other source or sink, so [B](t) = [A]₀ − [A](t).</li>
+</ol>
+<div class="pred-controls">
+<div><label for="pred-half">Half-life</label><select id="pred-half" autocomplete="off"><option value="1">1</option><option value="2" selected>2</option><option value="4">4</option></select></div>
+<div><label for="pred-time">Sampling time t</label><select id="pred-time" autocomplete="off"><option value="0">0</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option></select></div>
+</div>
+<p class="sub">The half-life sets the rate constant: k = ln(2) ÷ half-life.</p>
+</div>
+<div class="surface pred-plotbox">
+<h3>Noise-free predictions at the selected time</h3>
+<p id="pred-calc" class="pred-calc" role="status"></p>
+<svg viewBox="0 0 400 202" id="pred-chart" role="img" aria-label="The solid line shows A decaying, the dashed line shows B accumulating, and the dots mark the predictions at the selected time."></svg>
+<div class="legend"><span><i class="line"></i> [A]</span><span><i class="line b"></i> [B]</span></div>
+</div>
+</div>
+</section>
+<section class="section" id="try" aria-labelledby="try-title">
+<h2 id="try-title">Try it: What if you miss an arrow?</h2>
+<p class="sub">Now A can go to B or D. Both paths are irreversible and first order. The two hypotheses give different rate constants. Start with 1.000 A and no products.</p>
+<div class="surface pred-practice">
+<div class="lab-table"><table aria-label="Candidate rate constants">
+<thead><tr><th scope="col">Hypothesis</th><th scope="col">A → B</th><th scope="col">A → D</th></tr></thead>
+<tbody><tr><th scope="row">I</th><td>0.45</td><td>0.15</td></tr><tr><th scope="row">II</th><td>0.15</td><td>0.45</td></tr></tbody>
+</table></div>
+<p class="pred-question"><strong>How much B does each hypothesis predict at t = 2?</strong> Enter values to three decimal places.</p>
+<details id="pred-hint">
+<summary>Hint</summary>
+<p>Either pathway consumes A. Add the two rate constants to find how much A is consumed, then multiply by the fraction that goes to B.</p>
+</details>
+<form id="pred-quiz" autocomplete="off">
+<div class="pred-controls">
+<div><label for="pred-ans-one">Hypothesis I: predicted [B]</label><input id="pred-ans-one" type="number" step="any" min="0" max="1" inputmode="decimal" required></div>
+<div><label for="pred-ans-two">Hypothesis II: predicted [B]</label><input id="pred-ans-two" type="number" step="any" min="0" max="1" inputmode="decimal" required></div>
+</div>
+<div class="pred-actions"><button type="submit">Check predictions</button><button type="button" class="secondary" id="pred-show">Show the worked solution</button></div>
+</form>
+</div>
+<div id="pred-answer" class="surface pred-answer" hidden>
+<h3 id="pred-answer-title" tabindex="-1">Same A, different B</h3>
+<p id="pred-feedback"></p>
+<ol>
+<li>Both hypotheses consume A at (0.45 + 0.15)[A] = 0.60[A], so at t = 2 they leave <strong id="pred-common"></strong> A.</li>
+<li>The total A consumed is <strong id="pred-used"></strong>. Hypothesis I sends 0.45 ÷ 0.60 = 75% of that to B; hypothesis II sends only 25%.</li>
+<li>The predictions for B are <strong id="pred-b1"></strong> and <strong id="pred-b2"></strong> , respectively. Identical A curves do not imply identical B curves.</li>
+</ol>
+<p class="sub"><strong>A prediction is not a measurement.</strong> If you measured [B] = 0.190, it would fit hypothesis II better under the same measurement noise. The lab first predicts the reading under each candidate, then uses the measurement to check those predictions.</p>
+<button type="button" class="secondary" id="pred-reset">Reset</button>
+</div>
+</section>
+<aside class="start-next"><p>Now you can turn a mechanism into a prediction. What should you measure when you can't afford every reading?</p><a class="lab-nav" href="design.html">Level 3: A Six-Point Budget</a></aside>
+<footer>Teaching simulation. Rates and concentrations use arbitrary units. Re-entering resets the level.</footer>
+</main>
+</body>
+</html>

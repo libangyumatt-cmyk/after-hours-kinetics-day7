@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en" class="terminal-doc" data-experiment="7">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<meta name="description" content="When A and B interconvert, either pathway can lead to more C. Use two samples to tell direct and indirect routes apart.">
+<title>When Should You Sample? | Kinetics Blind Lab</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="branch.css"><link rel="stylesheet" href="posterior.css"><link rel="stylesheet" href="reversible.css">
+<script defer src="reversible-core.js"></script><script defer src="reversible-example.js"></script><script defer src="posterior-ui.js"></script><script defer src="reversible-plan.js"></script><script defer src="reversible-ui.js?v=2"></script><script defer src="fresh-entry.js"></script>
+<link rel="stylesheet" href="lab-english.css">
+<link rel="stylesheet" href="bench-terminal.css">
+<script defer src="course-bridge.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#experiment">Skip to the experiment</a>
+<main class="orbit-page reversible">
+<header class="context"><span><img alt="" src="icon.svg"> Kinetics Blind Lab</span><nav class="case-nav" aria-label="Level navigation"><a class="lab-nav" href="branch.html">Level 6</a><a class="lab-nav" href="./">All levels</a></nav></header>
+<header class="heading">
+<p class="eyebrow">KINETICS / CASE 07</p><h1>When Should You Sample?</h1>
+<p class="lead">If B can turn back into A, does extra C after a B spike still mean that C came directly from B?</p>
+<a class="lab-link" href="#rev-example">Start with the worked example</a>
+</header>
+<section class="section rev-models" aria-labelledby="models-title">
+<h2 id="models-title">Two candidate mechanisms</h2>
+<p class="sub">Both models have reversible A ⇌ B, and C never converts back. With no spike and equal starting amounts of A and B, the two models give exactly the same C curve at the same rate settings.</p>
+<div class="branch-cards">
+<article class="surface scheme rev-scheme">
+<h3><span>Model I</span> B directly forms C</h3>
+<svg viewBox="0 0 230 104" class="route" role="img" aria-label="Model I: A and B interconvert; B irreversibly forms C.">
+<path class="edge" d="M51 31H82 M84 45H53 M124 38H166"/><path class="tip" d="M77 26l8 5-8 5 M57 40l-8 5 8 5 M161 33l8 5-8 5"/>
+<circle class="a" cx="30" cy="38" r="17"/><circle class="b" cx="104" cy="38" r="17"/><circle class="c" cx="190" cy="38" r="17"/>
+<text x="30" y="38">A</text><text x="104" y="38">B</text><text x="190" y="38">C</text>
+</svg>
+</article>
+<article class="surface scheme rev-scheme">
+<h3><span>Model II</span> Only A forms C</h3>
+<svg viewBox="0 0 230 104" class="route" role="img" aria-label="Model II: A and B interconvert; A irreversibly forms C.">
+<path class="edge" d="M51 31H82 M84 45H53 M47 50L108 77"/><path class="tip" d="M77 26l8 5-8 5 M57 40l-8 5 8 5 M104 70l7 8-10 2"/>
+<circle class="a" cx="30" cy="38" r="17"/><circle class="b" cx="104" cy="38" r="17"/><circle class="c" cx="130" cy="84" r="17"/>
+<text x="30" y="38">A</text><text x="104" y="38">B</text><text x="130" y="84">C</text>
+</svg>
+</article>
+</div>
+</section>
+
+<section class="section" id="rev-example" aria-labelledby="rev-example-title">
+<h2 id="rev-example-title">Work out a model prediction</h2>
+<p class="sub">As in Level 2, turn the arrows into rate equations and integrate to get concentrations. Here you only need to track the difference between tubes, not every concentration in both.</p>
+<div class="surface rev-example-card">
+<ol class="rev-example-steps">
+<li><strong>Set the initial conditions.</strong> Δ means B-spiked tube minus control tube. Immediately after the spike, ΔA = 0, ΔB = 0.400, and ΔC = 0.</li>
+<li><strong>Identify the source of C.</strong> For the demo, both directions of A ⇌ B have rate constant k = 0.50 and the exit into C has q = 1.00. In Model I, dΔC/dt = qΔB; in Model II, dΔC/dt = qΔA. Neither ΔC jumps at the spike, but the initial slopes are 0.400 and 0, respectively.</li>
+<li><strong>Calculate at a time you choose.</strong> As A and B interconvert, the slope changes. Solve for the remaining ΔA and ΔB, then use ΔC = 0.400 − ΔA − ΔB for the noise-free prediction.</li>
+</ol>
+<form class="rev-example-form" id="rev-example-form" autocomplete="off">
+<div><label for="rev-example-time">Demo time t</label><input type="number" id="rev-example-time" value="0.75" min="0" max="40" step="any" inputmode="decimal" required></div>
+<button type="submit">Calculate predictions</button>
+</form>
+<p id="rev-ex-at" class="rev-example-status" role="status"></p>
+<div class="lab-table"><table class="rev-example-table" aria-label="Noise-free concentration differences between the B-spiked tube and control">
+<thead><tr><th scope="col">Candidate</th><th scope="col">ΔA</th><th scope="col">ΔB</th><th scope="col">Predicted ΔC</th></tr></thead>
+<tbody id="rev-example-rows"></tbody>
+</table></div>
+<p class="sub">These are demo rates, not those drawn for the blind test. Calculations don't use up samples. Rounded values may not add up exactly.</p>
+<details>
+<summary>How do the rate equations give these predictions?</summary>
+<p>A ⇌ B contributes k(ΔB − ΔA) to A and the opposite to B. Model I also removes qΔB from B, while Model II removes qΔA from A.</p>
+<p>Let S = ΔA + ΔB be the part not yet converted to C. Either model gives S″ + (2k + q)S′ + kqS = 0. For this spike, S(0) = 0.400. Model I gives S′(0) = −0.400q; Model II gives S′(0) = 0.</p>
+<p>S is a weighted sum of two decaying exponentials rather than the one in Level 2. The decay constants in the demo are <span id="rev-ex-rates"></span>. The initial slope sets their weights. Then use 0.400 − S(t) to get ΔC.</p>
+</details>
+</div>
+</section>
+
+<section class="section" id="experiment" aria-labelledby="experiment-title">
+<h2 id="experiment-title">Design a paired sample</h2>
+<p class="sub">Use two fresh tubes per measurement: add 0.400 B to one and the same volume of blank solution to the other. Measure C at the same time in both and subtract. You can sample twice, at a different time or as a repeat.</p>
+<details><summary>Use Level 2 to choose a time</summary>
+<p>Think back to the example. What do both models predict just after the spike? What happens after a long wait? Find a time when the predictions have room to separate.</p>
+</details>
+<section class="surface rev-notebook" aria-labelledby="rev-notebook-title">
+<div class="rev-plan-head"><h3 id="rev-notebook-title" tabindex="-1">Plan before you see the data</h3><span class="rev-notebook-chip" id="rev-plan-state">Not locked</span></div>
+<form id="rev-notebook" autocomplete="off">
+<p class="sub">Pick two sampling times. The first is fixed once you start. The second is a plan you can keep, revise, or drop after seeing the first reading.</p>
+<div class="rev-setup">
+<div><label for="rev-first">First sample</label><select required id="rev-first"></select></div>
+<div><label for="rev-second">Tentative second sample</label><select required id="rev-second"></select></div>
+</div>
+<p class="rev-timeline-label">Time after the B spike <span>(log scale; filled = first, open = second)</span></p>
+<svg id="rev-timeline" viewBox="0 0 360 62" role="img" aria-label="Tentative sampling times on a logarithmic time axis"></svg>
+<fieldset class="rev-forecast">
+<legend>Sketch your expected first ΔC reading</legend>
+<p class="sub">Set a rough range, not a single number. It can cover both models if you think they'll overlap. You can use the worked example above for scale, but the blind batch uses different rates.</p>
+<div class="rev-setup">
+<div><label for="rev-forecast-low">Low <output for="rev-forecast-low" id="rev-low-value">0.00</output></label><input type="range" id="rev-forecast-low" min="-0.15" max="0.55" step="0.01" value="0"></div>
+<div><label for="rev-forecast-high">High <output for="rev-forecast-high" id="rev-high-value">0.40</output></label><input type="range" id="rev-forecast-high" min="-0.15" max="0.55" step="0.01" value="0.40"></div>
+</div>
+<div class="rev-band" aria-hidden="true"><i id="rev-band-draft"></i></div>
+<div class="rev-band-scale" aria-hidden="true"><span>−0.15</span><span>ΔC</span><span>+0.55</span></div>
+</fieldset>
+<label for="rev-change-condition">What would make you change the second time? <span class="rev-optional">(optional)</span></label>
+<input type="text" id="rev-change-condition" maxlength="180" placeholder="A short note to your future self">
+<div class="rev-notebook-actions"><button type="submit">Lock my plan</button><button id="rev-skip-plan" type="button" class="secondary">Explore without a plan</button></div>
+</form>
+<div id="rev-locked-plan" hidden>
+<p id="rev-plan-times"></p>
+<p id="rev-plan-range"></p>
+<div class="rev-band rev-band-read" aria-hidden="true"><i id="rev-band-locked"></i><b id="rev-band-reading" hidden></b></div>
+<p class="sub" id="rev-locked-reading" hidden></p>
+<p class="sub" id="rev-plan-condition" hidden></p>
+<button type="button" id="rev-edit-plan" class="secondary">Edit before sampling</button>
+</div>
+</section>
+<div class="rev-workbench" id="rev-workbench" hidden>
+<form id="rev-plan" class="surface rev-plan" autocomplete="off">
+<div class="rev-plan-head"><h3 id="rev-next-decision" tabindex="-1">Choose when to sample</h3><p id="rev-budget" role="status">2 samples left</p></div>
+<label for="rev-time">Time after the B spike</label>
+<select id="rev-time" required>
+<option value="" selected>Select a time</option>
+<option value="0.08">0.08</option>
+<option value="0.35">0.35</option>
+<option value="1.2">1.20</option>
+<option value="3.8">3.80</option>
+<option value="28">28.00</option>
+</select>
+<p class="sub" id="rev-adapt-note" aria-live="polite" hidden></p>
+<p class="sub">Noise SD is 0.045 per tube, or about 0.064 for the paired difference.</p>
+<button id="rev-run" type="submit">Take one sample</button>
+</form>
+<div class="surface rev-chart-box">
+<h3>How much extra C formed?</h3>
+<p class="sub" id="rev-chart-note">Dots are the B-spiked reading minus the control reading. Error bars show ±1 standard deviation.</p>
+<svg id="rev-chart" viewBox="0 0 420 222" role="img" aria-label="Time after the spike on a log scale (horizontal) and the paired difference (vertical)"></svg>
+<div id="rev-legend" class="legend" hidden><span><i class="line"></i>Model I</span><span><i class="line b"></i>Model II</span></div>
+</div>
+</div>
+<div id="rev-data" class="rev-data" hidden>
+<h3>Raw readings</h3>
+<div class="lab-table"><table>
+<thead><tr><th scope="col">Time</th><th scope="col">Control [C]</th><th scope="col">B-spiked [C]</th><th scope="col">Difference ΔC</th></tr></thead><tbody id="rev-rows"></tbody>
+</table></div>
+
+<section class="surface posterior-panel" aria-labelledby="live-posterior-title">
+<h3 id="live-posterior-title">Model probabilities</h3>
+<p class="sub">The second update combines both readings rather than using only the latest. The table keeps both updates so you can compare.</p>
+<div class="lab-table"><table class="posterior-table" aria-labelledby="live-posterior-title">
+<thead><tr><th scope="col">Evidence</th><th scope="col">Model I</th><th scope="col">Model II</th></tr></thead>
+<tbody id="posterior-steps"></tbody>
+</table></div>
+<p class="sub">Support requires at least 80%. These probabilities depend on the current candidates and noise assumptions.</p>
+<div id="posterior-status" class="sr" role="status"></div>
+</section>
+</div>
+</section>
+
+<section class="section" id="rev-judge" aria-labelledby="judge-title" hidden>
+<h2 id="judge-title">Enough evidence to decide?</h2>
+<p class="sub">You can submit after one sample. If the evidence is weak, try another measurement.</p>
+<form id="rev-verdict" autocomplete="off">
+<fieldset>
+<legend class="sr">Which model do the readings support?</legend>
+<div class="choices branch-choices">
+<label><input type="radio" name="guess" value="0" required><span><strong>Model I</strong><small>B directly forms C</small></span></label>
+<label><input type="radio" name="guess" value="1"><span><strong>Model II</strong><small>Only A forms C</small></span></label>
+<label><input type="radio" name="guess" value="2"><span><strong>Insufficient evidence</strong><small>Withhold judgment</small></span></label>
+</div>
+</fieldset>
+<button type="submit">Submit and reveal</button>
+</form>
+</section>
+
+<section class="section" id="rev-result" aria-labelledby="rev-result-title" hidden>
+<h2 id="rev-result-title" tabindex="-1">Review: Did you catch the difference?</h2>
+<p class="sub" id="rev-answer"></p>
+<div class="surface rev-review">
+<p id="rev-posterior" class="rev-posterior"></p>
+<p id="rev-evidence"></p>
+<div id="rev-plan-review" class="rev-plan-review" hidden><h3>Plan vs. what you did</h3><p id="rev-review-timing"></p><p id="rev-review-range"></p><p id="rev-review-condition" hidden></p></div>
+<h3>Why isn't earlier or later always better?</h3>
+<p>Neither model gives an instant jump in C. If B forms C directly, extra C accumulates from the start with a nonzero slope. If only A forms C, extra B first has to become A, so the initial slope is zero. Very early, the absolute difference can be too small to see through the noise. Very late, nearly all of the extra B has become extra C under either model.</p>
+<details>
+<summary>How do predictions become posteriors?</summary>
+<p>Level 2 found the product by subtracting the unreacted amount. That still works here, but A and B interconvert, so calculate both differences and use ΔC = 0.400 − ΔA − ΔB.</p>
+<p>Each mechanism starts at 50%, with three equally weighted rate settings. Predict ΔC at each sampling time for each candidate, then calculate normal likelihoods with SD √2 × 0.045. The pairs use fresh tubes, so multiply the likelihoods conditional on the same model and rate setting. Sum the weights for each mechanism and normalize. The absolute readings aren't counted again.</p>
+<p id="rev-rate-note"></p>
+</details>
+</div>
+<div class="branch-end"><button id="rev-again" type="button" class="secondary">Start a new run</button><a class="lab-nav" href="stress.html">Bonus: check a model on new data</a><a class="lab-nav" href="./">Back to all levels</a></div>
+</section>
+<footer>Teaching simulation. Both models use symmetric first-order A ⇌ B. Noise can give negative readings near zero. Re-entering starts a fresh run.</footer>
+</main>
+</body>
+</html>

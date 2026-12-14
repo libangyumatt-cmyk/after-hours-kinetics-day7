@@ -1,0 +1,7 @@
+.posterior-panel{margin-top:16px}
+.posterior-panel .posterior-table{width:100%;max-width:none;margin:8px 0}
+.posterior-panel .posterior-table :is(th,td){text-align:right;padding:7px 10px}
+.posterior-panel .posterior-table :is(th,td):first-child{text-align:left}
+.posterior-table tbody th{font-weight:600}
+.posterior-table tbody tr:last-child{color:var(--accent);background:var(--sel);font-weight:750}
+.posterior-panel p.sub{font-size:.94rem}

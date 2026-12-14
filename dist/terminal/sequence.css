@@ -1,0 +1,28 @@
+.actions-panel legend{padding:0;font-weight:700;font-size:.95rem}
+#action-list{margin:10px 0;display:grid;gap:6px}
+#action-list button{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:5px}
+#action-list small{font-size:.84rem;font-weight:500;color:var(--sub);text-align:right}
+#action-list button:first-child:not(:disabled){border-color:var(--accent)}
+#stop{border-top:1px solid var(--border);padding-top:12px;margin-top:10px}
+.belief-wrap{margin:13px 0 0}
+.belief-labels{display:flex;justify-content:space-between;gap:8px;font-size:.92rem;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.belief-labels span:last-child{color:var(--b)}
+.belief{height:9px;border-radius:20px;background:var(--b);overflow:hidden;margin:5px 0}
+.belief i{display:block;height:100%;background:var(--a);width:50%}
+#seq-chart{display:block;width:100%;height:auto;margin:8px 0 0}
+#seq-chart text{font-family:inherit;fill:var(--axis);font-size:14px;font-variant-numeric:tabular-nums}
+#history{max-height:320px;overflow:auto;margin-top:6px}
+#history td,#history th{text-align:right}
+#history td:first-child,#history th:first-child{text-align:left}
+#result-info{margin:8px 0 0}
+.bench-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 4px}
+.bench-controls select{min-height:44px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--border);border-radius:8px;padding:4px 7px}
+.bench-controls button{margin:0}
+#bench-data{margin:9px 0;overflow:auto}
+#bench-data table th:first-child,#bench-data table td:first-child{text-align:left}
+#bench-data table th:last-child,#bench-data table td:last-child{text-align:right}
+#bench-data table tbody th{font-weight:650}
+@media(max-width:440px){.bench-controls label{flex-basis:100%}.bench-controls button{flex:1}}
+
+.last-reading{display:none}
+@media(max-width:760px){.last-reading{display:block;padding:6px 8px;margin-top:8px;border-radius:8px;background:var(--sel);font-size:.89rem;color:var(--accent);font-variant-numeric:tabular-nums}}

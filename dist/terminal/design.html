@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" class="terminal-doc" data-experiment="3">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Choose an intervention, sampling times, and a reference under a limited budget to distinguish two kinetic models.">
+<title>A Six-Point Budget | Kinetics Blind Lab</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="design.css">
+<script defer src="design-core.js"></script><script defer src="design-ui.js?v=2"></script>
+<script defer src="fresh-entry.js"></script>
+<link rel="stylesheet" href="lab-english.css">
+<link rel="stylesheet" href="bench-terminal.css">
+<script defer src="course-bridge.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to the experiment</a>
+<main class="orbit-page" id="main-content" tabindex="-1">
+<header class="context"><span><img alt="" src="icon.svg"> Kinetics Blind Lab</span><nav class="case-nav" aria-label="Level navigation"><a class="lab-nav" href="prediction.html">Level 2</a><a class="lab-nav" href="./">All levels</a></nav></header>
+<header class="heading">
+<p class="eyebrow">KINETICS / CASE 03</p>
+<h1>A Six-Point Budget</h1>
+<p class="lead">Dose the sample, choose sampling times, or measure a reference. Six points won't buy everything.</p>
+<a class="lab-link" href="#design-title">Go to the experiment</a>
+</header>
+<aside class="start-next"><p>Next time, you won't need to plan every reading up front. Choose the next measurement after each result, or stop when you've seen enough.</p><a class="lab-nav" href="sequence.html">Level 4: Measure, Then Decide</a></aside>
+<section class="section briefing" aria-labelledby="brief">
+<h2 id="brief">This time, the instrument has a bias</h2>
+<p>The two models are the same as before: closed A ⇌ B, or an open system with input and loss of A and no role for B. They have the same baseline. You can add B at <b>t = 5</b> and then measure A.</p>
+<p>In each run, the instrument adds <strong>the same unknown offset</strong> to all new readings (standard deviation 0.085). Each reading also has independent random noise (standard deviation 0.030). For 2 points, measure a separate reference with known concentration 0.400 and the same offset.</p>
+<details><summary>Use Level 2 to choose measurements</summary>
+<p>Pick an intervention and sampling time. What A would each mechanism predict for that exact experiment? Look for a gap large enough to stand out against the noise, then decide how to spend your six points.</p>
+</details>
+<details><summary>View model assumptions</summary><p>Both models give A(t) = 0.4 + 0.6e<sup>−0.5t</sup> without intervention. In the closed model, the rate constants for A → B and B → A are 0.30 and 0.20. In the open model, the input rate and loss rate constant are 0.20 and 0.50. Volume stays fixed; both errors are normally distributed with mean zero.</p></details>
+</section>
+<section class="section" aria-labelledby="design-title">
+<div class="design-grid">
+<div class="surface">
+<div class="design-head"><h2 id="design-title">Design the experiment</h2><span class="budget" role="status" aria-live="polite" id="budget"></span></div>
+<form id="design" autocomplete="off">
+<fieldset id="dose-field"><legend>Intervention</legend><div id="doses" class="dose-grid"></div></fieldset>
+<fieldset id="read-field"><legend>Number of readings</legend><div id="readings"></div></fieldset>
+<p class="sub" id="plan-note">Choose at least one measurement of A. You can't add readings after running the plan.</p>
+<button id="run" type="submit" aria-describedby="plan-note">Lock in and run</button>
+</form>
+</div>
+<div class="surface" id="data-panel">
+<h2 id="data-title" tabindex="-1">Measurements</h2>
+<p id="data-note" class="sub">The dashed line is the known baseline without intervention. Selected sampling times appear below the plot.</p>
+<svg id="design-chart" viewBox="0 0 410 244" role="img" aria-labelledby="plot-title plot-desc">
+<title id="plot-title">A concentration and sampling times</title><desc id="plot-desc">The sampling plan and readings are also listed below the chart.</desc></svg>
+<p id="plot-legend" class="plot-legend sub"></p>
+<p id="plan-label" class="plan-label"></p>
+<div id="raw-data" hidden></div>
+<form id="verdict" autocomplete="off" hidden>
+<fieldset><legend>Which model does the evidence support?</legend>
+<div class="choices answer-options">
+<label><input type="radio" name="guess" value="0" required><span><strong>Model I</strong><small>Closed and reversible</small></span></label>
+<label><input type="radio" name="guess" value="1"><span><strong>Model II</strong><small>Open, with input and loss</small></span></label>
+<label><input type="radio" name="guess" value="2"><span><strong>Insufficient evidence</strong><small>Withhold judgment</small></span></label>
+</div>
+</fieldset>
+<button type="submit">Submit conclusion</button>
+</form>
+</div>
+</div>
+</section>
+<section class="section" id="debrief" aria-labelledby="debrief-title" hidden>
+<h2 id="debrief-title" tabindex="-1">Experiment review</h2>
+<p id="honesty" class="sub"></p>
+<div class="score-grid" id="score-grid"></div>
+<p class="sub">The score is the theoretical fraction correct if you reran this plan many times and always picked the more likely model. It is not the probability that your conclusion in this particular run is right.</p>
+<details id="review-details"><summary>See the best plan and why it works</summary><p id="winner"></p><p>Repeats at the same time reduce independent noise but leave the common offset. Subtracting readings at different times or using a known reference can cancel the common offset.</p><p>The score averages over the unknown offset and measures how well every affordable plan separates the predictions. The random comparator weights equally all plans that use exactly six points.</p></details>
+<button type="button" class="secondary" id="again">Try another plan</button>
+</section>
+<footer>Simulated data. Re-entering starts a fresh run.</footer>
+</main>
+</body>
+</html>

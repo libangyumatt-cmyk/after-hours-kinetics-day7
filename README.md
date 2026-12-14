@@ -1,26 +1,34 @@
-# After Hours · When Should You Sample?
+# After Hours · A 3D Kinetics Lab
 
-A standalone edition of Day 7 from Kinetics Blind Lab. The two candidate mechanisms both allow A ⇌ B; one produces C directly from B, the other from A. Choose when to sample so the two mechanisms make meaningfully different predictions.
+[Open the lab](https://libangyumatt-cmyk.github.io/after-hours-kinetics-day7/). No account or installation required.
 
-## Play
+Choose an experiment on the lab’s wall calendar. Use the pipette, timer and probe at the bench, or work through equations at the side desk. The notebook records operations and observations separately so you can compare the evidence with your hypothesis. **Guided** offers shortcuts; **Lab mode** keeps the work on the bench. Finished experiments are crossed off on the calendar. Progress is stored in the current browser.
 
-Download and open [`index.html`](index.html) in a current browser. The single file includes the 3D room, simulation, and notebook; no server, login, or network connection is required. WebGL 2 enables the rendered room. If it is unavailable, use the bench controls.
+| Day | Experiment |
+| --- | --- |
+| 1 | One Curve, Two Mechanisms |
+| 2 | From Arrows to Readouts |
+| 3 | A Six-Point Budget |
+| 4 | Measure, Then Decide |
+| 5 | Where Do the Probabilities Come From? |
+| 6 | Where Does C Come From? |
+| 7 | When Should You Sample? |
+| 8 | The Better Model Can Still Be Wrong |
+| 9 | Is the Amine Just a Reactant? |
 
-1. Open the lab notebook to read the experiment and optionally save a hypothesis.
-2. Use the pipette and labeled stocks to make **Control** and **B+** with the same initial A and total volume, but extra B in B+. Mix both and advance the bench timer.
-3. Set the pipette to **50 μL**, draw one sample from each tube, and dispense each into its matching vial. Use matched effective reaction ages (quench both together, or read both live).
-4. Read the vials with the **C probe**. In the notebook, compare concentrations, calculate the model probabilities, and record your conclusion. Try a second sampling time if the result is inconclusive.
+## Run locally
 
-**Guided** shows shortcuts and example recipes. **Lab mode** lets you work through the scene directly. The probe displays simulated readings rather than spectrometer data; room props, virtual quenching and the instrument are teaching models, not instructions for a real laboratory.
-
-## Editable source
-
-Download and extract `after-hours-day7-source.zip` if the repository shows only the flat offline edition. The editable source is under `dist/`, with local Three.js assets in `dist/vendor/`. No package installs are needed.
+Serve the repository over HTTP for the browser’s JavaScript modules. All scene assets and simulation code are included; no package installation is required. WebGL 2 enables the rendered lab. The bench controls remain available if WebGL is unavailable.
 
 ```sh
-python3 -m http.server --directory dist 8000   # open http://localhost:8000
+python3 -m http.server 8000  # then open http://localhost:8000/
 node --test tests/*.test.cjs
-python3 scripts/build-offline.py             # regenerate the root index.html
 ```
 
-Three.js 0.180.0 and its vendored geometry utilities are distributed under their [MIT notice](THIRD_PARTY_LICENSES.txt). That notice does not assign licensing terms to the experiment's original source or content.
+The previous [standalone, offline Day 7 edition](https://github.com/libangyumatt-cmyk/after-hours-kinetics-day7/tree/902e304e6d4ad5b330b5b61b94edd302e596390d) is preserved in the repository history.
+
+## Credits
+
+- The virtual lab uses [Three.js 0.180.0](https://github.com/mrdoob/three.js/tree/r180) under the [MIT license](THIRD_PARTY_LICENSES.txt).
+- Day 9 uses a plotted subset of the numerical concentration readings from **Dalland, Atkins, Schrecker and Hii (2026)**, [paper](https://doi.org/10.1039/D6RE00214E) ([CC BY 4.0 article](https://spiral.imperial.ac.uk/entities/publication/b0366e21-707f-4365-9e79-ee382132cf35)) and [C1_E1 workbook](https://github.com/ddalland/SAKE/blob/7d729e4504508b433cd02e6d033e05a6b5a93a5d/SAKE%20datasets/C1_E1.xlsx). The plotted subset, fitted curves and errors were prepared for this teaching project. The original workbook is not bundled.
+- The workbench and instruments are simulations, not instructions for a real laboratory.

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" class="terminal-doc" data-experiment="8">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<meta name="description" content="Freeze predictions for a fresh experiment and see whether the favored model passes.">
+<title>The Better Model Can Still Be Wrong | Kinetics Blind Lab</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="stress.css">
+<script defer src="reversible-core.js"></script><script defer src="posterior-ui.js"></script><script defer src="stress-core.js"></script><script defer src="stress-ui.js?v=2"></script><script defer src="fresh-entry.js"></script>
+<link rel="stylesheet" href="lab-english.css">
+<link rel="stylesheet" href="bench-terminal.css">
+<script defer src="course-bridge.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#explore-title">Skip to the experiment</a>
+<main class="orbit-page stress">
+<header class="context"><span><img alt="" src="icon.svg"> Kinetics Blind Lab</span><nav class="case-nav" aria-label="Level navigation"><a class="lab-nav" href="reversible.html">Level 7</a><a class="lab-nav" href="./">All levels</a></nav></header>
+<header class="heading">
+<p class="eyebrow">KINETICS / MODEL CHECK</p><h1>The Better Model Can Still Be Wrong</h1>
+<p class="lead">Use B-spike data to compare the two candidates from Level 7. Then try a different intervention to see whether they can predict new data.</p>
+<a class="lab-link" href="#explore-title">Go to the experiment</a>
+</header>
+<section class="section" aria-labelledby="candidate-title">
+<h2 id="candidate-title">The same two candidates</h2>
+<div class="stress-pair">
+<div class="surface"><p class="eyebrow">Model I</p><h3>B forms C</h3><p class="sub">A ⇌ B; B → C</p></div>
+<div class="surface"><p class="eyebrow">Model II</p><h3>A forms C</h3><p class="sub">A ⇌ B; A → C</p></div>
+</div>
+</section>
+<section class="section" aria-labelledby="explore-title">
+<h2 id="explore-title">First test a B spike</h2>
+<p class="sub">Add 0.400 B to one tube and the same volume of blank solution to the other. Measure C at the same time and subtract. Take one or two readings; repeats are allowed.</p>
+<div class="stress-pair">
+<form id="stress-plan" class="surface" autocomplete="off">
+<p class="eyebrow" id="stress-budget" role="status">2 samples left</p>
+<label class="stress-label" for="stress-time">Sampling time after the B spike</label>
+<select id="stress-time" required><option value="" selected>Choose a time</option><option value="0.2">0.20</option><option value="0.8">0.80</option><option value="1.6">1.60</option><option value="25">25.00</option></select>
+<div class="stress-actions"><button id="stress-run" type="submit">Measure the B spike</button></div>
+</form>
+<div id="stress-evidence" class="surface" hidden>
+<h3>Evidence from the B spike</h3>
+<div class="lab-table"><table aria-label="B-spike readings and model probabilities">
+<thead><tr><th scope="col">Time</th><th scope="col">ΔC</th><th scope="col">Model I</th><th scope="col">Model II</th></tr></thead>
+<tbody id="stress-observations"></tbody>
+</table></div>
+<p class="sub">The posterior compares only these two candidates. They start at 50% each. Each row includes every reading taken so far.</p>
+<button id="stress-freeze" type="button">Lock predictions for an A spike</button>
+</div>
+</div>
+</section>
+<section id="stress-holdout" class="section" aria-labelledby="hold-title" hidden>
+<h2 id="hold-title" tabindex="-1">Test the A spike without refitting</h2>
+<p class="sub">Use fresh samples. Spike 0.400 A instead and measure C at t = 0.80. Use the mean ΔC across six pairs to check the predictions.</p>
+<div class="surface stress-check">
+<h3>Predictions locked for the new experiment</h3>
+<div class="lab-table"><table aria-label="Prediction intervals for the held-out experiment">
+<thead><tr><th scope="col">Model</th><th scope="col">Predicted mean</th><th scope="col">95% prediction interval</th><th scope="col">Mean inside?</th></tr></thead>
+<tbody id="stress-bands"></tbody>
+</table></div>
+<svg id="stress-chart" viewBox="0 0 420 138" role="img" aria-label="Two prediction intervals for the A spike. After reveal, a vertical marker shows the measured mean."></svg>
+<p class="sub">The rule is set before the reading. If the new mean is outside a model's interval, it fails this check. The intervals account for rate uncertainty and noise in the six pairs.</p>
+<button type="button" id="stress-reveal">Reveal the A-spike result</button>
+<div id="stress-readout" hidden>
+<p class="stress-reading" id="stress-mean" role="status"></p>
+<details><summary>See the differences for all six pairs</summary><p id="stress-raw"></p></details>
+</div>
+</div>
+<form id="stress-verdict" autocomplete="off" hidden>
+<fieldset>
+<legend>Under the rule you set in advance, how many models passed?</legend>
+<div class="choices">
+<label><input required type="radio" name="pass" value="2"><span><strong>Both passed</strong></span></label>
+<label><input type="radio" name="pass" value="1"><span><strong>One passed</strong></span></label>
+<label><input type="radio" name="pass" value="0"><span><strong>Neither passed</strong></span></label>
+</div>
+</fieldset>
+<button type="submit">Submit and reveal the generating mechanism</button>
+</form>
+</section>
+<section id="stress-result" class="section" aria-labelledby="stress-result-title" hidden>
+<h2 id="stress-result-title" tabindex="-1">Review: Relative support is not a passing test</h2>
+<p class="stress-feedback" id="stress-feedback"></p>
+<div class="surface stress-check">
+<h3>Both pathways to C were present</h3>
+<p>The simulation uses A ⇌ B, plus A → C and B → C. One single-path model can look convincing after the B spike. Switching to an A spike makes the missing route more apparent.</p>
+<p>If both intervals include the new reading, this test doesn't distinguish the models. If neither does, check both models or the noise assumptions rather than choosing the model with the higher posterior. In a real experiment, that alone would not prove that two pathways exist.</p>
+<details><summary>How are the prediction intervals calculated?</summary><p>Within each model, weight the three rate settings from Level 7 by their B-spike likelihoods. Predict A-spike ΔC for each setting. The tube noise SD is 0.020, so the difference has SD √2 × 0.020 and the mean of six pairs has that SD divided by √6. Mix the three normal distributions using their weights and take the 2.5th and 97.5th percentiles. The A-spike data never change the rates.</p></details>
+</div>
+<div class="stress-actions"><button id="stress-reset" type="button" class="secondary">Start over</button><a class="lab-nav" href="snar.html">Try the real-data challenge</a><a class="lab-nav" href="./">Back to all levels</a></div>
+</section>
+<footer>Fixed teaching simulation. Concentration and time are in arbitrary units. Re-entering resets the challenge.</footer>
+</main>
+</body>
+</html>

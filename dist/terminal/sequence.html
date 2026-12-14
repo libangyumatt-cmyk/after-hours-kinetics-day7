@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" class="terminal-doc" data-experiment="4">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<meta name="description" content="Level 4: Choose how to measure after each reading and compare adaptive and fixed sampling.">
+<title>Measure, Then Decide | Kinetics Blind Lab</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="sequence.css">
+<script defer src="sequence-core.js"></script><script defer src="sequence-ui.js?v=2"></script>
+<script defer src="fresh-entry.js"></script>
+<link rel="stylesheet" href="lab-english.css">
+<link rel="stylesheet" href="bench-terminal.css">
+<script defer src="course-bridge.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to the experiment</a>
+<main class="orbit-page" id="main-content" tabindex="-1">
+<header class="context"><span><img alt="" src="icon.svg"> Kinetics Blind Lab</span><nav class="case-nav" aria-label="Level navigation"><a class="lab-nav" href="design.html">Level 3</a><a class="lab-nav" href="./">All levels</a></nav></header>
+<header class="heading">
+<p class="eyebrow">KINETICS / CASE 04</p><h1>Measure, Then Decide</h1>
+<p class="lead">Let each reading guide your next move. If the evidence is strong enough, save your remaining budget.</p>
+<a class="lab-link" href="#run-title">Go to the experiment</a>
+</header>
+<section class="section briefing" aria-labelledby="brief">
+<h2 id="brief">Decide one reading at a time</h2>
+<p>The candidates are still closed A ⇌ B and open A with input and loss. The system already received 0.40 B at <b>t = 5</b>, at no sampling cost. Spend 1 point for a reading at t = 6, then pick a new time, measure a known reference, or stop.</p>
+<p>Each run has an unknown fast or slow rate and a single instrument offset shared by every reading. One reading rarely tells you whether you're seeing the mechanism, the rate, or the offset.</p>
+<details><summary>Use Level 2 to pick the next reading</summary>
+<p>After the first reading, would another time separate the predictions of the candidates that still look plausible? If the offset is the main uncertainty, a known reference is more informative than another look at the same curve.</p>
+</details>
+<details><summary>View model and noise assumptions</summary><p>The baseline is 0.4 + 0.6e<sup>−kt</sup>. The rate k is 0.24 or 0.70, and all four mechanism–rate combinations start equally likely. After the B spike, only Model I gains a term of 0.16(1 − e<sup>−k(t−5)</sup>). The offset and individual noise are independent and normally distributed with mean zero and standard deviations 0.085 and 0.030. The reference concentration is 0.400.</p></details>
+</section>
+<section class="section" aria-labelledby="run-title">
+<div class="design-grid">
+<div class="surface actions-panel">
+<div class="design-head"><h2 id="run-title" tabindex="-1">Next measurement</h2><span id="budget" class="budget" role="status"></span></div>
+<p class="sub" id="action-note"></p><p id="last-reading" class="last-reading" role="status" hidden></p><div id="action-list"></div>
+<form id="stop" autocomplete="off" hidden>
+<fieldset><legend>Or stop now</legend>
+<div class="choices answer-options">
+<label><input type="radio" name="guess" value="0" required><span><strong>Model I</strong><small>Closed and reversible</small></span></label>
+<label><input type="radio" name="guess" value="1"><span><strong>Model II</strong><small>Open, with input and loss</small></span></label>
+<label><input type="radio" name="guess" value="2"><span><strong>Insufficient evidence</strong><small>Withhold judgment</small></span></label>
+</div>
+</fieldset>
+<button type="submit">Stop and submit</button>
+</form>
+</div>
+<div class="surface evidence-panel">
+<h2>Current evidence</h2>
+<p class="sub">Readings update immediately. The reference does not advance the reaction clock or count as a reaction sample.</p>
+<div class="belief-wrap">
+<div class="belief-labels"><span id="belief-i"></span><span id="belief-ii"></span></div>
+<div class="belief" id="belief" role="img" aria-label="Model probabilities"><i id="belief-bar"></i></div>
+<p class="sub">The calculation accounts for both candidate rates and the unknown instrument offset. <a class="lab-nav" href="probability.html">How are these probabilities calculated? See Level 5</a></p>
+</div>
+<svg id="seq-chart" viewBox="0 0 400 192" role="img" aria-labelledby="seq-plot-title seq-plot-desc"><title id="seq-plot-title">Reaction readings for this run</title><desc id="seq-plot-desc">Measurements are plotted at their sampling times. Exact readings appear below.</desc></svg>
+<p class="sub" id="history-note">No measurements yet.</p><div id="history" hidden></div>
+</div>
+</div>
+</section>
+<section class="section" id="results" aria-labelledby="result-title" hidden>
+<div class="design-head"><h2 id="result-title" tabindex="-1">Run results</h2><button id="again" type="button" class="secondary">Start a new run</button></div>
+<p id="result-info"></p>
+<p class="sub">Any one run can come down to luck. Compare the strategies on another batch of simulations below.</p>
+<p class="sub"><a class="lab-nav" href="probability.html">Level 5: Where Do the Probabilities Come From?</a></p>
+</section>
+<section class="section" aria-labelledby="bench-title">
+<h2 id="bench-title">Compare strategies</h2>
+<p class="sub">All three strategies see the same test cases and use the same noise assumptions. One follows a fixed plan; one can stop early; the adaptive one can also choose a different next measurement.</p>
+<form id="benchmark" autocomplete="off" class="bench-controls">
+<label for="threshold">Probability threshold for stopping</label>
+<select id="threshold" name="threshold" autocomplete="off" aria-label="Probability threshold for stopping"><option value=".85">85%</option><option value=".90">90%</option><option value=".95">95%</option><option value=".98">98%</option><option value=".99" selected>99%</option></select>
+<button type="submit" class="secondary">Compare three strategies</button>
+</form>
+<p id="bench-progress" role="status" class="sub"></p><div id="bench-data" hidden></div>
+<details><summary>How are the strategies compared?</summary>
+<p>The fixed plan measures at t = 6, t = 8, the reference, then t = 14, spending all 6 points. The early-stop version follows that order but stops when either model reaches the threshold. The adaptive plan also starts at t = 6. Until it reaches the threshold, it chooses the measurement expected to reduce uncertainty the most per point spent.</p>
+<p>At the end, all three choose the higher-probability model, even when they never reach the threshold. Abstentions do not count as correct. The error rates are estimates from the same simulated cases, not personal scores or a guarantee that stopping early helps.</p></details>
+</section>
+<footer>Simulated experiment. Re-entering starts a fresh run.</footer>
+</main>
+</body>
+</html>

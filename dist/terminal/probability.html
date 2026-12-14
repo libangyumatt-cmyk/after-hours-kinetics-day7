@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en" class="terminal-doc" data-experiment="5">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<meta name="description" content="Calculate a posterior from one reading, then test your intuition with a repeat and a reference.">
+<title>Where Do the Probabilities Come From? | Kinetics Blind Lab</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="probability.css">
+<script defer src="sequence-core.js"></script><script defer src="probability.js?v=2"></script><script defer src="bayes-example.js"></script>
+<script defer src="fresh-entry.js"></script>
+<link rel="stylesheet" href="lab-english.css">
+<link rel="stylesheet" href="bench-terminal.css">
+<script defer src="course-bridge.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to the exercise</a>
+<main class="orbit-page" id="main-content" tabindex="-1">
+<header class="context"><span><img alt="" src="icon.svg"> Kinetics Blind Lab</span><nav class="case-nav" aria-label="Level navigation"><a class="lab-nav" href="sequence.html">Level 4</a><a class="lab-nav" href="./">All levels</a></nav></header>
+<header class="heading">
+<p class="eyebrow">KINETICS / CASE 05</p><h1>Where Do the Probabilities Come From?</h1>
+<p class="lead">Turn a reading into model probabilities, then see how a repeat and a reference change them.</p>
+</header>
+<section class="section bayes-intro" aria-labelledby="worked-title">
+<div class="design-head worked-head"><h2 id="worked-title">Start with a worked example</h2><a class="lab-nav" href="#practice">Skip to the exercise</a></div>
+<p class="worked-lead">The measured concentration is <strong>0.620</strong>. Model I predicts 0.600 and Model II predicts 0.500. I is closer, but by how much should you favor it? First ask how far a typical reading can stray.</p>
+<div class="surface worked-lab">
+<div>
+<label for="example-sigma">Adjust measurement noise (standard deviation σ)</label>
+<select id="example-sigma" autocomplete="off">
+<option value="0.05">Low · 0.050</option>
+<option value="0.10" selected>Medium · 0.100</option>
+<option value="0.20">High · 0.200</option>
+</select>
+<div class="worked-key"><span><i class="line"></i> Model I</span><span><i class="line b"></i> Model II</span></div>
+<svg id="example-chart" viewBox="0 0 360 152" role="img" aria-labelledby="example-chart-title example-chart-desc">
+<title id="example-chart-title">Reading distributions under the two models</title>
+<desc id="example-chart-desc">Purple solid is Model I; teal dashed is Model II. The vertical line marks the measurement, 0.620. The higher a curve at that line, the better its model explains the reading.</desc>
+<line x1="24" y1="116" x2="342" y2="116" class="plot-axis"></line>
+<path id="bell-i" class="bell i"></path><path id="bell-ii" class="bell ii"></path>
+<line id="reading-line" y1="24" y2="116" class="reading-line"></line>
+<circle id="sample-i" class="mark-i" r="4"></circle><circle id="sample-ii" class="mark-ii" r="4"></circle>
+<text id="reading-tag" y="16">Measured 0.620</text>
+<text x="24" y="139">Lower readings</text><text x="342" y="139" text-anchor="end">Higher readings</text>
+</svg>
+<p class="sub">Compare the curves where they meet the vertical line, not at their peaks. Both heights are scaled by the same peak value.</p>
+</div>
+<ol class="worked-steps">
+<li><h3>Find the distance in standard deviations</h3><p id="worked-distance"></p></li>
+<li><h3>Turn distance into likelihood</h3><p>Assume one model is true and ask how plausible the reading is under that model. With normal noise, the relative curve height z standard deviations from the prediction is <span class="math">exp(−z² / 2)</span>.</p><p id="worked-likelihood"></p></li>
+<li><h3>Turn likelihoods into model probabilities</h3><p>The starting 50% is the prior. The probability after seeing the reading is the posterior. Multiply each prior by its likelihood to get a weight, then divide by the sum of the weights. Here the priors are equal, so the factors of 0.5 cancel.</p><p id="worked-posterior" role="status"></p></li>
+</ol>
+</div>
+<div class="worked-bridge">
+<p><strong>For the exercise below: </strong>Each reading includes independent measurement noise and an unknown offset. Their variances add, so the total standard deviation is √(0.030² + 0.085²) ≈ 0.090. We use the same normal likelihood and scale its largest value to 1.000. Dividing every likelihood by the same number leaves posterior probabilities unchanged.</p>
+<p>Each mechanism has a fast and slow candidate. First normalize the probabilities of the <strong>four candidates</strong> so they sum to 100%, then add the two probabilities for each mechanism.</p>
+</div>
+</section>
+<section class="section" id="practice" aria-labelledby="phase-title">
+<ol class="phase-rail" aria-label="Exercise progress">
+<li aria-current="step">1. Calculate the posterior</li><li>2. Repeat the reading</li><li>3. Add a reference</li>
+</ol>
+<div class="prob-grid">
+<section class="surface prompt-panel">
+<h2 id="phase-title" tabindex="-1">One reading, four candidates</h2>
+<p id="setup" class="sub"></p>
+<ul id="observations" class="observations" aria-label="Available readings"></ul>
+<form id="exercise" autocomplete="off">
+<div id="numeric">
+<label for="estimate">What is the posterior probability of Model I?</label>
+<div class="pct-input"><input type="number" id="estimate" min="0" max="100" inputmode="decimal" step="any" placeholder="0–100" aria-describedby="numeric-hint"><span aria-hidden="true">%</span></div>
+<p id="numeric-hint" class="sub">Enter a percentage. The relative likelihoods are in the candidate panel.</p>
+<details><summary>Where do the prediction 0.576 and likelihood 0.667 come from?</summary>
+<p><strong>First calculate the prediction. </strong> As in Level 2, plug the rate and time into the concentration formula. The slow candidate for Model I has k = 0.24. At t = 6, the baseline is 0.4 + 0.6e<sup>−0.24 × 6</sup>  ≈ 0.542. Only one time unit passed after the B spike at t = 5, so [A] gains 0.16(1 − e<sup>−0.24 × 1</sup>) ≈ 0.034. The sum is 0.576. No measured reading entered this calculation.</p>
+<p><strong>Then use the reading to calculate likelihood. </strong> For slow Model I, the reading 0.495 is about 0.081 below the prediction 0.576. Divide −0.081 by the total standard deviation 0.090 to get z ≈ −0.90. Then exp(−z² / 2) ≈ 0.666. Divide this by the highest likelihood among the four candidates (about 0.998): the table shows 0.667. The calculations use unrounded values.</p></details>
+<details id="hint"><summary>Show a hint</summary><p>All four priors are 25%, so they cancel in the ratio. Add Model I's two relative likelihoods, divide by the sum of all four, then convert to a percentage.</p></details>
+</div>
+<fieldset id="pick" hidden>
+<legend id="question"></legend>
+<div id="choices" class="prob-options"></div>
+</fieldset>
+<div class="prob-actions"><button type="submit">Check answer</button><button type="button" id="show" class="secondary">Show explanation</button></div>
+</form>
+<div id="feedback" class="feedback" hidden>
+<h3 id="feedback-title" tabindex="-1"></h3><p id="feedback-copy"></p>
+</div>
+<div class="prob-actions progression" id="progression" hidden>
+<button id="advance" type="button">See the second reading</button>
+<a id="finish-practice" class="primary-link" href="branch.html" hidden>Level 6: Where Does C Come From?</a>
+</div>
+</section>
+<aside class="surface evidence" aria-labelledby="evidence-title">
+<h2 id="evidence-title">Candidates and likelihoods</h2>
+<p class="sub" id="evidence-caption"></p>
+<div class="lab-table"><table aria-label="Predictions and weights for each candidate">
+<thead><tr><th scope="col">Candidate</th><th scope="col">Prediction at t = 6</th><th scope="col" id="weight-heading">Relative likelihood</th></tr></thead>
+<tbody id="hyp-rows"></tbody>
+</table></div>
+<div id="comparison" hidden>
+<h3 id="comparison-title">Model I probability</h3>
+<div id="bars"></div>
+</div>
+</aside>
+</div>
+</section>
+<section class="section notes" aria-label="Assumptions and reset">
+<details><summary>How does the calculation work?</summary>
+<p>After the B spike, each model has fast and slow k values. The four candidates have equal priors. The model probability is the sum of the posteriors for its two rates.</p>
+<p>For one reading, total variance is 0.085² + 0.030². Larger deviations from the prediction have lower normal likelihood, proportional to exp[−(reading − prediction)² / (2 × total variance)].</p>
+<p>Multiple readings share one offset b. First compute their joint likelihood given b, then integrate over the normal distribution of b. Every candidate predicts 0.400 for the reference. Its job is to constrain the offset, rather than to distinguish mechanisms directly. Level 4 uses this same update after each reading.</p>
+</details>
+<button type="button" id="reset" class="secondary">Start over</button>
+</section>
+<footer>Fixed readings for teaching. Re-entering resets the exercise.</footer>
+</main>
+</body>
+</html>

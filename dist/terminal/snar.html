@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" class="terminal-doc" data-experiment="9">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<meta name="description" content="Test two rate laws against measured concentration profiles from a one-pot nucleophilic aromatic substitution experiment.">
+<title>SNAr: Is the amine just a reactant? | Kinetics Blind Lab</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="snar.css">
+<script defer src="snar-data.js"></script><script defer src="snar-ui.js?v=2"></script><script defer src="fresh-entry.js"></script>
+<link rel="stylesheet" href="bench-terminal.css">
+<script defer src="course-bridge.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#snar-lab">Skip to the chart</a>
+<main class="orbit-page snar-page">
+<header class="context snar-nav">
+  <span><img alt="" src="icon.svg"> Kinetics Blind Lab</span>
+  <nav aria-label="Lab navigation"><a href="./">All levels</a><a href="stress.html">Simulation bonus</a></nav>
+</header>
+<header class="snar-hero">
+  <p class="eyebrow">Real-data challenge · S<sub>N</sub>Ar</p>
+  <h1>Is the amine just a reactant?</h1>
+  <p class="lead">Use two rate laws to predict how quickly an aryl ether disappears. Then check each prediction against published concentration measurements.</p>
+  <a class="snar-jump" href="#snar-lab">Go to the predictions</a>
+</header>
+<section class="section" aria-labelledby="snar-period-title">
+  <h2 id="snar-period-title">One reaction, four stages</h2>
+  <p class="snar-copy">An aryl ether reacts with an amine to give a substituted product and phenol. The researchers monitored one vessel throughout, adding a reagent three more times after starting the reaction. Each addition marks a new stage. The reactants and products already in the vessel carry over.</p>
+  <ol class="snar-periods">
+    <li><strong>Start with a little amine</strong><span>Watch the aryl ether disappear at low amine concentration.</span></li>
+    <li><strong>Add more amine</strong><span>Change the amine concentration and watch how the rate responds.</span></li>
+    <li><strong>Add phenol</strong><span>Test whether adding more of the by-product slows the reaction.</span></li>
+    <li><strong>Add a larger dose of amine</strong><span>Drive the remaining aryl ether toward conversion.</span></li>
+  </ol>
+  <p class="snar-copy snar-note">These are four windows into the same reaction, not four steps in its mechanism or four independent experiments. <a href="https://spiral.imperial.ac.uk/bitstreams/84fb21b4-7b72-48e5-bedd-1fdaf14638b5/download#page=6">See the dosing sequence and full trace in the paper.</a></p>
+</section>
+<section class="section" aria-labelledby="snar-model-title">
+  <h2 id="snar-model-title">What do the two models predict?</h2>
+  <p class="snar-copy">Both models consume one molecule of aryl ether per molecule of amine. They differ in how strongly the amine concentration changes the rate. Here <var>A</var> is the aryl ether and <var>b</var> is the amine concentration divided by 100 mM.</p>
+  <div class="snar-models">
+    <article class="snar-model">
+      <p class="eyebrow">Model I · Solid line</p>
+      <h3>Linear in amine</h3>
+      <p class="snar-formula"><var>v</var> = <var>k</var>[<var>A</var>]<var>b</var></p>
+      <p>At fixed [<var>A</var>], doubling the amine doubles the rate.</p>
+    </article>
+    <article class="snar-model snar-model-ii">
+      <p class="eyebrow">Model II · Dashed line</p>
+      <h3>Linear + quadratic in amine</h3>
+      <p class="snar-formula"><var>v</var> = [<var>A</var>](<var>k</var><sub>1</sub><var>b</var> + <var>k</var><sub>2</sub><var>b</var><sup>2</sup>)</p>
+      <p>Doubling the amine doubles the linear term and quadruples the quadratic term. The latter matters more at high amine concentration.</p>
+    </article>
+  </div>
+</section>
+<section class="section" id="snar-lab" aria-labelledby="snar-title">
+  <h2 id="snar-title">Predict first, reveal the data second</h2>
+  <p class="snar-copy"><strong>Stages 1 and 2</strong> set the rate constants. For <strong>stages 3 and 4</strong>, both models get the measured starting concentrations of aryl ether and amine. They predict the rest without refitting.</p>
+  <p class="snar-copy">Start with stage 4. Both lines begin at the same measured concentration. Compare how fast they fall, then reveal the data to see which line the points follow.</p>
+  <div class="surface snar-workbench">
+    <div class="snar-controls">
+      <div>
+        <label for="snar-stage">Experiment stage</label>
+        <div class="snar-select">
+          <select id="snar-stage" autocomplete="off">
+            <option value="1">1 · Initial amine dose</option>
+            <option value="2">2 · More amine</option>
+            <option value="3">3 · Phenol added</option>
+            <option value="4" selected>4 · Large amine dose</option>
+          </select>
+        </div>
+      </div>
+      <span class="snar-status" id="snar-stage-kind">Held-out test</span>
+    </div>
+    <p id="snar-stage-note" class="snar-note">At higher amine concentration, the quadratic term can pull the two predictions apart.</p>
+    <h3 class="snar-start-label">Starting concentrations</h3>
+    <dl class="snar-start" id="snar-start">
+      <div><dt>Aryl ether</dt><dd><span id="snar-start-aryl"></span> <small>mM</small></dd></div>
+      <div><dt>Amine</dt><dd><span id="snar-start-amine"></span> <small>mM</small></dd></div>
+      <div><dt>Phenol</dt><dd><span id="snar-start-phenol"></span> <small>mM</small></dd></div>
+    </dl>
+    <figure class="snar-figure">
+      <figcaption>Remaining aryl ether (mM)</figcaption>
+      <svg id="snar-chart" viewBox="0 0 480 245" role="img" aria-label="Predicted aryl ether concentrations for both models; measured points are shown when available."></svg>
+      <p class="snar-x">Time since this stage began (min)</p>
+    </figure>
+    <div class="legend snar-legend" aria-label="Chart legend">
+      <span><i class="line" aria-hidden="true"></i> Model I</span>
+      <span><i class="line b" aria-hidden="true"></i> Model II</span>
+      <span id="snar-obs-legend" hidden><i class="dot" aria-hidden="true"></i> Measured (sampled points)</span>
+    </div>
+    <button id="snar-show" type="button" aria-controls="snar-scores">Reveal measured data</button>
+    <p id="snar-summary" class="snar-result" role="status"></p>
+    <div id="snar-scores" hidden>
+      <table aria-label="Prediction error for aryl ether concentration">
+        <thead><tr><th scope="col">Model</th><th scope="col">Final prediction<br><span>(mM)</span></th><th scope="col">RMSE<br><span>(mM)</span></th></tr></thead>
+        <tbody id="snar-rows"></tbody>
+      </table>
+      <p class="snar-note">A lower root mean squared error (RMSE) means the prediction is closer overall. The error uses every valid reading after the shared starting point; the chart shows a subset for readability.</p>
+    </div>
+  </div>
+  <details class="snar-method">
+    <summary>Rate constants, data and limitations</summary>
+    <p>Each stage uses its first valid measurement as time zero. We integrate d[<var>A</var>]/dt = −<var>v</var> and d[amine]/dt = −<var>v</var>. We fit nonnegative constants by giving the mean squared error in stages 1 and 2 equal weight. Model I gives <var>k</var> ≈ 0.00210 min⁻¹; Model II gives <var>k</var><sub>1</sub> ≈ 0.00111 and <var>k</var><sub>2</sub> ≈ 0.00208 min⁻¹. Stages 3 and 4 are used only for testing.</p>
+    <p>Neither simplified model accounts for inhibition by phenol, the intervention in stage 3. A better prediction with the quadratic term does not prove that a second amine molecule takes part in a specific elementary step. Because all four stages come from one vessel and nearby readings can be correlated, we do not use them to report posterior probabilities or significance.</p>
+    <p>Sources: <a href="https://doi.org/10.1039/D6RE00214E">Dalland et al., original paper</a> and the <a href="https://github.com/ddalland/SAKE/blob/7d729e4504508b433cd02e6d033e05a6b5a93a5d/SAKE%20datasets/C1_E1.xlsx">published C1_E1 concentration data</a>. These are HPLC-calibrated concentration profiles, not raw spectra. The plotted subset, fitted rate constants and error calculations are this teaching project’s analysis, not figures or conclusions reproduced from the paper.</p>
+  </details>
+</section>
+<p id="terminal-held-status" class="terminal-note" role="status">Finish by revealing measurements in both held-out stages.</p>
+<footer>Real-data bonus · <a href="./">Back to the level catalog</a></footer>
+</main>
+</body>
+</html>

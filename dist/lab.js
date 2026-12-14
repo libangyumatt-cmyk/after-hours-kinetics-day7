@@ -1,0 +1,909 @@
+'use strict';
+(()=>{
+  const by=id=>document.getElementById(id), core=TwinBench, keys=core.keys;
+  const modes=[...document.querySelectorAll('[name=mode]')], views=[...document.querySelectorAll('[data-view]')], tabs=[...document.querySelectorAll('[data-tab]')];
+  const names=core.names, min=n=>(n/100).toFixed(2), num=n=>(Math.abs(n)<.0005?0:n).toFixed(3), reagentNames={A:'A stock',B:'B stock',solvent:'Solvent'};
+  const buttons={
+    'stock:A':'A stock','stock:B':'B stock','stock:solvent':'Solvent','stock:ref':'A reference','rack:control':'Control tube','rack:spike':'B+ tube',
+    'rack:mix':'Mixer','desk':'Calculation sheet','calendar':'Wall calendar','pipette':'Pipette','waste':'Waste jar','timer':'Timer','vials:control':'Control vial','vials:spike':'B+ vial','probe':'C probe','book':'Notebook'
+  };
+  const entry=LabCourseCore.entry(location.search), one=DayOneBench;
+  const createRun=(mode,id)=>id===1?one.create(mode):AfterRun.create(mode);
+  let s=createRun('guided',entry.day.id),view=entry.view,job=null,station='',step=100,tab='intro',feedback='',lastLog=-1,lastPairCount=-1;
+  let cameraReset=0,probeScan=null,probeWake=null;
+  let forecastRound=0,forecastDirty=false;
+  const PROBE_SCAN_MS=1650;
+  let tool=AfterRun.pipette(),deskOpen=false,bookOpen=false,bookFocus=null,bookDismissTimer=null,toolMessage='';
+  const guided=()=>s.mode==='guided', read=()=>s.read?s.pairs.at(-1):null, mixed=()=>keys.some(k=>s.tubes[k].start!==null);
+  const first=()=>!!s.dayOne, probeName=()=>first()?'A probe':'C probe';
+  const picture=()=>{
+    const lessonDisplay=LessonBench.display(), pipetteRig=lessonDisplay?.mode==='pipette';
+    return {view,cameraReset,course:window.labCourse?.snapshot()??null,lessonDisplay,job,scan:probeScan,clock:s.clock,started:mixed(),read:read(),bookOpen,deskOpen,tool:{...tool},
+      tubes:pipetteRig?Object.fromEntries(keys.map(k=>[k,(lessonDisplay.vials?.[k]??(k==='control'&&lessonDisplay.vial))?{quenched:false}:null])):Object.fromEntries(keys.map(k=>[k,core.timing(s.tubes[k],s.clock)])),
+      bases:pipetteRig?Object.fromEntries(keys.map(k=>[k,{A:lessonDisplay.volumes?.[k]??(k==='control'?lessonDisplay.volume:0),B:0,solvent:0}])):Object.fromEntries(keys.map(k=>[k,{...s.tubes[k].base}])),
+      removed:Object.fromEntries(keys.map(k=>[k,s.tubes[k].removed])),waste:s.waste,selected:station,markerIds:ids()};
+  };
+  const emit=()=>window.dispatchEvent(new CustomEvent('after-hours',{detail:picture()}));
+  function ids(){
+    const prep=['stock:A','stock:B','stock:solvent'], rack=['rack:control','rack:spike'], vials=['vials:control','vials:spike'];
+    const get=!tool.held&&!s.read?['pipette']:[];
+    if(view==='calendar'||probeScan||view==='window')return [];
+    if(LessonBench.onDesk()){
+      if(deskOpen)return [];
+      if(view==='service')return ['calendar','desk'];
+      return ['calendar','book','desk'];
+    }
+    if(view==='service')return ['calendar'];
+    const catalog=['calendar','book'];
+    const p=LessonBench.pipetteInfo();
+    if(p&&LessonBench.branchDay()){
+      if(view==='waste')return ['waste',...(!tool.held?['pipette']:[])];
+      const key=p.key, getTool=!tool.held&&['prep','dose','sample'].includes(p.stage)?['pipette']:[];
+      const prepOptions=tool.load?
+        [...new Set(p.prepMissing.filter(x=>x.reagent===tool.load.reagent).map(x=>'rack:'+x.key)),'waste']:
+        [...new Set(p.prepMissing.map(x=>'stock:'+x.reagent))];
+      const targets={plan:[],mix:['rack:mix'],'wait-dose':['timer'],'wait-sample':['timer'],read:['probe'],complete:['probe'],
+        prep:tool.held?prepOptions:[],
+        dose:tool.load?['rack:'+key,'waste']:['stock:'+p.reagent],
+        sample:tool.load?['vials:'+key,'waste']:['rack:'+key]};
+      return [...catalog,...getTool,...targets[p.stage]];
+    }
+    if(p&&LessonBench.designDay()){
+      if(view==='waste')return ['waste',...(!tool.held?['pipette']:[])];
+      const targets={plan:[],mix:['rack:mix'],'wait-dose':['timer'],
+        prep:!tool.held?[]:tool.load?['rack:control','waste']:p.prepMissing.map(r=>'stock:'+r),
+        dose:tool.load?['rack:control','waste']:['stock:B'],
+        'wait-sample':['timer'],sample:tool.load?['vials:control','waste']:[p.reference?'stock:ref':'rack:control'],
+        read:['probe'],complete:['probe']};
+      return [...catalog,...(!p.submitted&&['prep','sample','dose'].includes(p.stage)&&!tool.held?['pipette']:[]),...targets[p.stage]];
+    }
+    if(p){
+      if(view==='waste')return ['waste',...(!tool.held&&!p.submitted?['pipette']:[])];
+      const prepTargets=tool.load?['rack:control']:p.prepMissing.map(key=>'stock:'+key);
+      const doseTargets=tool.load?['rack:control']:['stock:B'];
+      const sampleTargets=tool.load?['vials:control']:[p.reference?'stock:ref':'rack:control'];
+      const sources=!p.started&&p.prepMissing.length?prepTargets:
+        p.atDose&&!p.dosed?doseTargets:p.selected!==null&&!p.inVial?sampleTargets:[];
+      const inReach=!p.submitted&&!tool.held&&(!p.started||p.atDose)?['pipette']:[];
+      const waste=tool.load?['waste']:[];
+      if(view==='probe')return ['probe','timer',...inReach,...waste];
+      if(view==='prep')return [...inReach,...sources,...waste,'timer'];
+      if(view==='rack'||view==='vials')return ['rack:mix','timer','probe',...inReach,...sources,...waste];
+      return [...catalog,'rack:mix','timer','probe',...inReach,...sources,...waste];
+    }
+    if(LessonBench.active())return [...catalog,"rack:mix","timer","probe"];
+    if(window.labCourse&&!window.labCourse.physical()){
+      if(view==='probe')return ['probe'];
+      if(view==='rack'||view==='prep'||view==='vials')return ['timer','rack:mix','probe'];
+      return [...catalog,'probe'];
+    }
+    if(first()){
+      if(view==='waste')return ['waste',...get];
+      if(view==='probe')return ['probe'];
+      if(!mixed())return view==='rack'||view==='prep'?['rack:mix']:['rack:mix',...catalog];
+      if(!one.dosed(s)){
+        if(one.dosing(s)&&view==='prep')return [...get,'stock:B','stock:solvent',...rack,'waste','timer'];
+        if(one.dosing(s))return [...get,'timer',...catalog];
+        return ['timer',...catalog];
+      }
+      if(view==='vials')return [...vials,'timer','probe'];
+      if(view==='rack'||view==='prep')return [...rack,'timer',...get,...(tool.load?.kind==='sample'?vials:[]),...(tool.load?['waste']:[])];
+      return ['timer','probe',...catalog,...get,'waste'];
+    }
+    if(view==='waste')return ['waste',...get];
+    if(view==='prep')return [...prep,...(!s.prepDone?[...rack,...get,...(canStart()?['rack:mix']:[])]:[]),'waste'];
+    if(view==='rack')return mixed()?[...rack,'timer',...get,...(tool.load?.kind==='sample'?vials:[]),...(tool.load?['waste']:[])]:[...rack,'rack:mix',...get,'waste'];
+    if(view==='vials')return [...vials,'timer',...(tool.load?['waste']:[])];
+    if(view==='probe')return ['probe'];
+    return mixed()?['timer','probe',...catalog,...get,'waste']:['pipette','rack:mix',...catalog,'waste'];
+  }
+  function viewTo(next){
+    window.labCourse?.closeTerminal();
+    deskOpen=false;view=next;station='';cameraReset++;draw();
+  }
+  function openDesk(focus=true){
+    if(!LessonBench.onDesk()||probeScan)return;
+    if(bookOpen)lowerBook(false);
+    if(view!=='desk'){view='desk';cameraReset++;}
+    station='';deskOpen=true;draw();
+    if(focus){
+      const paper=by('desk-sheet');
+      if(paper.hasAttribute('data-anchored')||by('stage').classList.contains('no-3d'))by('desk-title').focus({preventScroll:true});
+      else paper.dataset.focusPending='';
+    }
+  }
+  function closeDesk(focus=true){
+    if(!deskOpen)return;
+    deskOpen=false;draw();
+    if(focus)by('desk-view').focus({preventScroll:true});
+  }
+  const button=(label,op,arg='',opts={})=>'<button type="button" data-op="'+op+'" data-arg="'+arg+'"'+(opts.class?' class="'+opts.class+'"':'')+(opts.disabled?' disabled':'')+(opts.pressed!==undefined?' aria-pressed="'+opts.pressed+'"':'')+'>'+label+'</button>';
+  const row=content=>'<div class="row">'+content+'</div>';
+  const stepValues=()=>first()?core.increments.filter(v=>v<2400&&(!mixed()||one.dosed(s)||s.clock+v<=one.pulse)):core.increments;
+  const steps=()=>'<select data-input="step" aria-label="Time to advance">'+stepValues().map(v=>'<option value="'+v+'"'+(step===v?' selected':'')+'>+'+min(v)+' min</option>').join('')+'</select>';
+  const volstr=k=>core.vol(s.tubes[k].base)+' / '+core.prepLimit+' μL';
+  const fmtVial=k=>{
+    const a=core.timing(s.tubes[k],s.clock);
+    return !a?'Empty vial':'Draw '+min(a.drawAge)+' min · '+(a.quenched?'quenched at ':s.read?'read at ':'age ')+min(a.age)+' min';
+  };
+  const canRead=()=>!probeScan&&!s.read&&keys.every(k=>s.tubes[k].sample)&&(first()?one.readyToSample(s):core.remaining(s)>0);
+  const canAdvance=()=>!probeScan&&(first()?one.canWait(s,step):core.canWait(s)&&s.clock+step<=12000);
+  const canStart=()=>!mixed()&&!tool.load&&(first()||core.canFinishPrep(s));
+  const canDraw=k=>!s.read&&(!first()||one.readyToSample(s))&&core.canSample(s,k);
+  const doseJump=()=>first()&&one.canAdvanceToDose(s)?button('Advance to 5:00','waitToDose','',{class:'primary'}):'';
+  const timerHint=()=>!mixed()?'The timer starts at mixing.':first()&&one.dosing(s)?
+    'At 5.00 min: add an equal volume to both tubes before advancing.':
+    first()&&!one.dosed(s)?'Advance to 5.00 min. Both tubes start with the same A concentration.':
+    'Simulation time advances only when you press Advance.';
+  function screen(name,copy,fields){
+    return '<div class="station-head"><h2>'+name+'</h2>'+button('Close','dismiss','',{class:'dismiss'})+'</div>'+fields+(copy?'<p>'+copy+'</p>':'')+(feedback?'<p role="status">'+feedback+'</p>':'');
+  }
+  function readings(p){
+    const card=(k)=>'<div><dt>'+names[k]+'</dt><dd>'+num(p[k].y)+' <small>mM</small></dd></div>';
+    return '<dl class="probe-nums">'+card('control')+card('spike')+'</dl>';
+  }
+  function stationMarkup(){
+    const [zone,key]=station.split(':');
+    if(zone==='rack'){
+      if(key==='mix'&&first())return screen('Rack mixer',mixed()?'Both tubes are running.':'Control and B+ each start with 1.000 mL of 1.000 mM A, with no B.',
+        row(mixed()?button('Timer','hit','timer'):button('Start both tubes','mix','',{disabled:!canStart(),class:'primary'})));
+      if(key==='mix')return screen('Rack mixer',mixed()?'Both tubes are running.':'Control '+volstr('control')+' · B+ '+volstr('spike'),
+        row(button('Mix both tubes','mix','',{disabled:!canStart(),class:'primary'})+
+        (!mixed()?button('Empty tubes','empty','',{disabled:!keys.some(k=>core.vol(s.tubes[k].base))}):button('Timer','hit','timer'))));
+      return screen(names[key]+' tube',mixed()?fmtVial(key):volstr(key),
+        row(mixed()?button('Pick up pipette','hit','pipette',{class:'primary'})+button('Timer','hit','timer'):
+        button('Pick up pipette','hit','pipette',{class:'primary'})+button('Open mixer','hit','rack:mix')));
+    }
+    if(zone==='timer')return screen('Bench timer',timerHint(),
+      '<div class="instrument-digits'+(job?.action==='wait'&&!reduced()? ' advancing':'')+'"><span id="panel-clock" aria-hidden="true">'+min(s.clock)+'</span> <small>min</small><span class="sr">Elapsed '+min(s.clock)+' minutes</span></div>'+
+      row(first()&&one.dosing(s)?button('Pick up pipette','hit','pipette',{class:'primary'}):doseJump()+steps()+button('Advance','wait','',{disabled:!canAdvance(),class:first()&&one.canAdvanceToDose(s)?'':'primary'})));
+    if(zone==='waste')return screen('Waste jar',s.waste+' μL collected. Waste is not measured by the probe.',row(tool.load?button('Empty tip into waste','hit','waste',{class:'primary'}):''));
+    if(zone==='vials')return screen(names[key]+' vial',fmtVial(key),
+      row(button('Quench '+names[key],'quench',key,{disabled:!core.canQuench(s,key),class:'primary'})+
+      button('Quench both','quenchBoth','',{disabled:!keys.every(k=>core.canQuench(s,k))})+button(probeName(),'hit','probe')));
+    if(zone==='probe'){
+      const p=read();
+      return screen(probeName()+' · enlarged display',p?'Control '+min(p.control.age)+' min · B+ '+min(p.spike.age)+' min':'Ready when there is one sample in each vial.',
+        (p?readings(p):'')+row(p?button('Notebook','notes','calc',{class:'primary'})+(!first()&&!s.judgment&&core.remaining(s)>0?button('New pair','next'):''):
+        button('Read '+probeName(),'read','',{disabled:!canRead(),class:'primary'})));
+    }
+    return '';
+  }
+  function guidedMarkup(){
+    if(probeScan)return ['Reading both vials','The probe is acquiring both concentrations at the same simulated time.',''];
+    const p=read();
+    if(first()){
+      if(p)return ['Compare the A readings',p.valid?'Both samples represent the same reaction age. Open the notebook to calculate ΔA.':p.reasons.join(' '),
+        readings(p)+row(button('Calculate from A readings','notes','calc',{class:'primary'})+button('Conclusion','notes','conclusion'))];
+      if(!mixed())return ['Start two identical tubes','The rack is preloaded with identical 1.000 mM A solutions. Start both together, then advance to 5.00 min.',
+        row(button('Start both tubes','mix','',{class:'primary'}))];
+      if(one.dosing(s))return ['Dose both tubes at 5.00 min','Set 150 μL. Use solvent for Control; choose B stock or solvent for B+. Both tubes need one dose.',
+        row(tool.held?'':button('Pick up pipette','hit','pipette',{class:'primary'}))+
+        row(button('Solvent','hit','stock:solvent',{disabled:!tool.held||!!tool.load||tool.volume!==one.doseVolume})+
+          button('B stock','hit','stock:B',{disabled:!tool.held||!!tool.load||tool.volume!==one.doseVolume}))+
+        row(button('Dispense to Control','hit','rack:control',{disabled:tool.load?.reagent!=='solvent'||!!s.dayOne.doses.control})+
+          button('Dispense to B+','hit','rack:spike',{disabled:!tool.load||!!s.dayOne.doses.spike}))+
+        '<p class="short-status">Control: '+(s.dayOne.doses.control?'Solvent':'Waiting')+' · B+: '+(s.dayOne.doses.spike?reagentNames[s.dayOne.doses.spike]:'Waiting')+'</p>'];
+      if(!one.dosed(s))return ['Watch the shared baseline','Move the timer to 5.00 min. You will choose a dose at that point.',
+        row(doseJump()+steps()+button('Advance clock','wait','',{disabled:!canAdvance()}))];
+    }
+    if(p)return ['Review the pair',p.valid?'These samples represent the same reaction age. Compare the C readings in the notebook.':p.reasons.join(' '),
+      readings(p)+row(button('Calculate from readings','notes','calc',{class:'primary'})+button('Conclusion','notes','conclusion')+(!s.judgment&&core.remaining(s)>0?button('New pair','next'):''))];
+    if(!mixed())return ['Prepare two solutions','Pick up the pipette, set its volume, tap a bottle to aspirate, then tap a tube to dispense. Match total volume and the amount of A.',
+      row((tool.held?'':button('Pick up pipette','hit','pipette'))+Object.entries(reagentNames).map(([k,n])=>button(n,'hit','stock:'+k,{disabled:!tool.held||!!tool.load})).join(''))+
+      row(button('Dispense to Control','hit','rack:control',{disabled:!tool.load})+button('Dispense to B+','hit','rack:spike',{disabled:!tool.load}))+
+      row(button('Mix both tubes','mix','',{disabled:!canStart(),class:'primary'})+button('Empty tubes','empty','',{disabled:!keys.some(k=>core.vol(s.tubes[k].base))}))];
+    return ['Sample, stop, then measure','Set the pipette to 50 μL. Draw from a reaction tube, then dispense into its labeled vial. The sample keeps reacting inside the tip.',
+      row(steps()+button('Advance clock','wait','',{disabled:!canAdvance()}))+
+      (!tool.held?row(button('Pick up pipette','hit','pipette')):'')+
+      keys.map(k=>'<p class="short-status"><strong>'+names[k]+'</strong> · '+fmtVial(k)+'</p>'+row(
+        button('Draw from '+names[k],'hit','rack:'+k,{disabled:!canDraw(k)||!!tool.load||!tool.held||tool.volume!==core.aliquot})+
+        button('Fill '+names[k]+' vial','hit','vials:'+k,{disabled:tool.load?.kind!=='sample'||tool.load?.key!==k})+
+        button('Quench '+names[k],'quench',k,{disabled:!core.canQuench(s,k)}))).join('')+
+      row(button('Quench both','quenchBoth','',{disabled:!keys.every(k=>core.canQuench(s,k))})+button('Read '+probeName(),'read','',{disabled:!canRead(),class:'primary'}))];
+  }
+  function note(e){
+    if(e.type==='transfer')return 'Dispensed '+e.volume+' μL '+reagentNames[e.reagent]+' into '+names[e.key]+'.';
+    if(e.type==='mixBoth')return 'Mixed both tubes and started the reaction.';
+    if(e.type==='empty')return 'Emptied '+e.volume+' μL from both tubes into waste.';
+    if(e.type==='next')return 'Set out two clean tubes for a new pair.';
+    if(e.type==='wait')return 'Advanced the timer by '+min(e.value)+' min.';
+    if(e.type==='discard')return 'Discarded '+e.volume+' μL '+(e.reagent?reagentNames[e.reagent]:'from the '+names[e.key]+' sample')+' into the waste jar.';
+    if(e.type==='aspirateSample')return 'Drew '+e.volume+' μL from '+names[e.key]+' at reaction age '+min(e.age)+' min.';
+    if(e.type==='depositSample')return 'Dispensed into the '+names[e.key]+' vial (drawn at '+min(e.drawClock)+' min).';
+    if(e.type==='sample')return 'Collected 50 μL from '+names[e.key]+' (reaction age '+min(e.age)+' min).';
+    if(e.type==='quench')return 'Quenched '+names[e.key]+' at reaction age '+min(e.age)+' min.';
+    if(e.type==='read'){
+      const p=s.pairs.find(p=>p.round===e.round);
+      return probeName()+': '+keys.map(k=>names[k]+' '+num(p[k].y)+' mM at '+min(p[k].age)+' min').join('; ')+'.';
+    }
+    if(e.type==='submit')return 'Logged a mechanism conclusion.';
+    return '';
+  }
+  const pct=x=>(x*100).toFixed(1)+'%';
+  const modelName=i=>i===0?'Model I':'Model II';
+  const factor=x=>x!==0&&Math.abs(x)<.001?x.toExponential(2):x.toFixed(4);
+  function clearProbability(){
+    by('prob-result').hidden=true;
+    by('prob-result').innerHTML='';
+    by('prob-state').textContent=s.pairs.length?'Choose a recorded pair to see how the probabilities change.':'Read both vials to unlock a probability update.';
+  }
+  function calculateProbability(){
+    const id=by('prob-run').value;
+    if(id===''||!s.pairs[Number(id)])return;
+    const {pair,rows,prior,posterior,usedBefore,weightSum}=core.inferThrough(s.pairs,Number(id));
+    const el=by('prob-result');
+    const models=[0,1].map(i=>'<div class="posterior-model"><div><strong>'+modelName(i)+'</strong><span>'+pct(prior[i])+' <span aria-hidden="true">→</span><span class="sr"> to </span> <b>'+pct(posterior[i])+'</b></span></div>'+
+      '<div class="prob-bar" aria-hidden="true"><span style="width:'+100*posterior[i]+'%"></span></div></div>').join('');
+    if(!pair.valid){
+      by('prob-state').textContent='Run '+pair.round+' was not used to update the probabilities.';
+      el.innerHTML='<div class="calculation probability-sheet"><p>'+pair.reasons.join(' ')+'</p>'+models+'</div>';
+      el.hidden=false;
+      return;
+    }
+    const x=rows[1];
+    const howPrior=usedBefore===0?'Starting weights: 50% per model, split equally between its three rate sets.':
+      'Starting weights carry over from '+usedBefore+' earlier comparable '+(usedBefore===1?'pair':'pairs')+'.';
+    const example='<ol class="prob-math"><li><strong>Predict.</strong> Model I, rate set 2 predicts '+num(x.spike)+' mM for B+ and '+num(x.control)+' mM for Control, using the actual recipes and reaction age. That gives predicted ΔC = '+num(x.delta)+' mM.</li>'+
+      '<li><strong>Score the difference.</strong> The difference between two independent readings has noise σΔ = √2 × '+core.readingSD.toFixed(3)+' = '+core.pairSD.toFixed(4)+' mM. Here <code>z = ['+num(pair.delta)+' − ('+num(x.delta)+')] / '+core.pairSD.toFixed(4)+' ≈ '+x.z.toFixed(2)+'</code>, so the relative likelihood <code>e<sup>−z²/2</sup> ≈ '+factor(x.likelihood)+'</code>. A prediction closer to the reading gives a larger likelihood.</li>'+
+      '<li><strong>Update.</strong> This rate set contributes weight <code>'+factor(x.prior)+' × '+factor(x.likelihood)+' ≈ '+factor(x.weight)+'</code>. Divide each weight by the sum of all six weights ('+factor(weightSum)+'). Add the three resulting probabilities for each model.</li></ol>';
+    const table='<table class="prob-table"><caption>All rate sets · ΔC predictions in mM</caption><thead><tr><th scope="col">Case</th><th scope="col">Pred. ΔC</th><th scope="col">Prior</th><th scope="col">Likelihood</th><th scope="col">Posterior</th></tr></thead><tbody>'+
+      rows.map(r=>'<tr><th scope="row" aria-label="'+modelName(r.model)+', rate set '+r.bin+'">'+(r.model===0?'I':'II')+'·'+r.bin+'</th><td>'+num(r.delta)+'</td><td>'+pct(r.prior)+'</td><td>'+factor(r.likelihood)+'</td><td>'+pct(r.posterior)+'</td></tr>').join('')+'</tbody></table>';
+    by('prob-state').textContent='Run '+pair.round+' · measured ΔC '+num(pair.delta)+' mM at '+min(pair.control.age)+' min.';
+    el.innerHTML='<div class="calculation probability-sheet">'+models+'<p>'+howPrior+'</p><details class="prob-details"><summary>Show the calculation</summary>'+example+'<div class="prob-table-wrap">'+table+'</div><p>These are probabilities within this model set and noise assumption, not proof that either mechanism is true.</p></details></div>';
+    el.hidden=false;
+  }
+  const forecastName=model=>model==='I'?'Model I':model==='II'?'Model II':'No preference yet';
+  const signed=x=>(x>=.0005?'+':'')+num(x);
+  const escapeNote=t=>t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
+  function drawForecast(){
+    const saved=s.forecasts[s.round], locked=!!probeScan||s.read||!!s.judgment;
+    const fieldIds=['forecast-model','forecast-age','forecast-delta','forecast-why','forecast-save'];
+    if(forecastRound!==s.round){
+      forecastRound=s.round;forecastDirty=false;
+      by('forecast-model').value=saved?.model??'';
+      by('forecast-age').value=saved?.age==null?'':min(saved.age);
+      by('forecast-delta').value=saved?.delta??'';
+      by('forecast-why').value=saved?.why??'';
+    }
+    for(const id of fieldIds)by(id).disabled=locked;
+    by('forecast-round').textContent='· Run '+s.round;
+    by('forecast-state').textContent=locked?(saved?'Saved and locked for this run. See Conclusion for the comparison.':'No hypothesis was saved before the probe started.'):
+      forecastDirty?(saved?'Unsaved changes. The last saved hypothesis remains on record.':'Save this to compare it with the probe reading later.'):
+      saved?'Saved '+(saved.beforeMix?'before mixing.':'before the probe, at '+min(saved.clock)+' min.')+' You can still revise it.':'Optional. Your experiment is not locked to this plan.';
+    const destination=by('forecast-comparison');
+    if(!s.pairs.length){
+      destination.innerHTML='<p>Read both vials to compare the result with your hypothesis.</p>';return;
+    }
+    destination.innerHTML=s.pairs.map(pair=>{
+      const plan=s.forecasts[pair.round];
+      const comparison=AfterRun.compareForecast(pair,plan);
+      const predicted=plan?'<strong>'+forecastName(plan.model)+'</strong>'+
+        (plan.age===null?'<p>No age specified.</p>':'<p>Reaction age '+min(plan.age)+' min</p>')+
+        (plan.delta===null?'':'<p>ΔC '+signed(plan.delta)+' mM</p>')+
+        (plan.why?'<p class="forecast-reason">'+escapeNote(plan.why)+'</p>':'')+
+        '<p class="forecast-tag">'+(plan.beforeMix?'Saved before mixing':'Saved before reading')+'</p>':'<p>No hypothesis saved.</p>';
+      const observation='<strong>ΔC '+signed(pair.delta)+' mM</strong><p>Control '+min(pair.control.age)+' min · B+ '+min(pair.spike.age)+' min</p>';
+      const matchNote=!comparison.matchedAge?'The two readings represent different reaction ages.':
+        comparison.atPlannedAge===false?'The actual reaction age differs from your plan.':
+        comparison.error!==null?'Measured minus predicted ΔC: '+signed(comparison.error)+' mM.':'';
+      return '<article class="forecast-record"><h4>Run '+pair.round+'</h4><div class="forecast-pair"><div><h5>Prediction</h5>'+predicted+'</div><div><h5>Observation</h5>'+observation+'</div></div>'+
+        (matchNote?'<p class="forecast-match">'+matchNote+'</p>':'')+'</article>';
+    }).join('');
+  }
+  let oneShown=null;
+  function drawDayOne(p){
+    const prediction=by('day-one-prediction'), lock=Object.keys(s.dayOne.doses).length>0;
+    prediction.disabled=lock;
+    if(prediction.value!==s.dayOne.prediction)prediction.value=s.dayOne.prediction;
+    by('day-one-prediction-state').textContent=lock?'Prediction locked at the first dose.':'Optional. The prediction won’t change the readings.';
+    if(p!==oneShown){
+      oneShown=p;by('day-one-difference').hidden=true;
+    }
+    const line=k=>names[k]+' '+min(p[k].age)+' min';
+    by('day-one-readings').innerHTML=p?readings(p)+'<p>Effective ages: '+keys.map(line).join(' · ')+'</p>':'<p>The notebook is waiting for the A probe to read both vials.</p>';
+    by('day-one-subtract').disabled=!p;
+    by('day-one-decide').hidden=!p||!!s.judgment;
+    by('day-one-retry').hidden=!s.judgment;
+    by('day-one-conclusion-note').textContent=!p?'Take two probe readings at the bench first.':
+      s.judgment?'Conclusion saved.':'Decide from your measurements. A null difference only helps if the chosen test could have separated the predictions.';
+    const outcome=by('day-one-outcome');
+    outcome.hidden=!s.judgment;
+    if(s.judgment){
+      const j=s.judgment;
+      outcome.innerHTML='<p><strong>Hidden system:</strong> '+one.names[j.model]+'</p><p><strong>You concluded:</strong> '+one.names[j.answer]+'</p>'+
+        '<p><strong>What the readings support:</strong> '+one.names[j.support]+'. '+j.reason+'</p>';
+    }
+  }
+  function bookDraw(){
+    if(!first())drawForecast();
+    const p=read(), eventCount=s.events.length;
+    if(lastLog!==eventCount){
+      const events=s.events.filter(e=>e.type!=='finishPrep');
+      by('no-log').hidden=!!events.length;
+      by('log').innerHTML=events.map(e=>'<li><time>R'+e.round+' / '+min(e.clock)+' min</time>'+note(e)+'</li>').join('');
+      by('entry-count').textContent=events.length?events.length+(events.length===1?' entry':' entries'):'';
+      by('notes-summary').textContent=events.length?events.length+(events.length===1?' entry':' entries')+' · Run '+s.round:'No entries yet';
+      lastLog=eventCount;
+    }
+    if(first()){drawDayOne(p);return;}
+    by('recipe-results').innerHTML='<div class="recipe-grid">'+keys.map(k=>{
+      const b=s.tubes[k].base, v=core.vol(b);
+      return '<div><strong>'+names[k]+'</strong><p>'+b.A+' μL A · '+b.B+' μL B · '+b.solvent+' μL solvent</p>'+
+      (v?'<details><summary>Calculate initial concentrations</summary><output>[A]₀ = 2.00 × '+b.A+'/'+v+' = '+num(core.baseMM(b,'A'))+' mM<br>[B]₀ = 2.00 × '+b.B+'/'+v+' = '+num(core.baseMM(b,'B'))+' mM</output></details>':'<p>No stock dispensed.</p>')+'</div>';
+    }).join('')+'</div>';
+    if(lastPairCount!==s.pairs.length){
+      const options=s.pairs.flatMap((p,i)=>keys.map(k=>'<option value="'+i+':'+k+'">Run '+p.round+' · '+names[k]+' · '+num(p[k].y)+' mM</option>')).join('');
+      by('calc-left').innerHTML=options;by('calc-right').innerHTML=options;
+      if(options){by('calc-left').value=(s.pairs.length-1)+':spike';by('calc-right').value=(s.pairs.length-1)+':control';}
+      by('difference').hidden=true;
+      by('do-compare').disabled=!options;
+      const rounds=s.pairs.map((p,i)=>'<option value="'+i+'">Run '+p.round+' · '+(p.control.age===p.spike.age?min(p.control.age)+' min':'different ages')+'</option>').join('');
+      by('prob-run').innerHTML=rounds;
+      if(rounds)by('prob-run').value=String(s.pairs.length-1);
+      by('do-prob').disabled=by('prob-run').disabled=!rounds;
+      clearProbability();
+      lastPairCount=s.pairs.length;
+    }
+    const visible=guided()||s.review;
+    by('interpret').hidden=!p||!!s.judgment;by('review').hidden=!s.judgment||visible;
+    by('conclusion-status').textContent=s.judgment?'Conclusion saved.':p?'Use your notebook or record another pair before choosing.':'Record a pair of readings to log a conclusion.';
+    by('outcome').hidden=!s.judgment||!visible;
+    if(s.judgment&&visible){
+      const a=core.infer(s.pairs), pc=Math.round(a.p*100), model=s.judgment.model?'II · indirect':'I · direct';
+      by('outcome').textContent='You chose '+['Model I','Model II','not enough evidence'][s.judgment.answer]+'. Hidden model: '+model+'. '+(a.valid?'From '+a.valid+' comparable pair(s): Model I '+pc+'%; Model II '+(100-pc)+'%.':'No pair met the prep and timing criteria, so no model probability was updated.')+(s.review?' '+s.pairs.filter(x=>!x.valid).map(x=>'Run '+x.round+': '+x.reasons.join(' ')).join(' '):'');
+    }
+  }
+  const playback=BenchReplay.player(setTimeout,clearTimeout);
+  let replayDay=0,replayTarget=null;
+  function stopReplay(message){
+    playback.cancel();replayTarget=null;
+    if(message)by('replay-status').textContent=message;
+    if(probeScan?.replay){
+      clearTimeout(probeWake);probeWake=null;probeScan=null;
+      if(view==='scan'){view='probe';station='probe';}
+    }
+  }
+  function renderReplay(){
+    const course=window.labCourse?.snapshot();
+    const visible=course?.replayUnlocked&&!course.terminalOpen&&!bookOpen&&
+      !['calendar','window','service'].includes(view)&&(!probeScan||replayTarget!==null);
+    by('replay').hidden=!visible;
+    if(!visible){if(replayTarget!==null)stopReplay();return;}
+    if(replayDay!==course.day){
+      replayDay=course.day;
+      by('replay-stages').replaceChildren(...BenchReplay.labels[replayDay].map((label,index)=>{
+        const b=document.createElement('button');
+        b.type='button';b.textContent=label;b.onclick=()=>playTo(index);return b;
+      }));
+    }
+    const reached=BenchReplay.reached(course.day,replayInputs());
+    const last=reached.findLastIndex(Boolean);
+    Array.from(by('replay-stages').children).forEach((b,i)=>{
+      b.dataset.reached=String(!!reached[i]);
+      b.setAttribute('aria-label',b.textContent+(reached[i]?', reached':''));
+      if(i===last)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
+    });
+  }
+  function replayInputs(){
+    const recipes=AfterRun.recipes;
+    const custom=keys.some(k=>Object.entries(recipes[k]).some(([r,v])=>{
+      const n=s.tubes[k].base[r];return n!==0&&n!==v;
+    }));
+    return {tool,p:LessonBench.pipetteInfo()??LessonBench.replayState(),s,mixed:mixed(),canDraw,recipes,custom};
+  }
+  function playTo(target){
+    if(replayTarget===target||by('replay').hidden)return;
+    const run=s,day=replayDay;
+    stopReplay();replayTarget=target;
+    by('replay-status').textContent='Playing to '+BenchReplay.labels[day][target]+' · Tap the bench to pause.';
+    let previous='';
+    playback.start(()=>{
+      if(run!==s||by('replay').hidden||replayTarget!==target)return;
+      if(day===2&&InkMotion.isWriting())return 125;
+      const inputs=replayInputs();
+      if(BenchReplay.reached(day,inputs)[target]){
+        stopReplay('Checkpoint reached. Continue manually.');return;
+      }
+      const command=BenchReplay.next(day,target,inputs);
+      if(command.message){
+        stopReplay(command.complete?
+          'This checkpoint does not match the current run. Continue manually.':command.message);
+        return;
+      }
+      const signature=JSON.stringify(command);
+      if(signature===previous){stopReplay('Check the instrument settings and continue manually.');return;}
+      previous=signature;
+      const [a,b,c]=command.args;
+      if(command.type==='hit')hit(a);
+      if(command.type==='volume')setVolume(a);
+      if(command.type==='operate'){
+        operate(a);
+        if(a==='read'&&probeScan)probeScan.replay=true;
+      }
+      if(command.type==='act'){
+        if(LessonBench.onDesk()){openDesk(false);LessonBench.replayDesk(b);LessonBench.act(b,c);return reduced()?200:800;}
+        if(day===3||day===6){
+          if(a==='probe')lessonScan(()=>LessonBench.act(b,c),true);
+          else window.afterHours.designInstrument('rack',()=>LessonBench.act(b,c));
+          return probeScan?PROBE_SCAN_MS+100:reduced()?180:1200;
+        }
+        window.afterHours.lessonStation(a);
+        if(a==='probe')lessonScan(()=>LessonBench.act(b,c),true);
+        else LessonBench.act(b,c);
+      }
+      return probeScan?PROBE_SCAN_MS+100:reduced()?180:1200;
+    });
+  }
+  function interruptReplay(e){
+    if(replayTarget!==null&&!e.target.closest?.('#replay-stages')){
+      const scanning=!!probeScan;
+      stopReplay('Paused. Continue manually or choose a checkpoint.');
+      if(scanning)draw();
+    }
+  }
+  document.addEventListener('pointerdown',interruptReplay,true);
+  document.addEventListener('keydown',interruptReplay,true);
+  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function animatePanelClock(){
+    if(job?.action!=='wait'||reduced())return;
+    const activeJob=job,node=by('panel-clock');
+    if(!node)return;
+    function tick(now){
+      if(!node.isConnected||job!==activeJob)return;
+      const t=Math.min(1,(now-activeJob.at)/920);
+      const n=AfterRun.frameTime(activeJob.from,activeJob.to,t);
+      node.textContent=min(n);
+      if(t<1)requestAnimationFrame(tick);else node.parentElement.classList.remove('advancing');
+    }
+    tick(performance.now());
+  }
+  function draw(){
+    modes.forEach(b=>{b.checked=b.value===s.mode;b.disabled=!!s.events.length||LessonBench.started();});
+    const canDesk=LessonBench.onDesk();
+    by('viewport').dataset.deskCourse=canDesk?'yes':'no';
+    by('viewport').dataset.designCourse=LessonBench.plannedDay()?'yes':'no';
+    views.forEach(b=>{
+      b.setAttribute('aria-pressed',String(b.dataset.view===view));
+      const kind=b.dataset.view;
+      b.hidden=kind==='desk'?!canDesk:canDesk&&!['room','window'].includes(kind);
+    });
+    by('desk-sheet').hidden=!deskOpen;
+    by('desk-close').hidden=!deskOpen;by('turn-room').hidden=deskOpen;
+    if(deskOpen)LessonBench.paper();else{LessonBench.closePaper();delete by('desk-sheet').dataset.focusPending;}
+    by('viewport').dataset.scene=view;
+    const atCalendar=view==='calendar';
+    by('turn-room').textContent=atCalendar?'Room view':view==='service'?'Back to bench':'Back wall';
+    by('view-zone').textContent=atCalendar?'EXPERIMENT WALL':view==='service'?'SERVICE WALL':view==='desk'?'WEST WALL / DESK':'WORKBENCH 01';
+    by('look-help').textContent=atCalendar?'Choose a day to open its notebook':view==='service'?(matchMedia('(pointer: coarse)').matches?'Swipe to look around':'Drag to look around'):view==='desk'?(deskOpen?'Write at the desk':'Tap the paper to look down'):'Drag to look · Tap a bench object';
+    const physical=!window.labCourse||window.labCourse.physical();
+    const pipetteLesson=LessonBench.pipetteInfo();
+    by('wall-calendar').setAttribute('aria-pressed',String(view==='calendar'));
+    if(markers.probe)markers.probe.textContent=LessonBench.branchDay()&&LessonBench.display()?.channel?'['+LessonBench.display().channel+'] probe':LessonBench.designDay()?'A probe':LessonBench.active()?'Concentration probe':physical?probeName():'Bench terminal';
+    by('wall-calendar').hidden=atCalendar;
+    by('wall-days').hidden=!atCalendar||bookOpen;
+    document.querySelector('.hero .modes').hidden=atCalendar||!physical;
+    by('guided').hidden=atCalendar||!physical||!guided();by('recipe-help').hidden=first()||mixed();
+    by('viewport').dataset.bookView=bookOpen?'open':'closed';
+    if(LessonBench.active()&&guided()){LessonBench.guided();by("recipe-help").hidden=true;}
+    else if(physical&&guided()){
+      const [t,c,h]=guidedMarkup();by('phase-title').textContent=t;by('phase-copy').textContent=c;by('shortcuts').innerHTML=h;
+    }
+    by('station').hidden=!station||bookOpen||!!probeScan;
+    if(!by('station').hidden){
+      by('station').innerHTML=LessonBench.active()?LessonBench.station(station):stationMarkup();
+      if(!LessonBench.active())animatePanelClock();
+    }
+    const notice=by('probe-notice');
+    notice.hidden=!probeScan||bookOpen;
+    if(probeScan){
+      by('scan-label').textContent=LessonBench.branchDay()&&pipetteLesson?.paired?'Reading matched vials':pipetteLesson?'Reading probe vial':LessonBench.active()?'Acquiring reading':'Reading both vials';
+      by('scan-time').textContent=min(probeScan.clock)+(LessonBench.active()?' a.u.':' min');
+    }
+    by('pip-controls').hidden=!tool.held||bookOpen||!!probeScan||view==='window'||view==='service';
+    by('pip-access-volume').textContent=String(tool.volume).padStart(3,'0')+' μL';
+    by('set-pipette').textContent=tool.load?'Find waste jar':'Set down';
+    const design=LessonBench.designDay(), planned=LessonBench.plannedDay();
+    const dosePhase=first()&&one.dosing(s)||[200,300,360,500].includes(pipetteLesson?.volume);
+    const targetDose=pipetteLesson?.volume||one.doseVolume;
+    by('pipette-fine').hidden=!design||pipetteLesson?.stage!=='dose';
+    by('pip-controls').dataset.loaded=tool.load?'yes':'no';
+    by('dose-volume').textContent='Set '+targetDose+' μL';
+    by('dose-volume').hidden=!dosePhase||!!tool.load||tool.volume===targetDose||planned&&!guided();
+    by('sample-volume').hidden=!(mixed()||pipetteLesson?.volume===50)||dosePhase||!!tool.load||tool.volume===core.aliquot;
+    by('pip-controls').querySelectorAll('[data-dial]').forEach(b=>{
+      const d=Number(b.dataset.dial);b.disabled=!!tool.load||(d<0?tool.volume<=50:tool.volume>=800);
+    });
+    const loadName=tool.load?.role==='reference'?'A reference':tool.load?.role==='reaction'?'Reaction sample':tool.load?.kind==='sample'?names[tool.load.key]+' sample':reagentNames[tool.load?.reagent];
+    const show=toolMessage||(tool.held?(tool.load?loadName+' · '+tool.load.volume+' μL loaded':'Pipette empty'):'');
+    by('tool-feedback').textContent=show;by('tool-feedback').hidden=!show||bookOpen||!!probeScan||view==='window'||view==='service'||!!station;
+
+    const active=ids();
+    for(const [id,b] of Object.entries(markers)){
+      if(id==='rack:control'||id==='vials:control'){
+        const named=pipetteLesson&&!LessonBench.branchDay()?{'rack:control':'Reaction tube','vials:control':'Probe vial'}[id]:
+          LessonBench.branchDay()&&!pipetteLesson.paired?{'rack:control':'Untreated tube','vials:control':'Untreated vial'}[id]:buttons[id];
+        if(b.textContent!==named)b.textContent=named;
+      }
+      b.setAttribute('aria-pressed',String(id===station));
+      if(!active.includes(id))b.hidden=true;
+      else if(by('stage').classList.contains('no-3d'))b.hidden=false;
+    }
+    by('reset').hidden=!physical||(!LessonBench.active()&&!s.events.length);
+    if(LessonBench.active())LessonBench.notebook();
+    else bookDraw();
+    renderReplay();emit();
+  }
+  function toolJob(action,data={}){
+    job={action,...data,at:performance.now()};
+  }
+  function lessonTool(part){
+    if(probeScan)return;
+    const p=LessonBench.pipetteInfo();
+    if(!p)return;
+    if(part==='pipette'&&tool.held)return;
+    feedback='';station='';toolMessage='';
+    if(part==='pipette'){
+      AfterRun.pickUp(tool);toolJob('lift');
+      view=p.volume>=200||p.reference?'prep':'rack';
+      if(guided()&&p.volume)toolMessage='Set '+p.volume+' μL, then tap the sample source.';
+    }else if(part==='waste'){
+      view='waste';
+      const disposed=AfterRun.discard(s,tool);
+      if(disposed){
+        toolJob('discard',disposed);toolMessage='Discarded '+disposed.volume+' μL into waste.';
+        LessonBench.recordWaste(toolMessage);
+      }else toolMessage='No liquid in the tip.';
+    }else{
+      if(part.startsWith('stock:'))view='prep';
+      else if(part.startsWith('vials:'))view='vials';
+      else view='rack';
+      const change=LessonBench.transfer(part,tool);
+      toolMessage=change?.note||'';
+      if(change?.job)toolJob(change.job,change.data);
+    }
+    draw();
+  }
+  function lessonScan(commit,replay=false){
+    if(probeScan||(!replay&&!LessonBench.pipetteInfo()?.inVial))return;
+    if(reduced()||by('stage').classList.contains('no-3d')){commit();return;}
+    const ref={replay,at:performance.now(),duration:PROBE_SCAN_MS,clock:Math.round(LessonBench.display().age*100)};
+    probeScan=ref;view='scan';station=LessonBench.plannedDay()?'':'probe';draw();
+    probeWake=setTimeout(()=>{
+      if(probeScan!==ref)return;
+      probeScan=null;probeWake=null;view='probe';station=LessonBench.plannedDay()?'':'probe';commit();
+    },ref.duration);
+  }
+  function hit(part){
+    if(part==='desk'&&!bookOpen){openDesk();return;}
+    if(bookOpen||probeScan||view==='service'&&part!=='calendar')return;
+    if(window.labCourse?.handleHit(part))return;
+    const [zone,key]=part.split(':');
+    if(zone==='book'){openBook('intro');return;}
+    if(zone==='dial'){turnDial(50);return;}
+    feedback='';toolMessage='';
+    if(zone==='pipette'){
+      if(s.read||s.judgment||first()&&(!mixed()||!one.dosed(s)&&!one.dosing(s)))return;
+      if(!tool.held){AfterRun.pickUp(tool);toolJob('lift');}
+      const dosing=first()&&one.dosing(s);
+      view=dosing||!mixed()?'prep':'rack';station='';
+      if(guided())toolMessage=dosing?'Set 150 μL and tap Solvent or B stock.':mixed()?'Set 50 μL and tap a reaction tube.':'Adjust the dial, then tap a stock bottle.';
+      return draw();
+    }
+    if(first()&&zone==='stock'){
+      if(!one.dosing(s)||key==='A')return;
+      view='prep';station='';
+      if(!tool.held)toolMessage='Pick up the pipette from its stand.';
+      else if(tool.load)toolMessage='Tip loaded. Dispense into a tube or use the waste jar.';
+      else if(tool.volume!==one.doseVolume)toolMessage='The paired dose is 150 μL.';
+      else if(one.aspirate(s,tool,key)){
+        toolJob('aspirate',{reagent:key,volume:tool.volume});toolMessage=reagentNames[key]+' · 150 μL loaded';
+      }
+      return draw();
+    }
+    if(first()&&zone==='rack'&&keys.includes(key)&&!one.dosed(s)){
+      if(!one.dosing(s))return;
+      station='';view='prep';
+      const dose=one.dose(s,tool,key);
+      if(dose){
+        toolJob('transfer',{key,...dose});
+        toolMessage=one.dosed(s)?'Both doses delivered. Advance the timer before sampling.':names[key]+' · '+reagentNames[dose.reagent]+' added';
+        if(one.dosed(s))view='rack';
+      }else toolMessage=s.dayOne.doses[key]?'This tube already received its dose.':
+        key==='control'&&tool.load?.reagent==='B'?'Control receives solvent only. Put B into B+ or discard the tip.':'Load a 150 μL dose before dispensing.';
+      return draw();
+    }
+    if(zone==='stock'&&!s.prepDone){
+      view='prep';station='';
+      if(!tool.held){toolMessage='Pick up the pipette from its stand.';return draw();}
+      if(AfterRun.aspirate(s,tool,key)){
+        toolJob('aspirate',{reagent:key,volume:tool.volume});
+        toolMessage=reagentNames[key]+' · '+tool.volume+' μL loaded';
+      } else toolMessage='Tip loaded. Dispense into a tube or use the waste jar.';
+      return draw();
+    }
+    if(zone==='rack'&&core.keys.includes(key)&&!s.prepDone&&tool.held){
+      station='';view='prep';
+      const deposited=AfterRun.dispense(s,tool,key);
+      if(deposited){
+        toolJob('transfer',{key,...deposited});
+        toolMessage=names[key]+' · '+volstr(key)+' total';
+      }else toolMessage=tool.load?'That volume would overfill '+names[key]+'.':'No liquid in the pipette tip.';
+      return draw();
+    }
+    if(zone==='stock')return;
+    if(zone==='waste'){
+      station='';view='waste';
+      const disposed=AfterRun.discard(s,tool);
+      if(disposed)toolJob('discard',disposed);
+      toolMessage=disposed?'Waste jar · '+s.waste+' μL total':'Waste jar · '+s.waste+' μL · no liquid in tip';
+      return draw();
+    }
+    if(zone==='rack'&&core.keys.includes(key)&&mixed()&&!s.read){
+      view='rack';station='';
+      if(!tool.held)toolMessage='Pick up the pipette from its stand.';
+      else if(tool.load)toolMessage=tool.load.kind==='sample'?'Fill the '+names[tool.load.key]+' vial first, or discard into waste.':'Tip already loaded.';
+      else if(tool.volume!==core.aliquot)toolMessage='Set the pipette to 50 μL for a sample.';
+      else if(first()&&!one.readyToSample(s))toolMessage='Advance past 5.00 min after dosing before taking an aliquot.';
+      else if(AfterRun.drawAliquot(s,tool,key)){
+        toolJob('aspirateSample',tool.load);
+        toolMessage=names[key]+' · 50 μL in tip. Select its vial.';
+      }else toolMessage=s.tubes[key].sample?'This vial already holds a sample.':s.clock===s.tubes[key].start?'Advance the timer before sampling.':'Not enough liquid remains in this tube.';
+      return draw();
+    }
+    if(zone==='vials'&&tool.load?.kind==='sample'){
+      station='';view='vials';
+      const deposit=AfterRun.depositAliquot(s,tool,key);
+      if(deposit){
+        toolJob('depositSample',deposit);
+        toolMessage=names[key]+' vial filled. Sample is still reacting.';
+      }else toolMessage='This sample belongs in the '+names[tool.load.key]+' vial.';
+      return draw();
+    }
+    station=part;
+    if(zone==='rack')view='rack';
+    if(zone==='vials')view='vials';
+    if(zone==='probe')view='probe';
+    if(zone==='timer'&&view!=='rack'&&view!=='vials')view='rack';
+    draw();
+  }
+  function commitProbe(run,ref){
+    if(s!==run||ref!==probeScan)return;
+    probeScan=null;probeWake=null;
+    try{
+      if(first()){
+        if(!one.read(s))throw new Error('No A reading');
+      }else core.change(s,'read');
+      toolJob('read');
+      if(!ref||view==='scan'){view='probe';station='probe';}
+    }catch(e){feedback='The probe could not record these vials.';view='probe';station='probe';}
+    draw();
+  }
+  function readProbe(){
+    if(!canRead())return;
+    const run=s;
+    feedback='';
+    if(reduced()||by('stage').classList.contains('no-3d')){commitProbe(run,null);return;}
+    const ref={at:performance.now(),duration:PROBE_SCAN_MS,clock:s.clock};
+    probeScan=ref;view='scan';station=LessonBench.plannedDay()?'':'probe';draw();
+    probeWake=setTimeout(()=>commitProbe(run,ref),ref.duration);
+  }
+  function operate(a,k){
+    if(probeScan)return;
+    if(a==='read'){readProbe();return;}
+    feedback='';
+    try{
+      const from=s.clock;
+      if(a==='mix'){
+        if(tool.load){feedback='Dispense or empty the tip into waste before mixing.';return draw();}
+        if(first()){
+          if(!one.mix(s))return;
+        }else AfterRun.mix(s);
+        AfterRun.setDown(tool);toolMessage='';
+      }
+      else if(a==='waitToDose'){
+        if(!first()||!one.advanceToDose(s))return;
+      }
+      else {
+        if(first()&&(a==='next'||a==='empty'||a==='wait'&&!canAdvance()))return;
+        core.change(s,a,k,a==='wait'?step:undefined);
+        if(a==='wait'&&first()&&!one.dosed(s)&&s.clock<one.pulse&&s.clock+step>one.pulse)step=one.pulse-s.clock<40?10:40;
+      }
+      const timeAction=a==='wait'||a==='waitToDose';
+      toolJob(timeAction?'wait':a,timeAction?{from,to:s.clock,key:k}:{key:k});
+      if(a==='mix'){view='rack';station='timer';}
+      if(a==='quench'&&keys.some(key=>core.canQuench(s,key)))station='vials:'+keys.find(key=>core.canQuench(s,key));
+      if(a==='quenchBoth'||a==='quench'&&keys.every(key=>s.tubes[key].sample&&!core.canQuench(s,key))){station='probe';view='probe';}
+      if(a==='next'){view='prep';station='';tool=AfterRun.pipette();toolMessage='';}
+    }catch(e){feedback='This operation is not available. Check the tubes and samples.';}
+    draw();
+  }
+  function tabTo(t){
+    tab=t;
+    tabs.forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.tab===tab));by('page-'+b.dataset.tab).hidden=b.dataset.tab!==tab;});
+    window.labCourse?.placeFigure(t);
+  }
+  function openBook(t){
+    deskOpen=false;
+    tabTo(t);by('book-pages').scrollTop=0;
+    if(bookOpen)return;
+    clearTimeout(bookDismissTimer);
+    bookFocus=document.activeElement;bookOpen=true;
+    const book=by('held-book');book.hidden=false;book.classList.remove('is-lowering');
+    by('stage').classList.add('has-book');by('viewport').classList.add('holding-book');
+    by('open-notes').setAttribute('aria-expanded','true');
+    toolJob('bookLift');draw();by('put-notes').focus({preventScroll:true});
+  }
+  function lowerBook(restoreFocus=true){
+    if(!bookOpen)return;
+    bookOpen=false;
+    const book=by('held-book');book.classList.add('is-lowering');
+    const clean=()=>{
+      if(bookOpen)return;
+      book.hidden=true;book.classList.remove('is-lowering');by('stage').classList.remove('has-book');by('viewport').classList.remove('holding-book');
+      if(restoreFocus!==false){if(bookFocus&&!bookFocus.hidden&&bookFocus.isConnected)bookFocus.focus({preventScroll:true});else by('open-notes').focus({preventScroll:true});}
+    };
+    by('open-notes').setAttribute('aria-expanded','false');toolJob('bookLower');draw();
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)clean();else bookDismissTimer=setTimeout(clean,310);
+  }
+  function connect(w){
+    w.addEventListener('click',e=>{
+      const b=e.target.closest('[data-op]');if(!b)return;
+      const {op,arg}=b.dataset;
+      if(op==='hit')hit(arg);
+      else if(op==='notes')openBook(arg);
+      else if(op==='dismiss'){station='';feedback='';draw();}
+      else operate(op,arg);
+      const next=[...w.querySelectorAll('[data-op]')].find(b=>b.dataset.op===op&&b.dataset.arg===arg&&!b.disabled);
+      if(e.detail===0&&next)next.focus({preventScroll:true});
+    });
+    w.addEventListener('change',e=>{
+      if(LessonBench.active())return;
+      if(e.target.dataset.input==='step')step=Number(e.target.value);
+      const ref=e.target.dataset.input;
+      feedback='';draw();
+      if(ref)w.querySelector('[data-input="'+ref+'"]')?.focus({preventScroll:true});
+    });
+  }
+  const markers=Object.fromEntries(Object.entries(buttons).map(([id,name])=>{
+    const b=document.createElement('button');b.type='button';b.className='marker';b.textContent=name;b.dataset.part=id;b.hidden=true;
+    b.onclick=()=>hit(id);by('markers').append(b);return [id,b];
+  }));
+  const expand=()=>{
+    const on=by('viewport').classList.toggle('is-expanded');
+    by('expand').setAttribute('aria-expanded',String(on));by('expand').lastElementChild.textContent=on?'Exit expanded view':'Expand view';
+    by('expand').focus({preventScroll:true});
+  };
+  by('expand').onclick=expand;
+  by('desk-close').onclick=()=>closeDesk();
+  by('turn-room').onclick=()=>viewTo(view==='service'||view==='calendar'?'room':'service');
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape')return;
+    if(window.labCourse?.snapshot()?.terminalOpen){window.labCourse.closeTerminal();return;}
+    if(bookOpen){lowerBook();return;}
+    if(deskOpen){closeDesk();return;}
+    if(by('viewport').classList.contains('is-expanded'))expand();
+  });
+  function turnDial(v){
+    const fine=LessonBench.designDay()&&Math.abs(v)===10&&tool.held&&!tool.load;
+    if(fine)tool.volume=Math.min(800,Math.max(50,tool.volume+v));
+    if(fine||AfterRun.dial(tool,v)){
+      toolMessage='';
+      if(job?.action!=='lift'||performance.now()-job.at>560)toolJob('dial',{direction:Math.sign(v)});
+      draw();
+    }
+  }
+  by('pip-controls').querySelectorAll('[data-dial]').forEach(b=>b.onclick=()=>turnDial(Number(b.dataset.dial)));
+  function setVolume(value){
+    if(!tool.load&&tool.held){
+      const direction=Math.sign(value-tool.volume);
+      tool.volume=value;toolMessage='';toolJob('dial',{direction});draw();
+    }
+  }
+  by('sample-volume').onclick=()=>setVolume(core.aliquot);
+  by('dose-volume').onclick=()=>{
+    const v=LessonBench.pipetteInfo()?.volume;
+    setVolume(v||one.doseVolume);
+  };
+  by('set-pipette').onclick=()=>{
+    if(tool.load){view='waste';station='';toolMessage='Tap the waste jar to empty the tip.';}
+    else{AfterRun.setDown(tool);toolMessage='';toolJob('lower');}
+    draw();
+  };
+  for(const id of ['station','shortcuts'])connect(by(id));
+  const toggleCourseNotebook=()=>{if(bookOpen)lowerBook();else{window.labCourse?.closeTerminal();openBook('intro');}};
+  by('open-notes').onclick=toggleCourseNotebook;
+  by('put-notes').onclick=lowerBook;by('book-in-view').onclick=toggleCourseNotebook;
+  tabs.forEach(b=>b.onclick=()=>{tabTo(b.dataset.tab);by('book-pages').scrollTop=0;});
+  by('calc-left').onchange=by('calc-right').onchange=()=>{by('difference').hidden=true;};
+  by('forecast-form').addEventListener('input',()=>{
+    if(probeScan||s.read)return;
+    forecastDirty=true;
+    by('forecast-state').textContent=s.forecasts[s.round]?'Unsaved changes. The last saved hypothesis remains on record.':'Save this to compare it with the probe reading later.';
+  });
+  by('forecast-form').onsubmit=e=>{
+    e.preventDefault();
+    if(probeScan)return;
+    const value=id=>by(id).value;
+    const saved=AfterRun.saveForecast(s,{
+      model:value('forecast-model'),age:value('forecast-age')===''?null:Math.round(Number(value('forecast-age'))*100),
+      delta:value('forecast-delta')===''?null:Number(value('forecast-delta')),why:value('forecast-why')
+    });
+    if(saved){forecastDirty=false;drawForecast();}
+    else by('forecast-state').textContent='Choose a model and check the optional values.';
+  };
+  by('prob-run').onchange=clearProbability;
+  by('do-prob').onclick=calculateProbability;
+  by('do-compare').onclick=()=>{
+    const find=id=>{const [i,k]=by(id).value.split(':');return {i,k,reading:s.pairs[i]?.[k]};};
+    const left=find('calc-left'),right=find('calc-right'),a=left.reading,b=right.reading;
+    if(!a||!b)return;
+    const d=AfterRun.difference(a,b), el=by('difference');el.hidden=false;
+    const paired=left.i===right.i&&left.k!==right.k;
+    if(paired&&by('prob-run').value!==left.i){by('prob-run').value=left.i;clearProbability();}
+    const note=paired?(left.k==='control'?'<p>The model update below uses the opposite subtraction: B+ minus Control.</p>':''):'<p>This subtraction is descriptive only. The model update uses B+ and Control from one recorded pair.</p>';
+    el.innerHTML='<p><code>ΔC = '+num(a.y)+' − ('+num(b.y)+') = '+num(d.c)+' mM</code></p><p><code>Δt = '+min(a.age)+' − '+min(b.age)+' = '+min(d.t)+' min</code></p>'+
+      (d.t?'<p>These readings represent different reaction ages.</p>':'<p>These readings represent the same reaction age.</p>')+note;
+  };
+  by('interpret').onsubmit=e=>{
+    e.preventDefault();
+    if(by('decision').value==='')return;
+    const previous=s.judgment;AfterRun.conclude(s,Number(by('decision').value));draw();
+    if(!previous&&s.judgment&&read()){
+      const r=read(),answer=['Model I','Model II','Not enough evidence'][s.judgment.answer];
+      window.labCourse?.finish(7,['Your conclusion: '+answer+'.','Last pair: ΔC '+signed(r.delta)+' mM; Control '+min(r.control.age)+' min, B+ '+min(r.spike.age)+' min.'],BookReview.physicalSeven(s,core,ReversibleLab));
+    }
+  };
+  by('review').onclick=()=>operate('review');
+  by('day-one-prediction').addEventListener('input',e=>{
+    if(first()&&!Object.keys(s.dayOne.doses).length)s.dayOne.prediction=e.target.value;
+  });
+  by('day-one-bench').onclick=()=>{lowerBook(false);hit(mixed()?'timer':'rack:mix');};
+  by('day-one-subtract').onclick=()=>{
+    const p=read();if(!first()||!p)return;
+    const result=one.evaluate(p,s.dayOne.doses.spike==='B');
+    const el=by('day-one-difference');el.hidden=false;
+    el.innerHTML='<p><strong>Measured ΔA:</strong> '+num(p.spike.y)+' − '+num(p.control.y)+' = '+signed(p.delta)+' mM</p>'+
+      '<p><strong>Age difference:</strong> '+min(p.spike.age-p.control.age)+' min</p>'+
+      (result.predicted===null?'<p>Do not compare these as a matched pair.</p>':
+        '<p><strong>Predicted ΔA:</strong> Closed '+signed(result.predicted)+' mM · Open 0.000 mM</p>'+
+        '<p>Each reading has noise σ = 0.020 mM; their difference has σ ≈ '+one.pairSD.toFixed(3)+' mM.</p>');
+  };
+  by('day-one-decide').onsubmit=e=>{
+    e.preventDefault();if(!first()||by('day-one-answer').value==='')return;
+    const j=one.conclude(s,Number(by('day-one-answer').value));if(!j)return;
+    const p=read();
+    window.labCourse?.finish(1,[
+      'Your conclusion: '+one.names[j.answer]+'. Evidence: '+one.names[j.support]+'.',
+      'A probe: Control '+num(p.control.y)+' mM at '+min(p.control.age)+' min; B+ '+num(p.spike.y)+' mM at '+min(p.spike.age)+' min. ΔA '+signed(p.delta)+' mM.',
+      'Hidden system: '+one.names[j.model]+'.'+(s.dayOne.prediction.trim()?' Prediction: '+s.dayOne.prediction.trim():'')
+    ],BookReview.physicalOne(s,one));
+    draw();
+  };
+  by('day-one-retry').onclick=()=>{reset();openBook('intro');};
+  function reset(mode=s.mode){
+    stopReplay();by("replay-status").textContent="";window.labCourse?.beginRun();
+    clearTimeout(probeWake);probeWake=null;probeScan=null;
+    LessonBench.reset(window.labCourse?.snapshot().day);
+    window.labCourse?.overview();
+    s=createRun(mode,window.labCourse?.snapshot().day??entry.day.id);view=LessonBench.onDesk()?'desk':'room';deskOpen=false;job=null;station='';feedback='';tool=AfterRun.pipette();toolMessage='';if(bookOpen)lowerBook();step=guided()?100:10;
+    by('decision').value='';by('day-one-answer').value='';by('day-one-difference').hidden=true;oneShown=null;
+    by('observations').value='';lastLog=-1;lastPairCount=-1;forecastRound=0;draw();
+  }
+  by('reset').onclick=()=>reset();modes.forEach(b=>b.onchange=()=>reset(b.value));
+  views.forEach(b=>b.onclick=()=>b.dataset.view==='desk'?openDesk():viewTo(b.dataset.view));
+  window.afterHours={picture,hit,lessonTool,lessonScan,openDesk,guidedMode:guided,
+    lessonRefresh(from,to,mixedTube,note=''){if(mixedTube)toolJob('mix');else if(to>from)toolJob('wait',{from:Math.round(from*100),to:Math.round(to*100)});if(note)toolMessage=note;draw();},
+    designStatus(note){toolMessage=note;draw();},
+    designInstrument(target,commit){if(probeScan)return;view=target;station='';commit();},
+    lessonStation(part){if(probeScan)return;if(bookOpen)lowerBook(false);view=part==='probe'?'probe':'rack';station=part;cameraReset++;draw();},
+    courseView(next){if(bookOpen)lowerBook(false);deskOpen=false;view=next;station='';cameraReset++;draw();},
+    courseBook(next){openBook(next);},
+    closeCourseBook(){if(bookOpen)lowerBook(false);},
+    resetCourse(){reset();},
+    refreshCourse(){draw();},
+    graphicsFallback(){
+    by('stage').classList.add('no-3d');draw();
+  }};
+  draw();
+})();

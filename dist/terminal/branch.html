@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" class="terminal-doc" data-experiment="6">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<meta name="description" content="Two three-species mechanisms give the same A curve. Design a control to test whether B is a precursor to C.">
+<title>Where Does C Come From? | Kinetics Blind Lab</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="branch.css"><link rel="stylesheet" href="posterior.css">
+<script defer src="branch-core.js"></script><script defer src="posterior-ui.js"></script><script defer src="branch-ui.js?v=2"></script><script defer src="fresh-entry.js"></script>
+<link rel="stylesheet" href="lab-english.css">
+<link rel="stylesheet" href="bench-terminal.css">
+<script defer src="course-bridge.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#experiment">Skip to the experiment</a>
+<main class="orbit-page" id="main-content" tabindex="-1">
+<header class="context"><span><img alt="" src="icon.svg"> Kinetics Blind Lab</span><nav class="case-nav" aria-label="Level navigation"><a class="lab-nav" href="probability.html">Level 5</a><a class="lab-nav" href="./">All levels</a></nav></header>
+<header class="heading">
+<p class="eyebrow">KINETICS / CASE 06</p><h1>Where Does C Come From?</h1>
+<p class="lead">C could form through B or directly from A. You have one chance to design a test.</p>
+<a class="lab-link" href="#experiment">Go to the experiment</a>
+</header>
+<section class="section branch-world" aria-label="Starting data and candidate mechanisms">
+<div class="surface branch-chart-panel">
+<h2>A alone gives the same curve</h2>
+<p class="sub">Initially A = 1 and B = C = 0. As in the branching example in Level 2, both models consume A at 0.60[A], so [A](t) = e<sup>−0.60t</sup>  is identical. Use the reaction diagrams to find a species whose behavior should differ.</p>
+<svg id="branch-chart" viewBox="0 0 400 216" role="img" aria-labelledby="branch-chart-title branch-chart-desc">
+<title id="branch-chart-title">Shared A concentration curve for both mechanisms</title>
+<desc id="branch-chart-desc">A decays exponentially from 1. The dots are noisy demonstration readings.</desc></svg>
+<div class="legend"><span><i class="dot"></i> A readings</span><span><i class="line fit"></i> Shared prediction</span></div>
+</div>
+<div class="branch-models">
+<h2>The pathways differ</h2>
+<div class="branch-cards">
+<div class="surface scheme">
+<h3>Serial</h3><p class="sub">B is an intermediate</p>
+<svg viewBox="0 0 210 86" class="route" role="img" aria-label="Serial: A forms B, which then forms C.">
+<path class="edge" d="M51 43H83 M126 43H158"/><path class="tip" d="M79 38l7 5-7 5 M154 38l7 5-7 5"/>
+<circle class="a" cx="31" cy="43" r="17"/><circle class="b" cx="106" cy="43" r="17"/><circle class="c" cx="181" cy="43" r="17"/>
+<text x="31" y="43">A</text><text x="106" y="43">B</text><text x="181" y="43">C</text>
+</svg>
+</div>
+<div class="surface scheme">
+<h3>Parallel</h3><p class="sub">B and C are products of separate branches.</p>
+<svg viewBox="0 0 210 86" class="route" role="img" aria-label="Parallel: A forms B along one branch and C along the other.">
+<path class="edge" d="M51 43h26l58-20h21 M77 43l58 20h21"/><path class="tip" d="M152 18l7 5-7 5 M152 58l7 5-7 5"/>
+<circle class="a" cx="31" cy="43" r="17"/><circle class="b" cx="180" cy="23" r="17"/><circle class="c" cx="180" cy="63" r="17"/>
+<text x="31" y="43">A</text><text x="180" y="23">B</text><text x="180" y="63">C</text>
+</svg>
+</div>
+</div>
+<p class="sub">Every arrow is treated as irreversible here. That is an assumption of the models, not a conclusion from the data.</p>
+</div>
+</section>
+
+<section class="section" id="experiment" aria-labelledby="experiment-title">
+<h2 id="experiment-title" tabindex="-1">Design one test</h2>
+<p class="sub">An untreated sample gives one reading. A paired test uses two matched tubes: add B to one and the same volume of blank solution to the other. See the readings before submitting a mechanism.</p>
+<form id="branch-design" class="surface branch-form" autocomplete="off">
+<fieldset id="branch-fields">
+<legend class="sr">Experiment settings</legend>
+<div class="branch-controls">
+<div><label for="protocol">Protocol</label><select id="protocol"><option value="observe">Untreated sample</option><option value="pulse">B spike + matched control</option></select></div>
+<div><label for="species">Species to measure</label><select id="species"><option value="A">A</option><option value="B">B</option><option value="C">C</option></select></div>
+<div><label id="time-label" for="sample-time">Time after reaction start</label><select id="sample-time"></select></div>
+</div>
+<p id="protocol-note" class="sub"></p>
+</fieldset>
+<button id="run-branch" type="submit">Lock in and run</button>
+</form>
+</section>
+
+<section id="branch-data" class="section" aria-labelledby="branch-data-title" hidden>
+<h2 id="branch-data-title" tabindex="-1">Measurements</h2>
+<p id="read-meta" class="sub"></p>
+<dl id="branch-readings" class="branch-readings"></dl>
+<p id="read-note" class="sub"></p>
+<section class="surface posterior-panel" aria-labelledby="live-posterior-title">
+<h3 id="live-posterior-title">Model probabilities</h3>
+<p class="sub">Update using this result. For a paired test, use only the difference, without also counting each raw reading.</p>
+<div class="lab-table"><table class="posterior-table" aria-labelledby="live-posterior-title">
+<thead><tr><th scope="col">Evidence</th><th scope="col">Serial</th><th scope="col">Parallel</th></tr></thead>
+<tbody id="posterior-steps"></tbody>
+</table></div>
+<p class="sub">Support requires at least 80%. These probabilities depend on the current candidates and noise assumptions.</p>
+<div id="posterior-status" class="sr" role="status"></div>
+</section>
+<form id="branch-verdict" autocomplete="off">
+<fieldset>
+<legend>Which mechanism does the evidence support?</legend>
+<div class="choices branch-choices">
+<label><input type="radio" name="guess" value="0" required><span><strong>Serial</strong><small>A → B → C</small></span></label>
+<label><input type="radio" name="guess" value="1"><span><strong>Parallel</strong><small>A forms B and C on separate branches.</small></span></label>
+<label><input type="radio" name="guess" value="2"><span><strong>Insufficient evidence</strong><small>Withhold judgment</small></span></label>
+</div>
+</fieldset>
+<button type="submit">Submit and reveal</button>
+</form>
+</section>
+
+<section id="branch-result" class="section" aria-labelledby="branch-result-title" hidden>
+<h2 id="branch-result-title" tabindex="-1">Review: Did your experiment separate the models?</h2>
+<p class="sub" id="branch-answer"></p>
+<div class="surface branch-explanation">
+<h3 id="prediction-title"></h3>
+<div id="prediction-ranges"></div>
+<p id="branch-reason"></p>
+<p class="sub">Each interval shows the noise-free prediction range across the three rate variants, not a confidence interval.</p>
+</div>
+<details>
+<summary>Why does adding B test the pathway?</summary>
+<p>In the serial model C forms at rate k₂[B]. C does not jump at the instant you add B. As with A → B in Level 2, the spike decays by first-order kinetics, leaving Δ[B]·e<sup>−k₂Δt</sup> at sampling. The added amount minus the amount left is the extra C. In the parallel model C forms at rate k<sub>C</sub>[A]. The spike does not change A, so C follows the same curve.</p>
+<p>The mechanisms have equal priors and three equally likely variants each. Serial k₂ is 0.18, 0.45, or 0.85. In the parallel model, the fraction of A going to C is 0.25, 0.50, or 0.75. A single reading has noise SD 0.028. Tube errors are independent, so the difference has SD √2 × 0.028. Only the difference is used in a paired test.</p>
+</details>
+<div class="branch-end"><button id="again-branch" type="button" class="secondary">Start a new run</button><a class="lab-nav" href="reversible.html">Continue to Level 7</a><a class="lab-nav" href="./">Back to all levels</a></div>
+</section>
+<footer>Teaching simulation. Times and concentrations use arbitrary units; noise can yield negative readings near zero. Re-entering starts a fresh run.</footer>
+</main>
+</body>
+</html>
