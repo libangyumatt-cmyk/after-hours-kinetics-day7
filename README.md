@@ -2,7 +2,9 @@
 
 [Open the lab](https://libangyumatt-cmyk.github.io/after-hours-kinetics-day7/). No account or installation required.
 
-Choose an experiment on the lab’s wall calendar. Use the pipette, timer and probe at the bench, or work through equations at the side desk. The notebook records operations and observations separately so you can compare the evidence with your hypothesis. **Guided** offers shortcuts; **Lab mode** keeps the work on the bench. Finished experiments are crossed off on the calendar. Progress is stored in the current browser.
+Choose an experiment on the lab’s wall calendar. Use the pipette, timer and probe at the bench, or work through equations at the side desk. The notebook records operations and observations separately so you can compare the evidence with your hypothesis. **Guided** has daily experiments and prompts. **Lab mode** opens a separate free bench with no required sequence or scoring. Finished experiments are crossed off on the calendar, and Guided progress is stored in the current browser.
+
+Use the **?** by the title for a quick orientation. Sound is off on entry: use the speaker button to enable the optional window breeze and operation cues.
 
 | Day | Experiment |
 | --- | --- |

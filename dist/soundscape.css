@@ -1,0 +1,9 @@
+#lab-sound{display:inline-grid;flex:none;place-items:center;width:44px;min-width:44px;height:44px;padding:0;color:var(--plum)}
+#lab-sound svg{width:22px;height:22px;display:block;stroke:currentColor}
+#lab-sound[aria-pressed="true"]{border-color:#a78ebd;background:#3b2d4b;color:#f0e4f9}
+#lab-sound[aria-pressed="true"] .sound-off,#lab-sound[aria-pressed="false"] .sound-on{display:none}
+#lab-sound[data-sound-state="loading"] svg,#lab-sound[data-sound-state="paused"] svg{opacity:.55}
+@media(max-width:420px){
+  .viewport-top #expand{flex:none;min-width:44px;min-height:44px;font-size:1.02rem;padding:0}
+  .viewport-top #expand span{display:none}
+}

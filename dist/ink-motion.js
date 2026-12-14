@@ -11,7 +11,13 @@ const InkMotion=(()=>{
     if(mode)e.sheet.dataset.inking='';else delete e.sheet.dataset.inking;
     if(current!==mode)signal();
   }
+  function contact(e,touching){
+    if(e.touching===touching)return;
+    e.touching=touching;
+    window.dispatchEvent(new CustomEvent('desk-ink-contact',{detail:touching}));
+  }
   function penPause(e){
+    contact(e,false);
     cancelAnimationFrame(e.frame);e.frame=0;e.pen?.remove();e.pen=null;
     controls(e,false);
   }
@@ -43,7 +49,7 @@ const InkMotion=(()=>{
   }
   function write(work,math,done){
     if(run||!work||!math)return false;
-    const sheet=work.closest('.desk-sheet'),e={sheet,work,math,frame:0,pen:null,completed:false};
+    const sheet=work.closest('.desk-sheet'),e={sheet,work,math,frame:0,pen:null,touching:false,completed:false};
     const finish=()=>{
       e.completed=true;stop();done();
     };
@@ -64,11 +70,13 @@ const InkMotion=(()=>{
       e.pen.classList.toggle('in-air',air);
     };
     function tick(now){
-      if(e!==run||e.sheet.hidden||!math.isConnected)return;
+      if(e!==run)return;
+      if(e.sheet.hidden||!math.isConnected){stop();return;}
       if(e.sheet.clientWidth!==width){finish();return;}
       if(start===null)start=now;
       const row=rows[index],elapsed=now-start,duration=strokeTime(row.end-row.left),p=Math.min(1,elapsed/duration);
       const x=row.left+(row.end-row.left)*p;
+      contact(e,p<1);
       if(p<1){math.style.clipPath=clip(x,row.top,row.bottom);pose(x,row.baseline,false,Math.sin(elapsed*.054)*.40);}
       else{
         const next=rows[index+1];

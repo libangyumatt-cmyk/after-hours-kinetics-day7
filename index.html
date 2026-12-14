@@ -4,18 +4,24 @@
 <base href="./dist/">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101015"><meta name="description" content="Work at a 3D night-shift kinetics bench. Prepare two tubes, collect samples, and interpret your own measurements.">
-<title>After Hours · A 3D Kinetics Lab</title>
-<link rel="stylesheet" href="lab.css?v=53">
+<title>After Hours · Kinetics Lab</title>
+<link rel="stylesheet" href="lab.css?v=54">
+<link rel="stylesheet" href="quick-start.css?v=2">
+<link rel="stylesheet" href="free-bench.css?v=1">
+<link rel="stylesheet" href="soundscape.css?v=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171620'/%3E%3Cpath d='M7 7h8m-7 0v14a3 3 0 0 0 6 0V7m4 0h8m-7 0v14a3 3 0 0 0 6 0V7' fill='none' stroke='%23d3c5ea' stroke-width='1.6'/%3E%3C/svg%3E">
-<script src="kinetics.js" defer></script><script src="bench-core.js?v=6" defer></script><script src="run.js?v=13" defer></script><script src="book-review.js?v=1" defer></script><script src="course-core.js?v=35" defer></script><script src="day-one.js?v=2" defer></script><script src="terminal/prediction-core.js?v=30" defer></script><script src="terminal/design-core.js" defer></script><script src="terminal/sequence-core.js?v=2" defer></script><script src="terminal/branch-core.js" defer></script><script src="bench-prediction.js?v=30" defer></script><script src="bench-design.js?v=50" defer></script><script src="bench-sequence.js?v=29" defer></script><script src="bench-branch.js?v=49" defer></script><script src="bench-manual-sequence.js" defer></script><script src="bench-day-four.js?v=28" defer></script><script src="desk-sheets.js?v=33" defer></script><script src="desk-folio.js?v=43" defer></script><script src="ink-motion.js?v=35" defer></script><script src="leaf-curl.js?v=3" defer></script><script src="bench-lessons.js?v=54" defer></script><script src="notebook-figures.js?v=2" defer></script><script src="bench-replay.js?v=50" defer></script><script src="lab.js?v=50" defer></script><script src="course-ui.js?v=46" defer></script>
+<script src="kinetics.js" defer></script><script src="bench-core.js?v=6" defer></script><script src="run.js?v=13" defer></script><script src="book-review.js?v=1" defer></script><script src="course-core.js?v=35" defer></script><script src="day-one.js?v=2" defer></script><script src="terminal/prediction-core.js?v=30" defer></script><script src="terminal/design-core.js" defer></script><script src="terminal/sequence-core.js?v=2" defer></script><script src="terminal/branch-core.js" defer></script><script src="bench-prediction.js?v=30" defer></script><script src="bench-design.js?v=50" defer></script><script src="bench-sequence.js?v=29" defer></script><script src="bench-branch.js?v=49" defer></script><script src="bench-manual-sequence.js" defer></script><script src="bench-day-four.js?v=28" defer></script><script src="desk-sheets.js?v=33" defer></script><script src="desk-folio.js?v=43" defer></script><script src="ink-motion.js?v=36" defer></script><script src="leaf-curl.js?v=3" defer></script><script src="soundscape.js?v=7" defer></script><script src="bench-lessons.js?v=61" defer></script><script src="notebook-figures.js?v=2" defer></script><script src="bench-replay.js?v=50" defer></script><script src="free-bench.js?v=1" defer></script><script src="free-ui.js?v=1" defer></script><script src="lab.js?v=60" defer></script><script src="calendar-ink.js?v=1" defer></script><script src="quick-start.js?v=1" defer></script><script src="course-ui.js?v=56" defer></script>
 <script src="paper-projection.js?v=36" defer></script>
-<script src="scene.js?v=50" type="module"></script>
+<script src="scene.js?v=55" type="module"></script>
 </head>
 <body>
 <main class="shell">
   <header class="top"><span class="brand"><i></i>KINETICS LAB</span><span class="edition">AFTER HOURS / KINETICS LAB</span></header>
   <section class="hero">
-    <div><p class="eyebrow">ROOM 03 <b>·</b> REVERSIBLE KINETICS</p><h1>After Hours<span>.</span></h1></div>
+    <div><p class="eyebrow">ROOM 03 <b>·</b> REVERSIBLE KINETICS</p><div class="hero-title"><h1>After Hours<span>.</span></h1>
+      <button id="quick-start" type="button" aria-label="Quick start" title="Quick start" aria-haspopup="dialog" aria-controls="lab-guide">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="11.7" stroke="currentColor" stroke-width="1.45"/><path d="M10.7 10.8a3.3 3.3 0 0 1 6.6 0c0 2.3-3.3 2.6-3.3 4.7" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/><circle cx="14" cy="19.2" r=".95" fill="currentColor"/></svg>
+      </button></div></div>
     <fieldset class="modes"><legend>Bench mode</legend><label><input type="radio" name="mode" value="guided" checked> Guided</label><label><input type="radio" name="mode" value="lab"> Lab mode</label></fieldset>
   </section>
   <div class="layout">
@@ -46,10 +52,10 @@
           </section>
           <button id="desk-archive" type="button" aria-label="Bring back the previous sheet" hidden><span aria-hidden="true">›</span></button>
         </div>
-        <div class="viewport-top"><span><i></i> <span id="view-zone">EXPERIMENT WALL</span></span><div class="view-actions"><button id="wall-calendar" type="button" aria-pressed="false">Calendar</button><button id="turn-room" type="button">Room view</button><button id="desk-close" type="button" hidden>Look up</button><button id="expand" type="button" aria-expanded="false">⛶ <span>Expand view</span></button></div></div>
+        <div class="viewport-top"><span><i></i> <span id="view-zone">EXPERIMENT WALL</span></span><div class="view-actions"><button id="wall-calendar" type="button" aria-pressed="false">Calendar</button><button id="turn-room" type="button">Room view</button><button id="desk-close" type="button" hidden>Look up</button><button id="expand" type="button" aria-label="Expand view" aria-expanded="false">⛶ <span aria-hidden="true">Expand view</span></button><button id="lab-sound" type="button" aria-label="Lab sound" aria-pressed="false" aria-describedby="lab-sound-status" data-sound-state="off" title="Lab sound off"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9h4.2l5-4v14l-5-4H3.5z"/><path class="sound-on" d="M16 8.5a5 5 0 0 1 0 7m2.7-9.5a8 8 0 0 1 0 12"/><path class="sound-off" d="m16.4 9.1 5 5.8m0-5.8-5 5.8"/></svg></button><span class="sr" id="lab-sound-status" role="status">Lab sound off</span></div></div>
         <section id="terminal-panel" class="terminal-panel" aria-labelledby="terminal-title" hidden>
           <header><div><p class="eyebrow" id="terminal-kicker">BENCH TERMINAL</p><h2 id="terminal-title">Experiment terminal</h2></div>
-            <div class="terminal-actions"><button id="terminal-notebook" type="button">Notebook</button><button id="terminal-close" type="button">Close</button></div></header>
+            <div class="terminal-actions"><button id="terminal-calendar" type="button" hidden>Calendar</button><button id="terminal-notebook" type="button">Notebook</button><button id="terminal-close" type="button">Close</button></div></header>
           <iframe id="terminal-frame" title="Interactive kinetics worksheet" referrerpolicy="same-origin"></iframe>
         </section>
         <div id="probe-notice" class="probe-notice" hidden role="status"><span class="probe-dots" aria-hidden="true"><i></i><i></i></span><span id="scan-label">Reading both vials</span><span id="scan-time"></span></div>
@@ -59,10 +65,12 @@
             <button type="button" data-view="room" aria-pressed="true">Room</button><button type="button" data-view="desk" id="desk-view" hidden>Calculation desk</button><button type="button" data-view="prep" aria-pressed="false">Stocks</button><button type="button" data-view="rack" aria-pressed="false">Rack</button><button type="button" data-view="vials" aria-pressed="false">Vials</button><button type="button" data-view="probe" aria-pressed="false">Probe</button><button type="button" data-view="window" aria-pressed="false">Window</button>
           </nav>
           <button id="book-in-view" class="book-in-view" type="button" aria-label="Pick up notebook from below the bench">Notebook</button>
+          <button class="guide-invite" id="guide-invite" type="button" aria-haspopup="dialog" aria-controls="lab-guide" hidden><span>First visit?</span> Take the lab tour</button>
           <span class="look-help" id="look-help">Drag to look · Tap a bench object</span>
         </div>
         <div id="pip-controls" class="pip-controls" aria-label="Pipette dial" hidden>
           <span class="pip-volume-fallback" id="pip-access-volume" aria-live="polite"></span>
+          <label id="free-pipette-field" class="free-field" hidden>Volume (μL)<input id="free-pipette-volume" type="number" inputmode="numeric" min="1" max="800" step="1" aria-label="Pipette volume in microliters"></label>
           <div class="pip-steppers"><button type="button" data-dial="50" aria-label="Increase pipette by 50 microliters">+</button><button type="button" data-dial="-50" aria-label="Decrease pipette by 50 microliters">−</button></div>
           <div class="pip-steppers" id="pipette-fine" hidden><button type="button" data-dial="10" aria-label="Increase pipette by 10 microliters">+10</button><button type="button" data-dial="-10" aria-label="Decrease pipette by 10 microliters">−10</button></div>
           <div class="pip-steppers"><button type="button" data-dial="250" aria-label="Increase pipette by 250 microliters">+250</button><button type="button" data-dial="-250" aria-label="Decrease pipette by 250 microliters">−250</button></div>
@@ -88,9 +96,20 @@
               <p class="book-folio">KINETICS LAB / 03</p>
             </section>
             <div class="book-leaf book-right">
-              <header class="book-edge"><span>FIELD NOTES</span><button id="put-notes" type="button">Set down</button></header>
-              <nav class="book-tabs" aria-label="Notebook sections"><button data-tab="intro" aria-pressed="true">Experiment</button><button data-tab="plan" aria-pressed="false" hidden>Plan</button><button data-tab="log" aria-pressed="false">Operations</button><button data-tab="results" aria-pressed="false" hidden>Results</button><button data-tab="calc" aria-pressed="false">Calculations</button><button data-tab="measurements" aria-pressed="false" hidden>Measurements</button><button data-tab="conclusion" aria-pressed="false">Conclusion</button></nav>
+              <header class="book-edge"><span>FIELD NOTES</span><button id="filed-calendar" type="button" hidden aria-label="Experiment completed. View wall calendar"><span class="filed-symbol" aria-hidden="true"><b class="filed-date"></b></span>Wall calendar</button><button id="put-notes" type="button">Set down</button></header>
+              <nav class="book-tabs" aria-label="Notebook sections"><button data-tab="free" aria-pressed="false" hidden>Free bench</button><button data-tab="intro" aria-pressed="true">Experiment</button><button data-tab="plan" aria-pressed="false" hidden>Plan</button><button data-tab="log" aria-pressed="false">Operations</button><button data-tab="results" aria-pressed="false" hidden>Results</button><button data-tab="calc" aria-pressed="false">Calculations</button><button data-tab="measurements" aria-pressed="false" hidden>Measurements</button><button data-tab="conclusion" aria-pressed="false">Conclusion</button></nav>
               <div class="book-pages" id="book-pages">
+    <section id="page-free" hidden>
+      <p class="eyebrow">FREE BENCH / FIELD NOTES</p>
+      <h3>Lab notebook</h3>
+      <label class="margin-notes" for="free-observations">Your observations<textarea id="free-observations" rows="3" placeholder="Notes, questions, or a result worth repeating"></textarea></label>
+      <h3>Probe readings</h3>
+      <p id="free-no-readings">No readings yet.</p>
+      <table id="free-reading-table" class="prob-table" hidden><thead><tr><th scope="col">Time (min)</th><th scope="col">Sample</th><th scope="col">Channel</th><th scope="col">mM</th></tr></thead><tbody id="free-readings"></tbody></table>
+      <h3>Operations</h3>
+      <p id="free-no-log">No operations yet.</p><ol id="free-log"></ol>
+      <details class="recipes"><summary>Simulation model</summary><p>After mixing, A ⇌ B → C. The forward and reverse steps each run at 0.48 min⁻¹; B → C runs at 0.90 min⁻¹. The probe reports the simulated concentration without added noise. Live aliquots keep reacting in the tip or vial, and quenching stops a vial until it is emptied. Transfers conserve volume and amounts.</p></details>
+    </section>
     <section id="page-intro">
       <section id="day-brief" hidden>
         <p class="eyebrow notebook-day" id="day-heading"></p>
@@ -222,7 +241,7 @@
         </div>
       </section>
       <p id="phone-day-goal" class="phone-day-goal" aria-label="Today’s objective"></p>
-      <div id="day-strip" class="day-strip"><span id="day-strip-title"></span><span id="calendar-progress" aria-label="Calendar progress"></span><span id="day-complete" class="sr" role="status"></span><button id="strip-terminal" type="button" hidden>Open bench terminal</button></div>
+      <div id="day-strip" class="day-strip"><span id="day-strip-title"></span><span id="free-strip-title" hidden>Free bench · No assigned experiment</span><span id="calendar-progress" aria-label="Calendar progress"></span><span id="day-complete" class="sr" role="status"></span><button id="strip-terminal" type="button" hidden>Open bench terminal</button></div>
       <button id="open-notes" type="button" class="notebook-strip" aria-expanded="false" aria-controls="held-book">
         <span class="notebook-icon" aria-hidden="true">▤</span><span><strong>Lab notebook</strong><small id="notes-summary">No entries yet</small></span><span class="notes-open">Pick up notebook</span>
       </button>
@@ -235,7 +254,31 @@
   </div>
   <footer class="bench-footer"><span>After Hours / Virtual bench</span><button type="button" id="reset" class="quiet" hidden>Reset experiment</button></footer>
 </main>
-
-
+<dialog id="lab-guide" class="lab-guide" aria-labelledby="guide-title">
+  <article>
+    <header class="guide-header">
+      <p class="eyebrow">AFTER HOURS / ORIENTATION</p>
+      <h2 id="guide-title">Your first shift</h2>
+      <p>Pick a question, gather evidence, and decide what it supports.</p>
+    </header>
+    <ol class="guide-route">
+      <li>
+        <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="6" y="8" width="28" height="25" rx="3"/><path d="M6 15h28M13 5v7m14-7v7"/><rect x="11" y="20" width="7" height="7" rx="1" class="guide-mark"/><path d="M23 21h5m-5 6h5"/></svg>
+        <div><h3>Pick a day on the wall calendar</h3><p>In Guided, each date is a different question. Start with Day 1, or open any date. The board beside the calendar gives its goal; the notebook’s <strong>Experiment</strong> page explains why it matters and what to predict.</p></div>
+      </li>
+      <li>
+        <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="8" width="32" height="24" rx="3"/><rect x="8" y="22" width="15" height="6" rx="1" class="guide-mark"/><path d="M12 25h7"/></svg>
+        <div><h3>Watch the lower-left corner</h3><p>As you work at the bench, look there for step cues and feedback. <strong>Guided</strong> adds a field manual (below the scene on phones). <strong>Lab mode</strong> opens a separate bench with no assigned task or required order.</p></div>
+      </li>
+      <li>
+        <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="8" y="5" width="24" height="30" rx="2"/><path d="M14 5v30M19 12h7m-7 5h7"/><path d="m20 24 7 6m0-6-7 6" class="guide-mark"/></svg>
+        <div><h3>Finish, then revisit your results</h3><p>The notebook records your work. Submit your conclusion or finish the worksheet to cross off the date. Select a crossed-off date to review your last completed run.</p></div>
+      </li>
+    </ol>
+    <form method="dialog" class="guide-footer">
+      <button class="primary" type="submit" autofocus>Back to the lab</button>
+    </form>
+  </article>
+</dialog>
 </body>
 </html>

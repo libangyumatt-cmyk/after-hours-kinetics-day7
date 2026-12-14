@@ -1,0 +1,26 @@
+.hero-title{display:flex;align-items:center;gap:clamp(3px,1vw,14px)}
+#quick-start{display:inline-grid;place-items:center;flex:none;min-width:44px;min-height:44px;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:50%;background:transparent;color:var(--plum)}
+#quick-start:hover:not(:disabled){background:#352940;border-color:transparent;color:#f5ecfc}
+.guide-invite{display:none;pointer-events:auto;min-height:44px;padding-inline:1rem;background:#32283deb;border-color:#a088b4;color:#f5edf9;font-size:.875rem;box-shadow:0 3px 12px #110e19a0}
+.guide-invite span{font-weight:500;color:#e0cde8;margin-right:.35rem}
+.viewport[data-scene="calendar"] .guide-invite:not([hidden]){display:block}
+.viewport[data-scene="calendar"] .viewport-bottom:has(.guide-invite:not([hidden])) .look-help{display:none}
+.lab-guide{
+  width:min(36rem,calc(100% - 1.5rem));max-height:calc(100% - 1.5rem);max-height:calc(100dvh - 1.5rem);
+  margin:auto;padding:0;border:1px solid #72627f;border-radius:12px;color:var(--paper);background:#1e1925;
+  box-shadow:0 18px 60px #08060bd0;overscroll-behavior:contain
+}
+.lab-guide::backdrop{background:#100d18ad}
+.guide-header{padding:clamp(.9rem,4.2vw,1.45rem) clamp(.9rem,4.2vw,1.45rem) .8rem;background:linear-gradient(130deg,#34273e,#231d2a);border-bottom:1px solid #4e405a}
+.guide-header h2{margin:.15rem 0 .25rem;font:normal clamp(1.9rem,6vw,2.55rem)/1.1 Georgia,serif;letter-spacing:-.045em}
+.guide-header>p:last-child{color:#e0d4e6}
+.guide-route{list-style:none;margin:0;padding:0 clamp(.9rem,4.2vw,1.45rem)}
+.guide-route li{display:grid;grid-template-columns:2.45rem minmax(0,1fr);gap:.75rem;padding:.8rem 0;align-items:start}
+.guide-route li+li{border-top:1px solid #42374b}
+.guide-route svg{width:2.45rem;height:2.45rem;fill:none;stroke:#b5a1c6;stroke-width:1.65;stroke-linecap:round}
+.guide-route svg .guide-mark{fill:#6a4d7b;stroke:#e2c5f1}
+.guide-route h3{margin:0 0 .16rem;font-size:1rem;color:#f8eefb;line-height:1.25}
+.guide-route p{font-size:1rem;color:#d7cddb;line-height:1.37}
+.guide-route strong{color:#f0e4f4}
+.guide-footer{display:flex;justify-content:flex-end;border-top:1px solid #4e405a;padding:.65rem clamp(.9rem,4.2vw,1.45rem) .85rem}
+@media(max-width:400px){.guide-route li{grid-template-columns:1.95rem minmax(0,1fr);gap:.55rem;padding:.64rem 0}.guide-route svg{width:1.95rem;height:1.95rem}.guide-footer .primary{width:100%}}

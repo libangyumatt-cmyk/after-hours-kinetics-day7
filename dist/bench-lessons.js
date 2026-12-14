@@ -232,7 +232,7 @@ const LessonBench=(()=>{
     return true;
   }
   const deck=()=>day===2?DeskFolio.rate(lesson.desk(),deskDraft,lesson.choices):DeskFolio.bayes(lesson.desk(),deskDraft,lesson.choices);
-  const receipt='<div class="file-stamp">FILED</div><p>Interpretation saved in your notebook.</p><button type="button" data-desk="notebook">Review notebook</button> <button type="button" data-desk="fresh">Start fresh</button>';
+  const receipt='<div class="file-stamp">FILED</div><p>Interpretation saved in your notebook.</p><button type="button" data-desk="notebook">Review notebook</button> <button type="button" data-desk="calendar">Wall calendar</button> <button type="button" data-desk="fresh">Start fresh</button>';
   function unitsNow(){
     const units=DeskFolio.stream(deck(),inkLedger,submitted);
     return units.map(u=>submitted&&u.key==='verdict-print'?{...u,html:receipt}:u);
@@ -544,6 +544,7 @@ const LessonBench=(()=>{
     const action=tap.dataset.desk;
     if(action==='fresh'){window.labCourse.choose(day);return;}
     if(action==='notebook'){window.afterHours.courseBook('conclusion');return;}
+    if(action==='calendar'){window.labCourse.calendar();return;}
     if(submitted)return;
     if(action==='submit'){if(!submit(deskDraft.verdict))showPrompt('Choose an interpretation.');return;}
     if(action==='work'||action==='work-routes')act(action);

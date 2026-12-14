@@ -14,9 +14,201 @@
   let forecastRound=0,forecastDirty=false;
   const PROBE_SCAN_MS=1650;
   let tool=AfterRun.pipette(),deskOpen=false,bookOpen=false,bookFocus=null,bookDismissTimer=null,toolMessage='';
+  const F=FreeBench;
+  let sandbox=F.create(), freeTool=AfterRun.pipette(), freeStep=1, inFree=false, parked=null, freeBookStamp='';
+  const freeLabel={'rack:control':'Tube 1','rack:spike':'Tube 2','vials:control':'Vial 1','vials:spike':'Vial 2','probe':'Probe'};
+  function switchMode(mode,toCalendar=false){
+    if(probeScan||(!inFree&&mode==='guided')||(inFree&&mode==='lab'))return;
+    if(mode==='lab'){
+      stopReplay();
+      parked={view,station,deskOpen,tab,bookOpen,tool,toolMessage,feedback,terminal:window.labCourse?.snapshot().terminalOpen};
+      if(parked.terminal)window.labCourse.closeTerminal();
+      if(bookOpen)lowerBook(false);
+      if(deskOpen)LessonBench.closePaper();
+      freeBookStamp='';
+      inFree=true;tool=freeTool;view='room';station='';deskOpen=false;
+      toolMessage='';feedback='';job=null;
+    }else{
+      if(bookOpen)lowerBook(false);
+      inFree=false;
+      ({view,station,deskOpen,tab,tool,toolMessage,feedback}=parked);
+      if(toCalendar){view='calendar';station='';deskOpen=false;}
+      job=null;lastLog=-1;
+      Object.entries(freeLabel).forEach(([id])=>markers[id].textContent=buttons[id]);
+    }
+    cameraReset++;
+    if(!inFree&&!toCalendar&&parked.terminal){window.labCourse.openTerminal();return;}
+    if(!inFree&&!toCalendar&&parked.bookOpen){openBook(parked.tab);return;}
+    draw();
+  }
+  function freePicture(){
+    const recent=F.recent(sandbox);
+    return {view,cameraReset,course:window.labCourse?.snapshot()??null,lessonDisplay:null,
+      job,scan:probeScan,clock:sandbox.clock,started:keys.some(k=>sandbox.tube[k].live),read:null,bookOpen,deskOpen:false,tool:{...tool},
+      tubes:Object.fromEntries(keys.map(k=>[k,sandbox.vial[k].volume?{...sandbox.vial[k]}:null])),
+      bases:Object.fromEntries(keys.map(k=>[k,{A:sandbox.tube[k].volume,B:0,solvent:0}])),
+      removed:{control:0,spike:0},waste:sandbox.waste,selected:station,markerIds:FreeBenchUI.markers(view,tool),
+      free:{channel:sandbox.channel,readings:recent}};
+  }
+  function panelOpen(part){
+    station=part;
+    const zone=part.split(':')[0];
+    if(zone==='rack'||zone==='timer')view='rack';
+    if(zone==='vials')view='vials';
+    if(zone==='probe')view='probe';
+    if(zone==='waste')view='waste';
+    if(zone==='stock')view='prep';
+  }
+  function freeHit(part){
+    if(part==='desk'||part==='stock:ref')return;
+    if(part==='calendar'){switchMode('guided',true);return;}
+    const [zone,key]=part.split(':');
+    if(zone==='book'){openBook('free');return;}
+    if(zone==='dial'){turnDial(10);return;}
+    feedback='';toolMessage='';
+    if(zone==='pipette'){
+      if(!tool.held){AfterRun.pickUp(tool);toolJob('lift');}
+      if(view==='room'||view==='probe'||view==='waste')view='prep';
+      station='';
+    }else if(zone==='stock'&&Object.hasOwn(F.stores,key)){
+      view='prep';station='';
+      if(!tool.held)panelOpen(part);
+      else if(F.stock(sandbox,tool,key)){
+        toolJob('aspirate',{reagent:key,volume:tool.volume});
+        toolMessage=F.stores[key]+' · '+tool.volume+' μL loaded';
+      }else toolMessage='Pipette tip already loaded.';
+    }else if((zone==='rack'||zone==='vials')&&keys.includes(key)){
+      const kind=zone==='rack'?'tube':'vial',name=F.names[kind][key],v=sandbox[kind][key];
+      if(!tool.held)panelOpen(part);
+      else{
+        station='';view=kind==='vial'?'vials':view==='prep'?'prep':'rack';
+        if(tool.load){
+          const load=tool.load;
+          if(F.add(sandbox,tool,kind,key)){
+            toolJob(kind==='tube'?'transfer':'depositSample',{...load,key,previousVolume:v.volume-load.volume});
+            toolMessage=name+' · '+v.volume+' μL total';
+          }else toolMessage=name+' holds at most '+F.capacity[kind]+' μL.';
+        }else if(F.take(sandbox,tool,kind,key)){
+          toolJob('aspirateSample',{...tool.load,key,vial:kind==='vial'});
+          toolMessage=name+' · '+tool.load.volume+' μL loaded';
+        }else toolMessage=v.volume?name+' only holds '+v.volume+' μL.':name+' is empty.';
+      }
+    }else if(zone==='waste'){
+      const disposed=F.discard(sandbox,tool);
+      if(disposed)toolJob('discard',disposed);
+      panelOpen('waste');
+    }else panelOpen(part);
+    draw();
+  }
+  function freeRead(target){
+    const which=target==='both'?keys:keys.includes(target)?[target]:[];
+    const sources=which.filter(k=>sandbox.vial[k].volume);
+    if(!sources.length)return;
+    LabSound.play('probe-scan');
+    const run=sandbox, channel=run.channel;
+    const commit=()=>{
+      probeScan=null;probeWake=null;
+      F.read(run,target,channel);toolJob('read');view='probe';station='probe';draw();
+    };
+    if(reduced()||by('stage').classList.contains('no-3d')){commit();return;}
+    const ref={at:performance.now(),duration:PROBE_SCAN_MS,clock:run.clock,keys:sources};
+    probeScan=ref;view='scan';station='probe';draw();
+    probeWake=setTimeout(()=>{if(probeScan===ref&&run===sandbox)commit();},ref.duration);
+  }
+  function freeOperate(op,key){
+    feedback='';
+    if(op==='dropTool'){
+      if(tool.load){panelOpen('waste');feedback='The tip contains '+tool.load.volume+' μL.';}
+      else{AfterRun.setDown(tool);toolJob('lower');toolMessage='';}
+    }else if(op==='free-open')panelOpen(key);
+    else if(op==='free-mix'){
+      const targets=key==='both'?keys:[key];
+      if(targets.every(k=>sandbox.tube[k]?.volume)){
+        targets.forEach(k=>F.mix(sandbox,k));toolJob('mix',{keys:targets});
+      }
+    }else if(op==='free-quench'){
+      if(F.quench(sandbox,key))toolJob('quench',{key});
+    }else if(op==='free-empty'){
+      const [kind,k]=key.split(':');
+      if(F.empty(sandbox,kind,k))toolMessage='';
+    }else if(op==='free-wait'){
+      const value=Number(by('station').querySelector('[data-free-step]')?.value);
+      const ticks=Math.round(value*100),from=sandbox.clock;
+      if(Number.isFinite(value)&&Math.abs(ticks-value*100)<1e-7&&F.advance(sandbox,tool,ticks)){
+        freeStep=value;toolJob('wait',{from,to:sandbox.clock});
+      }else{
+        const input=by('station').querySelector('[data-free-step]');
+        input?.reportValidity();
+        if(input?.validity.valid){feedback='Enter a duration from 0.01 to 999.99 min.';draw();}
+        return;
+      }
+    }else if(op==='free-channel'){
+      if(F.channels.includes(key))sandbox.channel=key;
+    }else if(op==='free-read'){freeRead(key);return;}
+    draw();
+  }
+  function syncFreeDial(){
+    by('pip-access-volume').textContent=String(tool.volume).padStart(3,'0')+' μL';
+    by('pip-controls').querySelectorAll('[data-dial]').forEach(b=>{
+      const step=Number(b.dataset.dial);
+      b.disabled=!!tool.load||(step<0?tool.volume<=1:tool.volume>=800);
+      if(Math.abs(step)===50)b.textContent=step>0?'+50':'−50';
+    });
+  }
+  function drawFree(){
+    const v=by('viewport');
+    v.dataset.free='yes';v.dataset.scene=view;v.dataset.deskCourse='no';v.dataset.designCourse='no';v.dataset.bookView=bookOpen?'open':'closed';
+    window.labCourse?.calendarView(false);
+    modes.forEach(b=>{b.checked=b.value==='lab';b.disabled=!!probeScan;});
+    views.forEach(b=>{b.hidden=b.dataset.view==='desk';b.setAttribute('aria-pressed',String(b.dataset.view===view));});
+    by('wall-calendar').hidden=false;by('wall-calendar').setAttribute('aria-pressed','false');
+    by('wall-calendar').textContent='Calendar';by('wall-days').hidden=true;
+    by('turn-room').hidden=false;by('turn-room').textContent=view==='service'?'Back to bench':'Back wall';
+    by('desk-close').hidden=by('desk-sheet').hidden=by('guided').hidden=by('replay').hidden=true;
+    by('view-zone').textContent=view==='service'?'SERVICE WALL':'FREE BENCH';
+    by('look-help').textContent=view==='service'?'Drag to look around':'Drag to look · Tap a bench object';
+    by('free-strip-title').hidden=false;
+    by('station').hidden=!station||bookOpen||!!probeScan;
+    if(!by('station').hidden){
+      by('station').innerHTML=FreeBenchUI.panel(sandbox,station,freeStep,tool,screen,button,row,job,reduced());
+      animatePanelClock();
+    }
+    by('probe-notice').hidden=!probeScan||bookOpen;
+    if(probeScan){
+      by('scan-label').textContent='Reading ['+sandbox.channel+'] · '+probeScan.keys.map(k=>F.names.vial[k]).join(' + ');
+      by('scan-time').textContent=min(probeScan.clock)+' min';
+    }
+    const pip=by('pip-controls');
+    pip.hidden=!tool.held||bookOpen||!!probeScan||view==='window'||view==='service';
+    pip.dataset.loaded=tool.load?'yes':'no';
+    by('pipette-fine').hidden=false;by('free-pipette-field').hidden=false;
+    by('dose-volume').hidden=by('sample-volume').hidden=true;
+    by('set-pipette').textContent=tool.load?'Find waste jar':'Set down';
+    const input=by('free-pipette-volume');
+    input.disabled=!!tool.load;
+    if(document.activeElement!==input||input.disabled)input.value=String(tool.volume);
+    syncFreeDial();
+    const show=toolMessage||(tool.held?(tool.load?tool.load.volume+' μL loaded':'Pipette empty'):'');
+    by('tool-feedback').textContent=show;
+    by('tool-feedback').hidden=!show||bookOpen||!!probeScan||view==='window'||view==='service'||!!station;
+    const active=FreeBenchUI.markers(view,tool);
+    for(const [id,b] of Object.entries(markers)){
+      if(freeLabel[id])b.textContent=freeLabel[id];
+      b.setAttribute('aria-pressed',String(id===station));
+      if(!active.includes(id))b.hidden=true;
+      else if(by('stage').classList.contains('no-3d'))b.hidden=false;
+    }
+    by('reset').textContent='Reset free bench';
+    by('reset').hidden=!sandbox.events.length&&!sandbox.observations.trim()&&!tool.held;
+    by('notes-summary').textContent=sandbox.readings.length?sandbox.readings.length+' probe readings · Free bench':'Free bench · session notebook';
+    const stamp=sandbox.events.length+':'+sandbox.readings.length;
+    if(bookOpen&&stamp!==freeBookStamp){FreeBenchUI.notebook(sandbox);freeBookStamp=stamp;}
+    emit();
+  }
   const guided=()=>s.mode==='guided', read=()=>s.read?s.pairs.at(-1):null, mixed=()=>keys.some(k=>s.tubes[k].start!==null);
   const first=()=>!!s.dayOne, probeName=()=>first()?'A probe':'C probe';
   const picture=()=>{
+    if(inFree)return freePicture();
     const lessonDisplay=LessonBench.display(), pipetteRig=lessonDisplay?.mode==='pipette';
     return {view,cameraReset,course:window.labCourse?.snapshot()??null,lessonDisplay,job,scan:probeScan,clock:s.clock,started:mixed(),read:read(),bookOpen,deskOpen,tool:{...tool},
       tubes:pipetteRig?Object.fromEntries(keys.map(k=>[k,(lessonDisplay.vials?.[k]??(k==='control'&&lessonDisplay.vial))?{quenched:false}:null])):Object.fromEntries(keys.map(k=>[k,core.timing(s.tubes[k],s.clock)])),
@@ -98,7 +290,7 @@
     return mixed()?['timer','probe',...catalog,...get,'waste']:['pipette','rack:mix',...catalog,'waste'];
   }
   function viewTo(next){
-    window.labCourse?.closeTerminal();
+    if(!inFree)window.labCourse?.closeTerminal();
     deskOpen=false;view=next;station='';cameraReset++;draw();
   }
   function openDesk(focus=true){
@@ -459,7 +651,10 @@
     tick(performance.now());
   }
   function draw(){
-    modes.forEach(b=>{b.checked=b.value===s.mode;b.disabled=!!s.events.length||LessonBench.started();});
+    if(inFree){drawFree();return;}
+    by('viewport').dataset.free='no';
+    by('free-strip-title').hidden=by('free-pipette-field').hidden=true;
+    modes.forEach(b=>{b.checked=b.value==='guided';b.disabled=!!probeScan;});
     const canDesk=LessonBench.onDesk();
     by('viewport').dataset.deskCourse=canDesk?'yes':'no';
     by('viewport').dataset.designCourse=LessonBench.plannedDay()?'yes':'no';
@@ -473,6 +668,7 @@
     if(deskOpen)LessonBench.paper();else{LessonBench.closePaper();delete by('desk-sheet').dataset.focusPending;}
     by('viewport').dataset.scene=view;
     const atCalendar=view==='calendar';
+    window.labCourse?.calendarView(atCalendar&&!bookOpen);
     by('turn-room').textContent=atCalendar?'Room view':view==='service'?'Back to bench':'Back wall';
     by('view-zone').textContent=atCalendar?'EXPERIMENT WALL':view==='service'?'SERVICE WALL':view==='desk'?'WEST WALL / DESK':'WORKBENCH 01';
     by('look-help').textContent=atCalendar?'Choose a day to open its notebook':view==='service'?(matchMedia('(pointer: coarse)').matches?'Swipe to look around':'Drag to look around'):view==='desk'?(deskOpen?'Write at the desk':'Tap the paper to look down'):'Drag to look · Tap a bench object';
@@ -482,7 +678,6 @@
     if(markers.probe)markers.probe.textContent=LessonBench.branchDay()&&LessonBench.display()?.channel?'['+LessonBench.display().channel+'] probe':LessonBench.designDay()?'A probe':LessonBench.active()?'Concentration probe':physical?probeName():'Bench terminal';
     by('wall-calendar').hidden=atCalendar;
     by('wall-days').hidden=!atCalendar||bookOpen;
-    document.querySelector('.hero .modes').hidden=atCalendar||!physical;
     by('guided').hidden=atCalendar||!physical||!guided();by('recipe-help').hidden=first()||mixed();
     by('viewport').dataset.bookView=bookOpen?'open':'closed';
     if(LessonBench.active()&&guided()){LessonBench.guided();by("recipe-help").hidden=true;}
@@ -513,6 +708,7 @@
     by('sample-volume').hidden=!(mixed()||pipetteLesson?.volume===50)||dosePhase||!!tool.load||tool.volume===core.aliquot;
     by('pip-controls').querySelectorAll('[data-dial]').forEach(b=>{
       const d=Number(b.dataset.dial);b.disabled=!!tool.load||(d<0?tool.volume<=50:tool.volume>=800);
+      if(Math.abs(d)===50)b.textContent=d>0?'+':'−';
     });
     const loadName=tool.load?.role==='reference'?'A reference':tool.load?.role==='reaction'?'Reaction sample':tool.load?.kind==='sample'?names[tool.load.key]+' sample':reagentNames[tool.load?.reagent];
     const show=toolMessage||(tool.held?(tool.load?loadName+' · '+tool.load.volume+' μL loaded':'Pipette empty'):'');
@@ -529,6 +725,7 @@
       if(!active.includes(id))b.hidden=true;
       else if(by('stage').classList.contains('no-3d'))b.hidden=false;
     }
+    by('reset').textContent='Reset experiment';
     by('reset').hidden=!physical||(!LessonBench.active()&&!s.events.length);
     if(LessonBench.active())LessonBench.notebook();
     else bookDraw();
@@ -566,6 +763,7 @@
   }
   function lessonScan(commit,replay=false){
     if(probeScan||(!replay&&!LessonBench.pipetteInfo()?.inVial))return;
+    LabSound.play('probe-scan');
     if(reduced()||by('stage').classList.contains('no-3d')){commit();return;}
     const ref={replay,at:performance.now(),duration:PROBE_SCAN_MS,clock:Math.round(LessonBench.display().age*100)};
     probeScan=ref;view='scan';station=LessonBench.plannedDay()?'':'probe';draw();
@@ -575,6 +773,7 @@
     },ref.duration);
   }
   function hit(part){
+    if(inFree){if(!bookOpen&&!probeScan)freeHit(part);return;}
     if(part==='desk'&&!bookOpen){openDesk();return;}
     if(bookOpen||probeScan||view==='service'&&part!=='calendar')return;
     if(window.labCourse?.handleHit(part))return;
@@ -681,6 +880,7 @@
   }
   function readProbe(){
     if(!canRead())return;
+    LabSound.play('probe-scan');
     const run=s;
     feedback='';
     if(reduced()||by('stage').classList.contains('no-3d')){commitProbe(run,null);return;}
@@ -690,6 +890,7 @@
   }
   function operate(a,k){
     if(probeScan)return;
+    if(inFree){freeOperate(a,k);return;}
     if(a==='read'){readProbe();return;}
     feedback='';
     try{
@@ -721,9 +922,10 @@
   function tabTo(t){
     tab=t;
     tabs.forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.tab===tab));by('page-'+b.dataset.tab).hidden=b.dataset.tab!==tab;});
-    window.labCourse?.placeFigure(t);
+    if(!inFree)window.labCourse?.placeFigure(t);
   }
   function openBook(t){
+    if(inFree){t='free';freeBookStamp='';}
     deskOpen=false;
     tabTo(t);by('book-pages').scrollTop=0;
     if(bookOpen)return;
@@ -758,7 +960,7 @@
       if(e.detail===0&&next)next.focus({preventScroll:true});
     });
     w.addEventListener('change',e=>{
-      if(LessonBench.active())return;
+      if(inFree||LessonBench.active())return;
       if(e.target.dataset.input==='step')step=Number(e.target.value);
       const ref=e.target.dataset.input;
       feedback='';draw();
@@ -771,7 +973,8 @@
   }));
   const expand=()=>{
     const on=by('viewport').classList.toggle('is-expanded');
-    by('expand').setAttribute('aria-expanded',String(on));by('expand').lastElementChild.textContent=on?'Exit expanded view':'Expand view';
+    const label=on?'Exit expanded view':'Expand view';
+    by('expand').setAttribute('aria-expanded',String(on));by('expand').setAttribute('aria-label',label);by('expand').lastElementChild.textContent=label;
     by('expand').focus({preventScroll:true});
   };
   by('expand').onclick=expand;
@@ -785,6 +988,12 @@
     if(by('viewport').classList.contains('is-expanded'))expand();
   });
   function turnDial(v){
+    if(inFree){
+      if(!tool.held||tool.load)return;
+      tool.volume=Math.max(1,Math.min(800,tool.volume+v));
+      if(job?.action!=='lift'||performance.now()-job.at>560)toolJob('dial',{direction:Math.sign(v)});
+      draw();return;
+    }
     const fine=LessonBench.designDay()&&Math.abs(v)===10&&tool.held&&!tool.load;
     if(fine)tool.volume=Math.min(800,Math.max(50,tool.volume+v));
     if(fine||AfterRun.dial(tool,v)){
@@ -805,13 +1014,17 @@
     const v=LessonBench.pipetteInfo()?.volume;
     setVolume(v||one.doseVolume);
   };
+  by('free-pipette-volume').oninput=e=>{if(inFree&&tool.held&&!tool.load&&F.isVolume(Number(e.target.value))){const volume=Number(e.target.value),direction=Math.sign(volume-tool.volume);tool.volume=volume;if(direction)toolJob('dial',{direction});syncFreeDial();emit();}};
+  by('free-pipette-volume').onblur=e=>{if(inFree&&!F.isVolume(Number(e.target.value)))e.target.value=String(tool.volume);};
+  by('free-observations').oninput=e=>{if(inFree)sandbox.observations=e.target.value;};
   by('set-pipette').onclick=()=>{
+    if(inFree){freeOperate('dropTool');return;}
     if(tool.load){view='waste';station='';toolMessage='Tap the waste jar to empty the tip.';}
     else{AfterRun.setDown(tool);toolMessage='';toolJob('lower');}
     draw();
   };
   for(const id of ['station','shortcuts'])connect(by(id));
-  const toggleCourseNotebook=()=>{if(bookOpen)lowerBook();else{window.labCourse?.closeTerminal();openBook('intro');}};
+  const toggleCourseNotebook=()=>{if(bookOpen)lowerBook();else{if(!inFree)window.labCourse?.closeTerminal();openBook('intro');}};
   by('open-notes').onclick=toggleCourseNotebook;
   by('put-notes').onclick=lowerBook;by('book-in-view').onclick=toggleCourseNotebook;
   tabs.forEach(b=>b.onclick=()=>{tabTo(b.dataset.tab);by('book-pages').scrollTop=0;});
@@ -890,14 +1103,30 @@
     by('decision').value='';by('day-one-answer').value='';by('day-one-difference').hidden=true;oneShown=null;
     by('observations').value='';lastLog=-1;lastPairCount=-1;forecastRound=0;draw();
   }
-  by('reset').onclick=()=>reset();modes.forEach(b=>b.onchange=()=>reset(b.value));
+  by('reset').onclick=()=>{
+    if(!inFree){reset();return;}
+    if((sandbox.events.length||sandbox.observations.trim())&&!confirm('Clear the free bench and its notebook? Guided progress is not affected.'))return;
+    sandbox=F.create();freeTool=tool=AfterRun.pipette();freeStep=1;
+    job=null;feedback='';toolMessage='';station='';freeBookStamp='';
+    if(bookOpen)lowerBook(false);
+    view='room';cameraReset++;draw();
+  };
+  modes.forEach(b=>b.onchange=()=>switchMode(b.value));
   views.forEach(b=>b.onclick=()=>b.dataset.view==='desk'?openDesk():viewTo(b.dataset.view));
   window.afterHours={picture,hit,lessonTool,lessonScan,openDesk,guidedMode:guided,
-    lessonRefresh(from,to,mixedTube,note=''){if(mixedTube)toolJob('mix');else if(to>from)toolJob('wait',{from:Math.round(from*100),to:Math.round(to*100)});if(note)toolMessage=note;draw();},
+    lessonRefresh(from,to,mixedTube,note=''){
+      // Worksheet ages are model inputs, not actions on the bench timer.
+      if(!LessonBench.onDesk()){
+        if(mixedTube)toolJob('mix');
+        else if(to>from)toolJob('wait',{from:Math.round(from*100),to:Math.round(to*100)});
+      }
+      if(note)toolMessage=note;
+      draw();
+    },
     designStatus(note){toolMessage=note;draw();},
     designInstrument(target,commit){if(probeScan)return;view=target;station='';commit();},
     lessonStation(part){if(probeScan)return;if(bookOpen)lowerBook(false);view=part==='probe'?'probe':'rack';station=part;cameraReset++;draw();},
-    courseView(next){if(bookOpen)lowerBook(false);deskOpen=false;view=next;station='';cameraReset++;draw();},
+    courseView(next){if(inFree){if(next==='calendar')switchMode('guided',true);return;}if(bookOpen)lowerBook(false);deskOpen=false;view=next;station='';cameraReset++;draw();},
     courseBook(next){openBook(next);},
     closeCourseBook(){if(bookOpen)lowerBook(false);},
     resetCourse(){reset();},

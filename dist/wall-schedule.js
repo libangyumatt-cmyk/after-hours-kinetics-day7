@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+const ink=CalendarInk;
 
 export function mountSchedule(h,days,wall){
   const {box,tex,plane,std,V}=h;
@@ -31,10 +32,20 @@ export function mountSchedule(h,days,wall){
     }
     if(line)lines.push(line);return lines;
   }
-  let last='';
-  function draw(status){
-    const id=status?.day??1,done=status?.done??[],signature=id+':'+done.join(',');
-    if(signature===last)return;last=signature;
+  let last='', lastBoard='';
+  function draw(status,now=0,motion=true){
+    const id=status?.day??1,done=status?.done??[],baseSignature=id+':'+done.join(',');
+    const marks=new Map();
+    let animating=false;
+    if(motion)for(const [day,at] of status?.ink??[]){
+      if(at===null)marks.set(day,[0,0]);
+      else if(now-at<ink.duration){
+        animating=true;
+        marks.set(day,ink.progress(now-at).map(t=>Math.round(t*42)/42));
+      }
+    }
+    const signature=baseSignature+':'+Array.from(marks,([day,strokes])=>day+'='+strokes.join(',')).join(';');
+    if(signature===last)return animating;last=signature;
     const active=days.find(d=>d.id===id)??days[0];
     const page=sc.createLinearGradient(0,0,960,760);page.addColorStop(0,'#f0e4d5');page.addColorStop(1,'#d8c8cc');
     sc.fillStyle=page;sc.fillRect(0,0,960,760);
@@ -51,9 +62,17 @@ export function mountSchedule(h,days,wall){
       sc.fillStyle='#593d6b';sc.font='bold 63px Georgia';sc.fillText(String(d.id).padStart(2,'0'),x0+19,y0+77);
       sc.fillStyle='#53435c';sc.font='bold 27px monospace';sc.fillText(d.short.toUpperCase(),x0+19,y0+120);
       if(checked){
-        sc.strokeStyle='#743c64';sc.lineWidth=8;sc.lineCap='round';
-        sc.beginPath();sc.moveTo(x0+12,y0+93);sc.quadraticCurveTo(x0+53,y0+62,x0+94,y0+27);sc.stroke();
-        sc.font='bold 19px monospace';sc.fillStyle='#683456';sc.fillText('REVIEW',x0+181,y0+54);
+        const progress=marks.get(d.id)??[1,1];
+        sc.strokeStyle='#743c64';sc.lineCap='round';
+        progress.forEach((t,i)=>{
+          if(!t)return;
+          const s=ink.strokes[i], [[ax,ay],[bx,by],[cx,cy]]=ink.prefix(s,t);
+          sc.lineWidth=s.width;sc.beginPath();sc.moveTo(x0+ax,y0+ay);
+          sc.quadraticCurveTo(x0+bx,y0+by,x0+cx,y0+cy);sc.stroke();
+        });
+        if(progress[1]===1){
+          sc.font='bold 19px monospace';sc.fillStyle='#683456';sc.fillText('REVIEW',x0+181,y0+54);
+        }
       }else if(d.id>7){
         sc.font='bold 17px monospace';sc.fillStyle='#786277';sc.fillText('BONUS',x0+200,y0+50);
       }
@@ -61,6 +80,8 @@ export function mountSchedule(h,days,wall){
     sc.fillStyle='#67536e';sc.font='22px monospace';sc.fillText(done.length+' / '+days.length+' COMPLETE',59,733);
     sc.textAlign='right';sc.fillText('SELECT ANY DAY',910,733);sc.textAlign='left';
     sheet.needsUpdate=true;
+    if(baseSignature===lastBoard)return animating;
+    lastBoard=baseSignature;
     const gradient=bc.createLinearGradient(0,0,700,650);gradient.addColorStop(0,'#4c3e55');gradient.addColorStop(1,'#292633');
     bc.fillStyle=gradient;bc.fillRect(0,0,700,655);
     bc.strokeStyle='#8c7698';bc.lineWidth=4;bc.strokeRect(13,13,674,629);
@@ -72,6 +93,7 @@ export function mountSchedule(h,days,wall){
     bc.fillStyle='#c3adcd';bc.font='bold 24px monospace';
     bc.fillText(done.includes(active.id)?'COMPLETED · REVIEW IN NOTEBOOK':'BRIEF IN THE LAB NOTEBOOK',41,600);
     board.needsUpdate=true;
+    return animating;
   }
   draw(null);
   function camera(aspect){

@@ -198,7 +198,18 @@ button:disabled{cursor:default;border-color:#393441;background:#24212c;color:#a4
 .no-3d #wall-days{inset:64px 9px auto;display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .no-3d .wall-day{position:relative;transform:none;background:#30263b;border:1px solid #695877;min-height:58px;color:var(--paper)}
 .no-3d .wall-day span{position:static;clip-path:none;width:auto;height:auto;display:block;font-size:.77rem;white-space:normal}
-.no-3d .wall-day.done .fallback-day-number{text-decoration:line-through}
+.wall-day .calendar-ink{display:none}
+.no-3d .wall-day.done .calendar-ink{display:block;position:absolute;inset:3px auto auto 50%;width:46px;height:35px;transform:translateX(-50%);color:#dcb5d1;pointer-events:none}
+.calendar-ink path{fill:none;stroke:currentColor;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:0}
+.wall-day[data-marking] .calendar-ink path,.filed-symbol .calendar-ink path{animation:draw-calendar-ink .30s cubic-bezier(.45,.05,.58,.98) .255s both}
+.wall-day[data-marking] .calendar-ink path+path,.filed-symbol .calendar-ink path+path{animation-duration:.325s;animation-delay:.65s}
+@keyframes draw-calendar-ink{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.wall-day[data-marking] .calendar-ink path,.filed-symbol .calendar-ink path{animation:none}}
+.book-edge #filed-calendar{display:inline-flex;align-items:center;gap:6px;padding:2px 5px;letter-spacing:0}
+.book-edge:has(#filed-calendar:not([hidden]))>span{display:none}
+.filed-symbol{display:grid;place-items:center;position:relative;width:23px;height:22px;border:1px solid #ac91a4;border-top:3px solid #846889;border-radius:2px;background:#f4e5d8;color:#743c64;font:600 .66rem var(--mono)}
+.filed-symbol .calendar-ink{position:absolute;width:22px;height:20px;pointer-events:none}
+#terminal-panel:has(#terminal-calendar:not([hidden])) header{flex-wrap:wrap}
 #wall-calendar[aria-pressed=true]{background:#463452;border-color:#b49ac9}
 .day-strip{min-height:38px;display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;padding:6px 3px 1px;color:var(--quiet);font:.79rem var(--mono)}
 #calendar-progress{margin-left:auto;white-space:nowrap;color:#b8a2cd;font-size:.72rem}

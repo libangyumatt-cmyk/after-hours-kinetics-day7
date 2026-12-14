@@ -3,7 +3,7 @@ import {mergeGeometries} from './vendor/geometry-utils.js';
 import {buildExterior} from './exterior.js?v=4';
 import {buildServiceRoom,mountWallNotes} from './service-room.js?v=15';
 import {buildAisleFurniture} from './aisle-furniture.js?v=29';
-import {mountSchedule} from './wall-schedule.js?v=16';
+import {mountSchedule} from './wall-schedule.js?v=17';
 
 const by=id=>document.getElementById(id);
 const stage=by('stage');
@@ -368,12 +368,14 @@ function makeRoom(renderer){
       const tick=box(i%2===0?.071:.042,.0036,.006,silver,.051,.22+i*.060,.153,tubeBody,false);tick.renderOrder=5;
     }
     const spec=box(.005,.54,.01,flat(0xffffff,{transparent:true,opacity:.27,depthWrite:false}),-.10,.542,.124,tubeBody,false);spec.renderOrder=5;
-    label(.192,.075,k==='control'?'CTL':'B+','12 / 03',font,'#33323c',-.036,.645,.161,tubeBody);
-    hitbox('rack:'+k,.51,1.03,.55,x,.575,.04,rack);react[k]={body:tubeBody,fill:f};
+    const lessonLabel=label(.192,.075,k==='control'?'CTL':'B+','12 / 03',font,'#33323c',-.036,.645,.161,tubeBody);
+    const freeLabel=label(.192,.075,k==='control'?'TUBE 1':'TUBE 2','12 / 03',font,'#33323c',-.036,.645,.161,tubeBody);
+    hitbox('rack:'+k,.51,1.03,.55,x,.575,.04,rack);react[k]={body:tubeBody,fill:f,lessonLabel,freeLabel};
   }
   const dock=new T.Group();dock.position.set(.55,1.062,.63);world.add(dock);
   box(.99,.06,.51,darkSteel,0,.046,0,dock);box(.93,.013,.45,soft,0,.080,0,dock);
-  label(.46,.084,'QUENCH','50 uL / ALIQUOT','#ded2e9','#252633',0,.047,.261,dock);
+  const dockLabel=label(.46,.084,'QUENCH','50 uL / ALIQUOT','#ded2e9','#252633',0,.047,.261,dock);
+  const freeDockLabel=label(.46,.084,'VIAL RACK','01 / 02','#ded2e9','#252633',0,.047,.262,dock);
   box(.77,.034,.071,black,0,.122,-.207,dock,false);
   box(.698,.011,.066,darkSteel,0,.144,-.205,dock,false);
   for(const [k,x,tint] of [['control',-.244,0x749c9f],['spike',.244,0x9078aa]]){
@@ -383,9 +385,10 @@ function makeRoom(renderer){
     ring(.104,.006,darkSteel,0,.305,0,g);ring(.098,.009,charcoal,0,.018,0,g);
     const f=fluid(.09,.25,tint,g);f.level(.193);f.joint.visible=false;
     const led=ring(.111,.008,flat(0xddefff),0,.069,0,g);led.visible=false;
-    label(.126,.041,k==='control'?'CTL':'B+','#','#ded5e6','#393644',0,.238,.104,g);
+    const lessonLabel=label(.126,.041,k==='control'?'CTL':'B+','#','#ded5e6','#393644',0,.238,.104,g);
+    const freeLabel=label(.126,.041,k==='control'?'01':'02','#','#ded5e6','#393644',0,.238,.104,g);
     hitbox('vials:'+k,.42,.48,.41,x,.275,.02,dock);
-    vials[k]={body:g,fill:f,ring:led};
+    vials[k]={body:g,fill:f,ring:led,lessonLabel,freeLabel};
     const scanner=new T.Group();scanner.position.set(x,.082,-.178);dock.add(scanner);
     box(.126,.151,.116,charcoal,0,.076,0,scanner,false);
     box(.098,.039,.018,steel,0,.091,.065,scanner,false);
@@ -425,21 +428,36 @@ function makeRoom(renderer){
   put(new T.TubeGeometry(new T.CatmullRomCurve3([V(...cableA),V(2.95,1.09,-.43),V(3.21,1.07,-.61),V(...cableB)]),15,.018,7,false),black,0,0,0,world,false);
   put(new T.TubeGeometry(new T.CatmullRomCurve3([V(.90,1.171,.432),V(1.02,1.093,.37),V(1.16,1.082,.19),V(1.28,1.083,.068),V(1.40,1.225,-.015)]),19,.011,7,false),black,0,0,0,world,false);
   let oldScreen='';
-  function showProbe(read,progress=null,lesson=null,lessonDisplay=null){
+  function showProbe(read,progress=null,lesson=null,lessonDisplay=null,free=null,scanKeys){
     const scanning=progress!==null;
     const out=read?[read.control.y.toFixed(3),read.spike.y.toFixed(3)]:null;
     const legacy=lesson&&!lesson.physical, branch=lessonDisplay?.rig==='branch';
-    const channel=branch?(lessonDisplay.channel||'MULTI'):lesson?.day===1?'A':lesson?.day>=2&&lesson.day<=6?'MULTI':'C';
-    const s=(branch?'branch:':'')+channel+':'+(scanning?'scan:'+Math.floor(progress*48):lessonDisplay?JSON.stringify(lessonDisplay.readings):legacy?'lesson:'+lesson.day+':'+lesson.terminalOpen:out?out.join(','):'blank');
+    const channel=free?free.channel:branch?(lessonDisplay.channel||'MULTI'):lesson?.day===1?'A':lesson?.day>=2&&lesson.day<=6?'MULTI':'C';
+    const s=(free?'free:':branch?'branch:':'')+channel+':'+(scanning?'scan:'+Math.floor(progress*48)+':'+(scanKeys??[]).join(','):free?JSON.stringify(free.readings):lessonDisplay?JSON.stringify(lessonDisplay.readings):legacy?'lesson:'+lesson.day+':'+lesson.terminalOpen:out?out.join(','):'blank');
     if(s===oldScreen)return;oldScreen=s;
-    branchProbeBadge.visible=!!branch;
-    cProbeBadge.visible=!branch&&!legacy&&channel==='C';aProbeBadge.visible=!branch&&!legacy&&channel==='A';
+    branchProbeBadge.visible=!!branch||!!free;
+    cProbeBadge.visible=!free&&!branch&&!legacy&&channel==='C';aProbeBadge.visible=!free&&!branch&&!legacy&&channel==='A';
     const fg=sg.createLinearGradient(0,0,640,245);fg.addColorStop(0,'#201d2d');fg.addColorStop(1,'#272337');sg.fillStyle=fg;sg.fillRect(0,0,640,245);
     if(legacy){
       sg.fillStyle='#e4d0f4';sg.font='bold 26px monospace';sg.fillText('KINETICS / BENCH TERMINAL',24,42);
       sg.fillStyle='#d5badf';sg.font='bold 45px monospace';sg.fillText('DAY '+String(lesson.day).padStart(2,'0'),26,108);
       sg.fillStyle='#d6ece2';sg.font='bold 29px monospace';sg.fillText(lesson.short.toUpperCase(),26,159);
       sg.fillStyle='#b09ebd';sg.font='22px monospace';sg.fillText(lesson.terminalOpen?'WORKSHEET OPEN':'TAP INSTRUMENT TO OPEN',26,210);
+      smap.needsUpdate=true;return;
+    }
+    if(free&&!scanning){
+      sg.fillStyle='#e4d0f4';sg.font='bold 26px monospace';sg.fillText('['+channel+'] PROBE  /  FREE BENCH',24,42);
+      sg.strokeStyle='#766286';sg.lineWidth=2;sg.beginPath();sg.moveTo(24,57);sg.lineTo(616,57);sg.stroke();
+      if(free.readings.length){
+        for(const r of free.readings){
+          const isOne=r.key==='control',x=isOne?27:332;
+          sg.font='24px monospace';sg.fillStyle='#dcc8e6';sg.fillText(isOne?'VIAL 1':'VIAL 2',x,104);
+          sg.font='bold 52px monospace';sg.fillStyle=isOne?'#d6ece2':'#e5d0f4';sg.fillText(r.y.toFixed(3),x,167);
+        }
+        sg.font='22px monospace';sg.fillStyle='#c2adc9';sg.fillText('Concentration (mM)',27,218);
+      }else{
+        sg.font='28px monospace';sg.fillStyle='#c2adc9';sg.fillText('No reading on this channel',27,136);
+      }
       smap.needsUpdate=true;return;
     }
     if(lessonDisplay&&!scanning){
@@ -460,7 +478,7 @@ function makeRoom(renderer){
     sg.fillStyle='#e4d0f4';sg.font='bold 26px monospace';sg.fillText(channel+' PROBE  /  '+(scanning?'ACQUIRING':out?'READ COMPLETE':'STANDBY'),24,41);
     sg.strokeStyle='#766286';sg.lineWidth=2;sg.beginPath();sg.moveTo(24,57);sg.lineTo(616,57);sg.stroke();
     if(scanning){
-      const waves=lessonDisplay?.rig==='branch'&&lessonDisplay.paired?[['CTRL','#abddce',109],['B+','#d5b7ec',169]]:lessonDisplay?[[lessonDisplay.mode==='pipette'?'VIAL':'SAMPLE','#abddce',134]]:[['CTRL','#abddce',109],['B+','#d5b7ec',169]];
+      const waves=free?(scanKeys??[]).map(k=>k==='control'?['VIAL 1','#abddce',109]:['VIAL 2','#d5b7ec',169]):lessonDisplay?.rig==='branch'&&lessonDisplay.paired?[['CTRL','#abddce',109],['B+','#d5b7ec',169]]:lessonDisplay?[[lessonDisplay.mode==='pipette'?'VIAL':'SAMPLE','#abddce',134]]:[['CTRL','#abddce',109],['B+','#d5b7ec',169]];
       sg.lineWidth=2.5;sg.font='20px monospace';
       for(const [label,c,y] of waves){
         sg.fillStyle=c;sg.fillText(label,26,y+7);
@@ -525,7 +543,8 @@ function makeRoom(renderer){
   anchors.pipette.point.y=.62;
   const destinationX={control:-1.065,spike:-.475},vialX={control:.306,spike:.794};
   // Keep the room in batches; reserve separate draws for movable or transparent objects.
-  const animated=new Set([pipette,drop,notes,parkPen,discardDeck]);
+  // Keep the entire reference assembly together when a lesson hides its bottle.
+  const animated=new Set([pipette,drop,notes,parkPen,discardDeck,referenceBottle]);
   Object.values(react).forEach(x=>animated.add(x.body));
   Object.values(vials).forEach(x=>animated.add(x.body));
   const moving=o=>{for(let p=o;p;p=p.parent)if(animated.has(p))return true;return false;};
@@ -583,7 +602,7 @@ function makeRoom(renderer){
     const j=current.job,k=j?.key??'control',home=V(-1.69,1.116,-.29);
     const holding=current.tool?.held;
     const depth=1.86,fy=Math.tan(T.MathUtils.degToRad(camera.fov)/2)*depth;
-    const hand=camera.localToWorld(V(fy*aspect*(small?.65:.79),-fy*.62,-depth));
+    const hand=camera.localToWorld(V(fy*aspect*(small?(current.free?.12:.65):.79),-fy*.62,-depth));
     const lean=new T.Quaternion().setFromEuler(new T.Euler(-.155,-.12,-.16));
     const facing=camera.quaternion.clone().multiply(lean);
     const vertical=new T.Quaternion();
@@ -607,7 +626,7 @@ function makeRoom(renderer){
         const fill=kind==='aspirate'||kind==='aspirateSample';
         const opening=kind==='aspirate'?stockPoint[j.reagent]:
           kind==='discard'?wasteOpening:
-          kind==='depositSample'?V(vialX[k],1.482,.63):V(destinationX[k],2.073,.31);
+          kind==='depositSample'||j.vial?V(vialX[k],1.482,.63):V(destinationX[k],2.073,.31);
         const down=opening.clone().add(V(0,fill?-.041:.034,0)), above=opening.clone().add(V(0,.23,0));
         const aboveTime=.34,nadir=.49,leave=.66,depart=.79;
         let f=0;
@@ -689,24 +708,35 @@ function makeRoom(renderer){
     referenceBottle.visible=current.lessonDisplay?.mode==='pipette'&&current.lessonDisplay?.rig!=='branch';
     pipette.visible=!((current.view==='calendar'||current.view==='service'||scanning)&&current.tool?.held);
     pipettePose(now,t);
+    dockLabel.visible=!current.free;freeDockLabel.visible=!!current.free;
     for(const k of ['control','spike']){
+      react[k].lessonLabel.visible=vials[k].lessonLabel.visible=!current.free;
+      react[k].freeLabel.visible=vials[k].freeLabel.visible=!!current.free;
       const sampled=!!current.tubes[k],stopped=!!current.tubes[k]?.quenched;
       const inUse=k==='control'||!['branch','design'].includes(current.lessonDisplay?.rig)||current.lessonDisplay.paired;
       react[k].body.visible=inUse;vials[k].body.visible=inUse;
-      react[k].body.rotation.z=mix?Math.sin(t*Math.PI*3)*.115*(1-t):0;
+      react[k].body.rotation.z=mix&&(!j.keys||j.keys.includes(k))?Math.sin(t*Math.PI*3)*.115*(1-t):0;
       const b=current.bases?.[k],v=b?b.A+b.B+b.solvent:0;
       const change=j?.action==='transfer'&&j.key===k&&t<.56&&!reduced.matches;
       const previous=change?(j.volume??0):0;
-      const pull=j?.action==='aspirateSample'&&j.key===k&&t<.51&&!reduced.matches?j.volume:0;
+      const pull=j?.action==='aspirateSample'&&!j.vial&&j.key===k&&t<.51&&!reduced.matches?j.volume:0;
       const actual=Math.max(0,v-previous-(current.removed?.[k]??0)+pull);
       react[k].fill.joint.visible=actual>0;
       react[k].fill.level(actual/1400*.585);
-      vials[k].fill.joint.visible=sampled&&!(j?.action==='depositSample'&&j.key===k&&t<.56&&!reduced.matches);
+      if(current.free){
+        const incoming=j?.action==='depositSample'&&j.key===k&&t<.56&&!reduced.matches;
+        const outgoing=j?.action==='aspirateSample'&&j.vial&&j.key===k&&t<.51&&!reduced.matches;
+        const volume=(incoming?j.previousVolume:current.tubes[k]?.volume??0)+(outgoing?j.volume:0);
+        vials[k].fill.joint.visible=volume>0;vials[k].fill.level(volume/500*.243);
+      }else{
+        vials[k].fill.joint.visible=sampled&&!(j?.action==='depositSample'&&j.key===k&&t<.56&&!reduced.matches);
+        vials[k].fill.level(.193);
+      }
       vials[k].ring.visible=stopped;
       const flash=stopped&&t<1&&(j?.action==='quenchBoth'||j?.action==='quench'&&j.key===k)&&!reduced.matches;
       vials[k].ring.scale.setScalar(flash?1+.3*Math.sin(Math.PI*t):1);
       const head=scanHeads[k];
-      const active=scanning&&sweepProgress>0&&sweepProgress<1&&sampled;
+      const active=scanning&&sweepProgress>0&&sweepProgress<1&&sampled&&(!current.scan.keys||current.scan.keys.includes(k));
       head.sweep.visible=active;
       if(active){
         head.sweep.position.y=T.MathUtils.lerp(.296,.097,sweepProgress);
@@ -722,8 +752,8 @@ function makeRoom(renderer){
     const isTick=j?.action==='wait'&&t<1&&!reduced.matches;
     dialLamp.material.color.setHex(scanning?0xd9b2f1:(current.read||current.lessonDisplay?.readings.length)?0xbde0cf:0x79717e);
     dialLamp.scale.setScalar(scanning?1+.25*Math.sin(progress*3*Math.PI)**2:1);
-    showProbe(current.read,scanning?progress:null,current.course,current.lessonDisplay);
-    schedule.draw(current.course);
+    showProbe(current.read,scanning?progress:null,current.course,current.lessonDisplay,current.free,current.scan?.keys);
+    const calendarMarking=schedule.draw(current.course,now,!reduced.matches);
     const clock=current.lessonDisplay?Math.round(current.lessonDisplay.age*100):current.clock;
     showTimer(isTick?Math.round(T.MathUtils.lerp(j.from,j.to,t*t*(3-2*t))):clock,isTick?t:1,isTick?j.to-j.from:0,current.lessonDisplay?'a.u.':'min');
     parkPen.visible=!sheet.hasAttribute('data-inking');
@@ -741,7 +771,7 @@ function makeRoom(renderer){
     try{renderer.render(world,camera);}catch(e){crashed=true;renderer.domElement.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The 3D view could not start. The controls still work.';by('look-help').hidden=true;window.afterHours?.graphicsFallback();return;}
     if(performance.now()-start>95)slowFrames++;
     if(slowFrames>=2&&!lowered){lowered=true;resize();}
-    if((cameraMoving||t<1||scanning)&&!reduced.matches)frames();
+    if((cameraMoving||t<1||scanning||calendarMarking)&&!reduced.matches)frames();
   }
   function positionPaper(show,cameraInFlight){
     if(!show||sheet.hidden){
@@ -787,7 +817,7 @@ function makeRoom(renderer){
     const active=current.markerIds??[],w=stage.clientWidth,h=stage.clientHeight,placed=[];
     const panel=by('pip-controls');
     let keepClear=null;
-    if([3,6].includes(current.course?.day)&&!panel.hidden){
+    if((current.free||[3,6].includes(current.course?.day))&&!panel.hidden){
       const host=stage.getBoundingClientRect(),controls=panel.getBoundingClientRect();
       keepClear={left:controls.left-host.left,top:controls.top-host.top,right:controls.right-host.left,bottom:controls.bottom-host.top};
     }

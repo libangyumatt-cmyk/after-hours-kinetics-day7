@@ -1,0 +1,19 @@
+[data-free="yes"] :is(.book-tabs,#book-figure,#filed-calendar){display:none!important}
+.mainbench:has([data-free="yes"]) :is(#day-strip-title,#calendar-progress,#strip-terminal,#day-complete){display:none!important}
+[data-free="yes"] #pipette-fine{display:flex}
+[data-free="yes"] .pip-steppers:has([data-dial="250"]){display:none}
+[data-free="yes"] #pip-controls{gap:3px;padding:4px;background:#171420de;border:1px solid #5f4b6d;border-radius:7px}
+.free-field{display:grid;gap:3px;align-items:center;color:#e2d2eb;font-size:.77rem}
+.free-field input{width:6.5rem;min-height:42px;border-radius:5px;border:1px solid #817092;padding:3px 6px;font:700 1rem var(--mono);color:#f1e6f4;background:#201a2b}
+#free-pipette-field{justify-items:center}
+#free-pipette-field input{width:5.45rem;text-align:center}
+#free-log{padding-inline-start:1.2rem}
+#free-log li{margin-block:.32rem}
+#free-log time{font:600 .75rem var(--mono);color:#695575}
+#page-free h3:not(:first-child){margin-top:.7rem}
+#page-free table{margin-block:.5rem}
+#page-free .recipes{margin-top:.8rem}
+@media(max-width:520px){
+  [data-free="yes"]:has(#pip-controls:not([hidden])) .station{bottom:195px;max-height:calc(100% - 240px)}
+  [data-free="yes"] .tool-feedback{max-width:calc(100% - 115px)}
+}
