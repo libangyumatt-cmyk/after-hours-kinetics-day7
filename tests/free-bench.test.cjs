@@ -67,3 +67,82 @@ test('composition is independent of how timer increments are split',()=>{
   f.advance(a,p,1000);for(let i=0;i<10;i++)f.advance(b,p,100);
   a.tube.control.amounts.forEach((n,i)=>near(n,b.tube.control.amounts[i]));
 });
+
+test('the held pipette exposes physical sources and receivers independent of the bench preset',()=>{
+  const {markers}=require('../dist/free-ui.js');
+  for(const view of ['room','prep','rack','vials','probe','waste']){
+    const s=f.create(),p=pipette(137);
+    const active=()=>markers(view,p,s);
+    assert.ok(active().includes('stock:B'));
+    assert.ok(!active().includes('rack:control'));
+    assert.ok(f.stock(s,p,'B'));
+    for(const id of ['rack:control','rack:spike','vials:control','vials:spike','waste'])assert.ok(active().includes(id));
+    assert.ok(f.add(s,p,'tube','control'));
+    assert.ok(active().includes('rack:control'));
+    assert.ok(f.take(s,p,'tube','control'));
+    assert.ok(f.add(s,p,'vial','spike'));
+    assert.equal(s.vial.spike.volume,137);
+    assert.ok(active().includes('vials:spike'));
+    assert.ok(!active().includes('rack:control'));
+  }
+});
+
+test('a 1 L jar accepts only its remaining space and preserves a live pipette load',()=>{
+  const s=f.create(),p=pipette(500);
+  assert.deepEqual(f.capacity,{tube:1400,vial:500,waste:1000000});
+  assert.equal(f.addWater(s,'waste',999875),999875);
+  assert.equal(f.replaceWaste(s),false);
+  f.stock(s,p,'A');f.add(s,p,'tube','control');f.mix(s,'control');
+  f.take(s,p,'tube','control');f.advance(s,p,200);
+  const before=p.load.amounts.slice();
+  const discarded=f.discard(s,p);
+  assert.equal(discarded.volume,125);
+  assert.equal(s.waste,1000000);
+  assert.equal(p.load.volume,375);
+  assert.equal(p.load.live,true);
+  before.forEach((n,i)=>{
+    near(discarded.amounts[i],n*.25);
+    near(p.load.amounts[i],n*.75);
+  });
+  const snapshot=structuredClone(s);
+  assert.equal(f.discard(s,p),null);
+  assert.equal(f.addWater(s,'waste',100),0);
+  assert.deepEqual(s,snapshot);
+  assert.ok(f.replaceWaste(s));
+  assert.equal(s.clock,200);
+  assert.equal(f.discard(s,p).volume,375);
+  assert.equal(s.waste,375);
+  assert.equal(p.load,null);
+});
+
+test('partially emptying a vial does not change concentration or clear its quench',()=>{
+  const s=f.create(),p=pipette(400);
+  f.stock(s,p,'B');f.add(s,p,'vial','spike');f.quench(s,'spike');
+  f.addWater(s,'waste',999650);
+  assert.ok(f.empty(s,'vial','spike'));
+  assert.equal(s.waste,1000000);
+  assert.equal(s.vial.spike.volume,50);
+  assert.equal(s.vial.spike.quenched,true);
+  near(f.amount(s.vial.spike,1),2);
+  assert.equal(f.empty(s,'vial','spike'),false);
+  assert.ok(f.replaceWaste(s));
+  assert.ok(f.empty(s,'vial','spike'));
+  assert.equal(s.waste,50);assert.equal(s.vial.spike.volume,0);
+  assert.equal(s.vial.spike.quenched,false);
+});
+
+test('the same local waste panel reports mL and offers replacement only at the limit',()=>{
+  const {panel}=require('../dist/free-ui.js'),s=f.create(),p=pipette();
+  const show=part=>panel(s,part,1,p,(name,copy,fields)=>copy+' '+fields,
+    (text,op)=>text+' '+op,content=>content);
+  f.stock(s,p,'A');
+  f.addWater(s,'waste',999925);
+  assert.match(show('waste'),/999\.925 \/ 1000 mL/);
+  assert.doesNotMatch(show('waste'),/free-replace/);
+  f.discard(s,p);
+  assert.match(show('waste'),/1000 \/ 1000 mL · Full.*free-replace/);
+  assert.match(show('vials:spike'),/Waste jar full/);
+  f.replaceWaste(s);
+  assert.match(show('waste'),/0 \/ 1000 mL.*Empty tip into waste/);
+  assert.equal(p.load.volume,175);
+});

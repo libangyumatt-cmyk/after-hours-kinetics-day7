@@ -1,7 +1,10 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/geometry-utils.js';
-import {buildExterior} from './exterior.js?v=4';
-import {buildServiceRoom,mountWallNotes} from './service-room.js?v=15';
+import {turnHead,limitTilt,stepInLab,bench,floorY,standingY,enterStandingView,walkScene,canWalk,attachWalkControls,bindContact} from './lab-walk.js?v=83';
+import {tubeX,nearestTube,tubeSize,vialSize,mouth,fillHeight} from './bench-vessels.js?v=79';
+import {pouringWater} from './pouring-water.js';
+import {buildExterior,courtyardWindow} from './exterior.js?v=5';
+import {buildServiceRoom,mountWallNotes} from './service-room.js?v=65';
 import {buildAisleFurniture} from './aisle-furniture.js?v=29';
 import {mountSchedule} from './wall-schedule.js?v=17';
 
@@ -22,7 +25,7 @@ function makeRoom(renderer){
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));
   renderer.domElement.tabIndex=0;
-  renderer.domElement.setAttribute('aria-label','Interactive 3D lab. Drag or use left and right keys in Room and Back wall to look around.');
+  renderer.domElement.setAttribute('aria-label','Interactive 3D lab.');
   stage.insertBefore(renderer.domElement,by('fallback')); by('fallback').hidden=true;
   let seed=4973;
   const random=()=>((seed=(1664525*seed+1013904223)>>>0)>>>8)/16777216;
@@ -102,13 +105,15 @@ function makeRoom(renderer){
     g.strokeStyle='#8f8b94';g.lineWidth=1;g.strokeRect(2,2,w-4,h-4);
   });wallMap.wrapS=wallMap.wrapT=T.RepeatWrapping;wallMap.repeat.set(18,8);
   const wallMat=std(0x9893a5,.05,.88,{map:wallMap});
-  const floor=plane(10.34,11.31,std(0x9c95ab,0,.9,{map:floorMap}),0,-.015,2.93);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;
-  const winX=-2.25,winY=2.98,wz=-2.72;
-  const frameLeft=winX-1.75,frameRight=winX+1.75,frameBot=winY-.88,frameTop=winY+.88;
+  const floor=plane(10.34,11.31,std(0x9c95ab,0,.9,{map:floorMap}),0,floorY,2.93);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;
+  // The original high sill hid the skyline from standing eye level.
+  const {x:winX,z:wz,bottom:frameBot,top:frameTop,width}=courtyardWindow;
+  const frameLeft=winX-width/2,frameRight=winX+width/2,winHeight=frameTop-frameBot;
+  const winY=(frameBot+frameTop)/2;
   function backPanel(l,r,b,t){box(r-l,t-b,.18,wallMat,(l+r)/2,(b+t)/2,-2.79,world,false);}
   backPanel(-5.1,frameLeft,-.08,4.67);backPanel(frameRight,5.1,-.08,4.67);
   backPanel(frameLeft,frameRight,-.08,frameBot);backPanel(frameLeft,frameRight,frameTop,4.67);
-  const exterior=buildExterior();world.add(exterior);
+  world.add(buildExterior());
   const sideWall=std(0x626075,.08,.79);
   for(const x of [-5.09,5.09]){
     box(.15,4.75,11.33,sideWall,x,2.3,2.88,world,false);
@@ -118,19 +123,26 @@ function makeRoom(renderer){
   box(10.17,.16,.15,darkSteel,0,.09,8.29,world,false);
   box(10.23,.13,11.41,std(0x92909a,.03,.81),0,4.69,2.87,world,false);
   const scenery={world,V,put,box,tube,rod,ring,plane,tex,label,std,flat,bone,charcoal,black,steel,silver,darkSteel,gray,lilac,soft};
-  buildServiceRoom(scenery);
+  const equipment=buildServiceRoom(scenery);
   const doorWall=mountWallNotes(scenery,true);
   const westDesk=buildAisleFurniture(scenery);
   const schedule=mountSchedule(scenery,LabCourseCore.days,doorWall);
   box(10.12,.17,.30,darkSteel,0,.1,-2.64,world,false);
-  box(10.0,.08,.18,charcoal,0,1.75,-2.64,world,false);
-  for(let i=0;i<12;i++){box(.055,.06,.08,silver,-4.8+i*.85,1.78,-2.52,world,false);}
-  for(const x of [winX-1.75,winX,winX+1.75])box(.061,1.80,.20,darkSteel,x,winY,wz+.07);
-  for(const y of [winY-.89,winY+.89])box(3.61,.075,.20,darkSteel,winX,y,wz+.07);
-  box(3.8,.08,.37,gray,winX,winY-.94,wz+.11);
-  const glassPane=plane(3.48,1.72,flat(0x9eaccd,{transparent:true,opacity:.067,depthWrite:false}),winX,winY,wz+.013);
-  const winGlint=plane(.021,1.57,flat(0xc6bada,{transparent:true,opacity:.22,depthWrite:false}),winX-.6,winY,wz+.136);winGlint.rotation.z=-.044;
+  const railY=frameBot-.2;
+  box(10.0,.08,.18,charcoal,0,railY,-2.64,world,false);
+  for(let i=0;i<12;i++){box(.055,.06,.08,silver,-4.8+i*.85,railY+.03,-2.52,world,false);}
+  for(const x of [frameLeft,winX,frameRight])box(.061,winHeight+.04,.20,darkSteel,x,winY,wz+.07);
+  for(const y of [frameBot-.01,frameTop+.01])box(width+.11,.075,.20,darkSteel,winX,y,wz+.07);
+  box(width+.3,.08,.37,gray,winX,frameBot-.06,wz+.11);
+  const glassPane=plane(width-.02,winHeight-.04,flat(0x9eaccd,{transparent:true,opacity:.067,depthWrite:false}),winX,winY,wz+.013);
+  const winGlint=plane(.021,winHeight-.19,flat(0xc6bada,{transparent:true,opacity:.22,depthWrite:false}),winX-.6,winY,wz+.136);winGlint.rotation.z=-.044;
   const hood=new T.Group();hood.position.set(2.95,1,-2.13);world.add(hood);
+  // The underside is visible from the side aisle.
+  box(1.94,1.02,1.00,charcoal,0,-.49,0,hood);
+  for(const x of [-.48,.48]){
+    box(.936,.85,.035,gray,x,-.445,.51,hood);
+    box(.26,.032,.046,darkSteel,x,-.14,.54,hood);
+  }
   box(2.0,.12,1.07,bone,0,.08,.0,hood);
   box(2.03,1.99,.10,gray,0,1.05,-.52,hood);
   box(.12,2.00,1.04,bone,-.98,1.04,0,hood);box(.12,2.00,1.04,bone,.98,1.04,0,hood);
@@ -152,12 +164,17 @@ function makeRoom(renderer){
   for(let i=0;i<4;i++){box(.21,.24,.31,i%2?bone:soft,-.42+i*.25,.97,.04,alcove);box(.17,.022,.008,silver,-.42+i*.25,1.01,.20,alcove);}
   const table=new T.Group();world.add(table);
   const workSurface=std(0x9b94a7,.09,.63,{map:benchTop});
-  box(7.45,.13,2.70,[charcoal,charcoal,workSurface,black,charcoal,charcoal],0,.994,.26,table);
+  const slab=[charcoal,charcoal,workSurface,black,charcoal,charcoal];
+  // Trim only the unused corner behind the probe.
+  for(const [left,rightEdge,back] of [[-bench.right,bench.cutX,bench.back],[bench.cutX,bench.right,bench.cutZ]]){
+    box(rightEdge-left,.13,bench.front-back,slab,(left+rightEdge)/2,.994,(back+bench.front)/2,table);
+  }
   box(7.48,.033,.024,darkSteel,0,1.053,1.612,table);
   box(7.26,.15,.13,black,0,.889,1.37,table);
   for(const x of [-3.42,3.42]){
-    for(const z of [-.89,1.36]){box(.132,.89,.13,darkSteel,x,.44,z,table);box(.19,.045,.18,black,x,.03,z,table);}
-    box(.12,.10,2.30,black,x,.23,.22,table);
+    const rearLeg=(x>0?bench.cutZ:bench.back)+.2;
+    for(const z of [rearLeg,1.36]){box(.132,.89,.13,darkSteel,x,.44,z,table);box(.19,.045,.18,black,x,.03,z,table);}
+    box(.12,.10,1.36-rearLeg,black,x,.23,(rearLeg+1.36)/2,table);
   }
   box(1.51,.73,1.73,charcoal,-2.39,.445,.17,table);
   for(const yy of [.2,.428,.66]){
@@ -165,7 +182,7 @@ function makeRoom(renderer){
     box(.55,.043,.071,darkSteel,-2.39,yy+.025,1.087,table);
     box(.16,.043,.01,bone,-2.94,yy-.041,1.062,table);
   }
-  box(1.19,.66,1.51,black,2.51,.414,.17,table);
+  box(1.19,.66,1.24,black,2.51,.414,.305,table);
   label(.54,.115,'KINETICS','WORKSTATION 01','#d8cbdf','#30303c',-1.10,.89,1.445,table);
 
   const lamp=new T.Group();world.add(lamp);
@@ -190,6 +207,28 @@ function makeRoom(renderer){
     const o=box(w,h,d,new T.MeshBasicMaterial({visible:false}),x,y,z,g,false);o.userData.part=part;hits.push(o);
     const point=V(x,y+h*.37,z+d*.35);anchors[part]={group:g,point};
   }
+  const {pieces,service,sink,instrument,cabinet,stream,screen:balanceScreen,accessories}=equipment;
+  const {bin,grains,guardDoor,kit,paper,scoop,heap,dose,paperHome,scoopHome,jet,faucet,shield,stationery}=accessories;
+  const specs=Glassware.specs;
+  for(const [id,{group,height}] of Object.entries(pieces)){
+    const width=Math.max(.14,specs[id].r*2);
+    hitbox('glass:'+id,width,height,width,0,height/2,0,group);
+    anchors['glass:'+id].point.set(0,height/2,0);
+  }
+  hitbox('glass:cabinet',1.86,1.96,.55,0,1.68,.34,cabinet);
+  hitbox('glass:sink',1.12,.17,.55,0,.925,.501,sink);
+  anchors['glass:sink'].point.set(.27,1.07,.42);
+  anchors['glass:empty']={group:sink,point:V(-.38,1.00,.65)};
+  hitbox('glass:tap',.52,.145,.15,0,1.09,.13,sink);
+  hitbox('glass:tap',.19,.57,.39,0,1.375,.26,sink);
+  hitbox('glass:drain',1.12,.17,.55,0,.925,.501,sink);
+  anchors['glass:drain'].point.set(-.39,.96,.62);
+  hitbox('glass:pan',.33,.12,.33,0,.25,-.022,instrument);
+  hitbox('glass:tare',.18,.11,.09,.204,.111,.311,instrument);
+  hitbox('glass:solidWaste',.265,.25,.265,bin.x,bin.y+.125,bin.z,service);
+  hitbox('glass:pad',.34,.10,.25,.605,1.071,.61,service);
+  hitbox('glass:stand',.40,.09,.15,1.70,1.062,.76,service);
+  hitbox('glass:salt',.25,.19,.25,1.70,1.11,.37,service);
   const deskHome=new T.Group();deskHome.position.set(.01,.980,.387);westDesk.add(deskHome);
   const pageY=.039,pageW=PaperProjection.width,pageD=PaperProjection.depth;
   const sheet=by('desk-sheet'), underSheet=by('desk-under-sheet');
@@ -253,49 +292,71 @@ function makeRoom(renderer){
   const notes=new T.Group();notes.position.copy(bookHome);notes.rotation.y=.25;world.add(notes);
   box(.85,.030,.59,soft,0,.008,0,notes);
   box(.82,.025,.55,bone,0,.031,0,notes);
-  const paper=tex(512,320,(g,w,h)=>{
+  const notebookPaper=tex(512,320,(g,w,h)=>{
     g.fillStyle='#e4dcce';g.fillRect(0,0,w,h);grain(g,w,h,17,.07);g.strokeStyle='#bcafa4';g.lineWidth=1;
     for(let y=69;y<h;y+=21){g.beginPath();g.moveTo(18,y);g.lineTo(w-18,y);g.stroke();}
     g.fillStyle='#383244';g.font='25px Georgia';g.fillText('After Hours  /  Notebook',25,47);
     g.font='16px monospace';g.fillText('Control      B+          Room 03',27,102);g.fillText('Draw / Quench / Read',27,125);
     g.strokeStyle='#86789a';g.lineWidth=2;g.beginPath();g.moveTo(292,260);g.bezierCurveTo(311,256,341,191,409,176);g.stroke();g.beginPath();g.moveTo(290,259);g.bezierCurveTo(326,255,375,242,409,209);g.stroke();
   });
-  const noteTop=plane(.819,.549,new T.MeshStandardMaterial({map:paper,roughness:.86}),0,.045,0,notes);noteTop.rotation.x=-Math.PI/2;
+  const noteTop=plane(.819,.549,new T.MeshStandardMaterial({map:notebookPaper,roughness:.86}),0,.045,0,notes);noteTop.rotation.x=-Math.PI/2;
   box(.024,.011,.55,charcoal,-.40,.053,0,notes);
   const pen=rod([.22,.061,-.24],[.37,.061,.10],.017,darkSteel,notes);
   rod([.218,.061,-.24],[.19,.061,-.30],.011,silver,notes);
   hitbox('book',.88,.15,.62,0,.052,0,notes);
-  const props=new T.Group();props.position.set(-2.55,1.07,-.04);world.add(props);
+  const props=new T.Group();props.position.set(-2.37,1.07,0);world.add(props);
   const bottle=(x,z,r,h,c,tag,key,g=props,subtitle='STOCK')=>{
     tube(r,h,std(c,.25,.55),x,h/2,z,g);
     tube(r*.72,.055,steel,x,h+.011,z,g);
     tube(r*.56,.013,black,x,h+.042,z,g,false,26);
     label(r*1.57,h*.30,tag,subtitle,'#ede2eb','#42404e',x,h*.49,z+r+.001,g);
     hitbox('stock:'+key,2*r+.035,h+.08,2*r+.025,x,h/2,z,g);
-    stockPoint[key]=V(x+props.position.x,h+.051+props.position.y,z+props.position.z);
+    stockPoint[key]=g.localToWorld(V(x,h+.051,z));
   };
   box(1.37,.045,.61,black,.08,.018,0,props);box(1.37,.025,.07,darkSteel,.08,.062,.30,props);
   bottle(-.36,-.02,.13,.37,0x6d757d,'A','A');
   bottle(.04,.07,.15,.46,0x645a76,'B','B');
   bottle(.48,-.048,.14,.34,0x73768a,'SOL','solvent');
   const referenceBottle=new T.Group();referenceBottle.visible=false;props.add(referenceBottle);
-  box(.26,.032,.25,black,-.16,.013,.49,referenceBottle);
-  bottle(-.16,.49,.108,.29,0x5f7373,'REF','ref',referenceBottle,'A · 0.400');
+  // Leave the notebook clear on days with a fourth bottle.
+  referenceBottle.position.set(-.80,0,.18);
+  box(.26,.032,.25,black,0,.013,0,referenceBottle);
+  bottle(0,0,.108,.29,0x5f7373,'REF','ref',referenceBottle,'A · 0.400');
 
   const rack=new T.Group();rack.position.set(-.77,1.063,.31);world.add(rack);
-  box(1.32,.105,.69,black,0,.060,0,rack);
-  box(1.32,.021,.69,darkSteel,0,.119,0,rack);
-  for(const x of [-.59,.59]){
-    rod([x,.13,-.23],[x,.47,-.23],.032,steel,rack);
-    rod([x,.13,.23],[x,.47,.23],.032,steel,rack);
-    box(.083,.043,.55,steel,x,.462,0,rack);
+  // Two independent cradles on one slim drive. Keep the original tube
+  // bottom and pivot heights so the same mixer and pipette paths apply.
+  box(.68,.023,.36,black,0,.0115,.035,rack);
+  box(.74,.068,.42,charcoal,0,.056,.035,rack);
+  box(.74,.012,.42,darkSteel,0,.096,.035,rack);
+  const collar=.341*tubeSize.vertical,pivotY=.139+collar;
+  // Bench labels stay legible on angled, full-size holders below each vessel.
+  function tags(parent,x,y,z,width,lesson,free,color){
+    const plate=new T.Group();parent.add(plate);
+    plate.position.set(x,y,z);plate.rotation.x=-.82;
+    box(width+.012,.08,.017,charcoal,0,0,0,plate,false);
+    const make=title=>{
+      const map=tex(384,112,(ctx,w,h)=>{
+        ctx.fillStyle='#302d38';ctx.fillRect(0,0,w,h);
+        ctx.fillStyle=color;ctx.font='bold 84px monospace';ctx.textAlign='center';
+        ctx.fillText(title,w/2,86);
+      });
+      return plane(width,.069,flat(0xffffff,{map,toneMapped:false}),0,0,.009,plate);
+    };
+    return {lessonLabel:make(lesson),freeLabel:make(free)};
   }
-  box(1.23,.041,.072,darkSteel,0,.456,-.225,rack);
-  box(1.23,.041,.060,steel,0,.456,.238,rack);
-  label(.46,.090,'DUAL RACK','01 / REACTION','#dcd1e3','#292b36',0,.063,.348,rack);
-  const mixButton=box(.27,.034,.115,lilac,0,.135,.264,rack);
-  hitbox('rack:mix',.41,.14,.21,0,.154,.29,rack);
-  const timer=new T.Group();timer.position.set(.22,1.071,-.43);timer.rotation.y=.077;world.add(timer);
+  const mixerFace=tex(512,100,(ctx,w,h)=>{
+    ctx.fillStyle='#282832';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#ddd2ec';ctx.textAlign='center';ctx.font='bold 76px monospace';
+    ctx.fillText('TUBE MIXER',w/2,77);
+  });
+  plane(.30,.058,flat(0xffffff,{map:mixerFace,toneMapped:false}),0,.056,.246,rack);
+  box(.136,.012,.108,black,0,.108,.181,rack);
+  box(.118,.023,.09,lilac,0,.122,.181,rack);
+  hitbox('rack:mix',.28,.14,.21,0,.112,.214,rack);
+  // Keep the mixer hint above the short tubes without moving its button.
+  anchors['rack:mix'].point.set(0,.139+tubeSize.rim*tubeSize.vertical,0);
+  const timer=new T.Group();timer.position.set(-.06,1.071,-.23);timer.rotation.y=.077;world.add(timer);
   box(.72,.31,.43,charcoal,0,.159,0,timer);
   box(.74,.045,.46,darkSteel,0,.042,0,timer);
   box(.69,.034,.42,gray,0,.318,-.01,timer);
@@ -338,6 +399,7 @@ function makeRoom(renderer){
       level(h){
         h=Math.min(maxY,Math.max(.002,h));body.position.y=h/2+.014;body.scale.y=h;
         surface.position.y=h+.014;lip.position.y=h+.013;
+        surface.scale.y=Math.min(1,h/.013);
       }
     };
   }
@@ -356,40 +418,57 @@ function makeRoom(renderer){
   for(let i=0;i<4;i++)box(i%2?.033:.054,.003,.005,silver,.058,.117+i*.039,.210,wasteGlass,false);
   hitbox('waste',.53,.47,.52,0,.235,.019,waste);
   const wasteOpening=V(waste.position.x,waste.position.y+.474,waste.position.z);
-  for(const [k,x,tint,font] of [['control',-.295,0x749c9f,'#c8e3de'],['spike',.295,0x9078aa,'#e2c9f0']]){
-    const g=new T.Group();g.position.set(x,.139,0);rack.add(g);
-    ring(.176,.022,darkSteel,0,.341,0,g);ring(.171,.006,silver,0,.345,0,g);
-    const tubeBody=new T.Group();g.add(tubeBody);
+  for(const [k,x,tint,font] of [['control',tubeX.control,0x749c9f,'#c8e3de'],['spike',tubeX.spike,0x9078aa,'#e2c9f0']]){
+    const g=new T.Group();g.position.set(x,pivotY,0);rack.add(g);
+    const radius=.176*tubeSize.radial;
+    ring(radius,.007,darkSteel,0,0,0,g);ring(radius,.002,silver,0,.006,0,g);
+    rod([x,.102,-.108],[x,pivotY,-.108],.014,steel,rack);
+    box(.032,.018,.066,steel,0,0,-.088,g);
+    tube(.083,.027,black,x,.1155,0,rack);
+    box(.10,.055,.042,darkSteel,x,.1295,.176,rack);
+    tube(.075,.012,soft,x,.135,0,rack);
+    const pivot=new T.Group();g.add(pivot);
+    const tubeBody=new T.Group();pivot.add(tubeBody);tubeBody.position.y=-collar;
+    tubeBody.scale.set(tubeSize.radial,tubeSize.vertical,tubeSize.radial);
     const glassBody=glass(.159,.86,tubeBody);glassBody.renderOrder=4;
     ring(.155,.009,silver,0,.853,0,tubeBody);
     ring(.150,.003,flat(0xd3c5df),0,.865,0,tubeBody);
-    const f=fluid(.143,.69,tint,tubeBody);f.level(.515);
+    const f=fluid(.143,tubeSize.fill,tint,tubeBody);
     for(let i=0;i<8;i++){
       const tick=box(i%2===0?.071:.042,.0036,.006,silver,.051,.22+i*.060,.153,tubeBody,false);tick.renderOrder=5;
     }
     const spec=box(.005,.54,.01,flat(0xffffff,{transparent:true,opacity:.27,depthWrite:false}),-.10,.542,.124,tubeBody,false);spec.renderOrder=5;
-    const lessonLabel=label(.192,.075,k==='control'?'CTL':'B+','12 / 03',font,'#33323c',-.036,.645,.161,tubeBody);
-    const freeLabel=label(.192,.075,k==='control'?'TUBE 1':'TUBE 2','12 / 03',font,'#33323c',-.036,.645,.161,tubeBody);
-    hitbox('rack:'+k,.51,1.03,.55,x,.575,.04,rack);react[k]={body:tubeBody,fill:f,lessonLabel,freeLabel};
+    const labels=tags(rack,x,.182,.176,.232,k==='control'?'CTL':'B+',k==='control'?'TUBE 1':'TUBE 2',font);
+    hitbox('rack:'+k,.51,1.03,.55,x,.575,.04,rack);
+    anchors['rack:'+k].point.set(x,.139+tubeSize.rim*tubeSize.vertical,0);
+    react[k]={body:tubeBody,pivot,size:tubeSize,fill:f,...labels};
   }
   const dock=new T.Group();dock.position.set(.55,1.062,.63);world.add(dock);
-  box(.99,.06,.51,darkSteel,0,.046,0,dock);box(.93,.013,.45,soft,0,.080,0,dock);
-  const dockLabel=label(.46,.084,'QUENCH','50 uL / ALIQUOT','#ded2e9','#252633',0,.047,.261,dock);
-  const freeDockLabel=label(.46,.084,'VIAL RACK','01 / 02','#ded2e9','#252633',0,.047,.262,dock);
-  box(.77,.034,.071,black,0,.122,-.207,dock,false);
-  box(.698,.011,.066,darkSteel,0,.144,-.205,dock,false);
+  // Fit the deck around the two scanner feet without moving the optics.
+  box(.69,.019,.32,black,0,.0095,0,dock);
+  box(.74,.057,.36,darkSteel,0,.0475,0,dock);
+  box(.71,.013,.34,soft,0,.080,0,dock);
+  const dockLabel=label(.37,.065,'QUENCH','50 uL / ALIQUOT','#ded2e9','#252633',0,.044,.182,dock);
+  const freeDockLabel=label(.37,.065,'VIAL RACK','01 / 02','#ded2e9','#252633',0,.044,.182,dock);
+  box(.38,.026,.044,black,0,.099,-.127,dock,false);
+  box(.38,.007,.044,darkSteel,0,.115,-.127,dock,false);
   for(const [k,x,tint] of [['control',-.244,0x749c9f],['spike',.244,0x9078aa]]){
     const g=new T.Group();g.position.set(x,.089,0);dock.add(g);
+    g.scale.set(vialSize.radial,vialSize.vertical,vialSize.radial);
+    tube(.061,.01,black,x,.089,0,dock);
     const glazing=glass(.101,.32,g);glazing.renderOrder=4;
     ring(.100,.009,silver,0,.329,0,g);
     ring(.104,.006,darkSteel,0,.305,0,g);ring(.098,.009,charcoal,0,.018,0,g);
-    const f=fluid(.09,.25,tint,g);f.level(.193);f.joint.visible=false;
+    const f=fluid(.09,vialSize.fill,tint,g);f.joint.visible=false;
     const led=ring(.111,.008,flat(0xddefff),0,.069,0,g);led.visible=false;
-    const lessonLabel=label(.126,.041,k==='control'?'CTL':'B+','#','#ded5e6','#393644',0,.238,.104,g);
-    const freeLabel=label(.126,.041,k==='control'?'01':'02','#','#ded5e6','#393644',0,.238,.104,g);
+    const font=k==='control'?'#c8e3de':'#e2c9f0';
+    box(.09,.022,.032,darkSteel,x,.097,.115,dock);
+    const labels=tags(dock,x,.12,.120,.183,k==='control'?'CTL':'B+',k==='control'?'01':'02',font);
     hitbox('vials:'+k,.42,.48,.41,x,.275,.02,dock);
-    vials[k]={body:g,fill:f,ring:led,lessonLabel,freeLabel};
-    const scanner=new T.Group();scanner.position.set(x,.082,-.178);dock.add(scanner);
+    anchors['vials:'+k].point.set(x,.089+vialSize.rim*vialSize.vertical,0);
+    vials[k]={body:g,size:vialSize,fill:f,ring:led,...labels};
+    const scanner=new T.Group();scanner.position.set(x,.082,-.113);dock.add(scanner);
+    scanner.scale.set(.72,.74,.72);
     box(.126,.151,.116,charcoal,0,.076,0,scanner,false);
     box(.098,.039,.018,steel,0,.091,.065,scanner,false);
     const color=k==='control'?0xa8e2d3:0xc3a6e9;
@@ -405,7 +484,7 @@ function makeRoom(renderer){
     scanHeads[k]={sweep,bandMat,fogMat,barMat,color};
 
   }
-  const probe=new T.Group();probe.position.set(2.08,1.067,.22);probe.rotation.y=-.058;world.add(probe);
+  const probe=new T.Group();probe.position.set(1.84,1.067,.22);probe.rotation.y=-.058;world.add(probe);
   box(1.45,.52,.98,bone,0,.278,0,probe);
   box(1.47,.058,1.0,darkSteel,0,.073,0,probe);
   box(1.47,.048,1.01,steel,0,.54,0,probe);
@@ -424,9 +503,11 @@ function makeRoom(renderer){
   const screen=document.createElement('canvas');screen.width=640;screen.height=245;
   const sg=screen.getContext('2d');const smap=new T.CanvasTexture(screen);smap.colorSpace=T.SRGBColorSpace;
   plane(.905,.256,new T.MeshBasicMaterial({map:smap}),-.150,.313,.558,probe);
-  const cableA=[2.70,1.28,-.28],cableB=[2.91,1.08,-.88];
-  put(new T.TubeGeometry(new T.CatmullRomCurve3([V(...cableA),V(2.95,1.09,-.43),V(3.21,1.07,-.61),V(...cableB)]),15,.018,7,false),black,0,0,0,world,false);
-  put(new T.TubeGeometry(new T.CatmullRomCurve3([V(.90,1.171,.432),V(1.02,1.093,.37),V(1.16,1.082,.19),V(1.28,1.083,.068),V(1.40,1.225,-.015)]),19,.011,7,false),black,0,0,0,world,false);
+  const probePort=probe.localToWorld(V(.59,.213,-.49));
+  const scanPort=probe.localToWorld(V(-.72,.158,-.22));
+  const dockPort=dock.localToWorld(V(.32,.052,-.157));
+  put(new T.TubeGeometry(new T.CatmullRomCurve3([probePort,V(2.64,1.09,-.31),V(3.05,1.08,-.19),V(3.14,1.06,-.34)]),15,.018,7,false),black,0,0,0,world,false);
+  put(new T.TubeGeometry(new T.CatmullRomCurve3([dockPort,V(.97,1.093,.37),V(1.01,1.082,.16),V(1.05,1.083,.026),scanPort]),19,.011,7,false),black,0,0,0,world,false);
   let oldScreen='';
   function showProbe(read,progress=null,lesson=null,lessonDisplay=null,free=null,scanKeys){
     const scanning=progress!==null;
@@ -535,18 +616,19 @@ function makeRoom(renderer){
   hitbox('dial:increment',.119,.091,.133,0,.542,.02,pipette);
   pipette.traverse(o=>{o.castShadow=false;});
   const drop=sphere(.017,new T.MeshPhysicalMaterial({color:0xcac3e4,roughness:.13,metalness:.20,clearcoat:1,transparent:true,opacity:.76}),0,0,0,world,false);drop.visible=false;
-  const rest=new T.Group();world.add(rest);rest.position.set(-1.71,1.061,-.31);
+  const rest=new T.Group();world.add(rest);rest.position.set(-1.36,1.061,.145);
+  const pipetteHome=rest.localToWorld(V(.02,.055,.02));
   box(.38,.034,.28,darkSteel,0,.029,0,rest);
   rod([0,.05,-.08],[0,.47,-.08],.022,steel,rest);
   box(.29,.036,.13,gray,0,.466,-.025,rest);
   hitbox('pipette',.38,.62,.31,0,.37,.003,rest);
   anchors.pipette.point.y=.62;
-  const destinationX={control:-1.065,spike:-.475},vialX={control:.306,spike:.794};
   // Keep the room in batches; reserve separate draws for movable or transparent objects.
   // Keep the entire reference assembly together when a lesson hides its bottle.
-  const animated=new Set([pipette,drop,notes,parkPen,discardDeck,referenceBottle]);
-  Object.values(react).forEach(x=>animated.add(x.body));
-  Object.values(vials).forEach(x=>animated.add(x.body));
+  const animated=new Set([...Object.values(pieces).map(p=>p.group),kit,paper,scoop,jet,shield,stationery,faucet,stream,balanceScreen,pipette,drop,notes,parkPen,discardDeck,referenceBottle]);
+  for(const part of [...Object.values(react),...Object.values(vials)]){
+    animated.add(part.body);animated.add(part.freeLabel);animated.add(part.lessonLabel);
+  }
   const moving=o=>{for(let p=o;p;p=p.parent)if(animated.has(p))return true;return false;};
   world.updateMatrixWorld(true);
   const batches=new Map();
@@ -569,22 +651,53 @@ function makeRoom(renderer){
   const cur=V(0,0,0),up=V(0,1,0),right=V(1,0,0);
   const lookMatrix=new T.Matrix4(), destinationFacing=new T.Quaternion();
   const presets={
-    room:[V(.79,2.72,3.91),V(.15,1.49,.21)],
+    room:[V(.79,standingY,3.91),V(.15,1.15,.21)],
     desk:[V(-2.55,2.13,4.23),V(-4.48,1.14,4.62)],
-    service:[V(.03,2.87,2.19),V(.02,1.63,7.52)],
-    prep:[V(-1.55,2.67,3.66),V(-1.66,1.45,.04)],
-    rack:[V(.14,2.62,3.68),V(-.54,1.55,.24)],
+    cabinet:[V(-3.14,1.78,4.48),V(-3.14,1.65,7.75)],
+    sink:[V(.89,1.95,6.14),V(.90,1.02,7.73)],
+    pan:[V(-1.09,1.69,6.43),V(-1.15,1.18,7.78)],
+    service:[V(.03,standingY,2.19),V(.02,1.03,7.52)],
+    prep:[V(-1.68,2.67,3.66),V(-1.79,1.45,.04)],
+    rack:[V(-.27,2.39,3.04),V(-.77,1.42,.31)],
     vials:[V(1.37,2.30,3.12),V(.48,1.28,.59)],
-    scan:[V(1.76,2.33,3.93),V(1.41,1.30,.48)],
-    probe:[V(3.29,1.98,2.74),V(1.92,1.34,.24)],
+    scan:[V(1.64,2.33,3.93),V(1.29,1.30,.48)],
+    probe:[probe.position.clone().add(V(1.21,.913,2.52)),probe.position.clone().add(V(-.16,.273,.02))],
     window:[V(-1.65,3.14,.44),V(-2.45,2.98,-2.73)],
     waste:[waste.position.clone().add(V(.72,1.22,2.30)),waste.position.clone().add(V(.18,.23,-.18))]
   };
   const pointer=new T.Vector2(),ray=new T.Raycaster();
-  let aspect=1,orbit=0,tilt=0,panStart=null, dragging=false, scheduled=false;
+  let aspect=1,orbit=0,tilt=0,basePitch=0,panStart=null, dragging=false, scheduled=false;
   let current=window.afterHours?.picture()??{view:'calendar',clock:0,tubes:{control:null,spike:null},job:null};
   let lastView=current.view,lastReset=current.cameraReset,small=false;
-  const panorama=()=>current.view==='room'||current.view==='service';
+  const viewport=by('viewport'),guide=by('lab-guide');
+  const viewEl=renderer.domElement,defaultLabel=viewEl.getAttribute('aria-label');
+  const walkable=()=>walkScene(current);
+  const walkActive=()=>!crashed&&canWalk(current)&&!guide.open&&!viewport.classList.contains('holding-book');
+  let walkPosition=null,entryY=standingY,entryTime=0,looking=false;
+  const walkStart=V(0,0,0),gaze=V(0,0,-1);
+  const walkControls=attachWalkControls(viewport,(direction,seconds)=>{
+    if(!walkActive())return;
+    if(!walkPosition){
+      entryY=cur.y;
+      entryTime=performance.now();
+    }
+    walkPosition=stepInLab(walkPosition??walkStart,gaze,direction,seconds);
+    window.afterHours?.setWalking(true);
+    frames();
+  });
+  function updateWalkNav(){
+    const enabled=walkActive();
+    walkControls.update(enabled,!!current.free);
+    if(!enabled)cancelLook();
+    viewEl.setAttribute('aria-label',!enabled?defaultLabel:
+      'Interactive 3D lab. Drag to look, tap to use, move with WASD or arrow keys. Home resets the view.');
+  }
+  // Book lowering and the tour finish independently of the simulation.
+  const overlays=new MutationObserver(updateWalkNav);
+  overlays.observe(guide,{attributes:true,attributeFilter:['open']});
+  overlays.observe(viewport,{attributes:true,attributeFilter:['class']});
+  const exploring=()=>looking||!!walkPosition;
+  const panorama=()=>current.view==='room'||current.view==='service'||exploring();
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   const q=V(0,0,0);
   let crashed=false,lastFrame=0,slowFrames=0,lowered=false;
@@ -599,7 +712,7 @@ function makeRoom(renderer){
     renderer.setSize(w,h,false);camera.aspect=aspect;camera.updateProjectionMatrix();frames();
   }
   function pipettePose(now,t){
-    const j=current.job,k=j?.key??'control',home=V(-1.69,1.116,-.29);
+    const j=current.job,k=j?.key??'control',home=pipetteHome;
     const holding=current.tool?.held;
     const depth=1.86,fy=Math.tan(T.MathUtils.degToRad(camera.fov)/2)*depth;
     const hand=camera.localToWorld(V(fy*aspect*(small?(current.free?.12:.65):.79),-fy*.62,-depth));
@@ -626,7 +739,7 @@ function makeRoom(renderer){
         const fill=kind==='aspirate'||kind==='aspirateSample';
         const opening=kind==='aspirate'?stockPoint[j.reagent]:
           kind==='discard'?wasteOpening:
-          kind==='depositSample'||j.vial?V(vialX[k],1.482,.63):V(destinationX[k],2.073,.31);
+          mouth(kind==='depositSample'||j.vial?vials[k]:react[k],V(0,0,0));
         const down=opening.clone().add(V(0,fill?-.041:.034,0)), above=opening.clone().add(V(0,.23,0));
         const aboveTime=.34,nadir=.49,leave=.66,depart=.79;
         let f=0;
@@ -636,7 +749,7 @@ function makeRoom(renderer){
         else if(t<depart){f=1;q.copy(down).lerp(above,ease((t-leave)/(depart-leave)));}
         else{f=1-ease((t-depart)/(1-depart));q.copy(hand).lerp(above,f);q.y+=.13*Math.sin(f*Math.PI);}
         pipette.position.copy(q);pipette.quaternion.copy(facing).slerp(vertical,f);
-        chargeMaterial.color.setHex(liquidColor(j));charge.visible=fill?t>=.51:t<.55;
+        chargeMaterial.color.setHex(liquidColor(j));charge.visible=fill?t>=.51:t<.55||!!current.tool.load;
         if(!fill&&t>.52&&t<.71){
           drop.visible=true;drop.position.set(down.x,opening.y-(t-.52)*.75,down.z);
           drop.material.color.setHex(liquidColor(j));drop.scale.set(.77,1.15,.77);
@@ -648,6 +761,186 @@ function makeRoom(renderer){
       }
     }
     pipette.position.copy(home);pipette.rotation.set(.09,0,-.07);drop.visible=false;
+  }
+  const slots={
+    sink:sink.position.clone().add(V(0,.823,.407)),
+    pan:instrument.position.clone().add(V(0,.245,-.022))
+  };
+  const tiltedWater=pouringWater(pieces.beaker.water.material);
+  const originalScreen=balanceScreen.material.map;
+  let readingTexture=null,readingText='',lastPose=0;
+  let hovered='',pendingAmount=0;
+  let panLoad=null,guardUntil=0;
+  function updateGuard(state,now,action){
+    if(!state){
+      panLoad=null;guardUntil=0;
+      shield.scale.y=1;shield.position.y=guardDoor.position.y=0;
+      return false;
+    }
+    const load=Glassware.at(state,'pan')??(state.paper==='pan'?'paper':null);
+    if(load!==panLoad){
+      panLoad=load;
+      guardUntil=now+480;
+    }
+    // Slide the sash during transfers. Extend the chamber above its base
+    // only as far as needed for glassware taller than the original guard.
+    const height=specs[load]?.height??0;
+    const scale=Math.max(1,(height+.070)/.39);
+    shield.scale.y=scale;shield.position.y=.20*(1-scale);
+    if(action&&(action.destination==='pan'||load&&action.destination===load)){
+      guardUntil=Math.max(guardUntil,action.start+action.duration);
+    }
+    const remaining=guardUntil-now;
+    guardDoor.position.y=reduced.matches?0:.38*T.MathUtils.smoothstep(remaining,0,210);
+    return remaining>0&&!reduced.matches;
+  }
+  function opening(id){
+    if(id==='drain')return sink.position.clone().add(V(-.32,.831,.54));
+    if(id==='waste')return service.worldToLocal(wasteOpening.clone());
+    if(id==='solidWaste')return bin.clone().add(V(0,.25,0));
+    if(id==='pan')return slots.pan.clone().add(V(0,.05,0));
+    if(id==='salt')return V(1.70,1.18,.37);
+    const [kind,key]=id.split(':');
+    const rackTarget=kind==='rack';
+    return service.worldToLocal(mouth((rackTarget?react:vials)[key],V(0,0,0)));
+  }
+  function liquidLevel(id,ml){
+    const {water,height}=pieces[id];
+    const {shape,capacity,r}=specs[id];
+    const fraction=T.MathUtils.clamp(ml/capacity,0,1);
+    water.visible=fraction>0;
+    const bottom=shape==='flask'?.041:.034;
+    let depth=(height-bottom-.016)*fraction;
+    if(shape==='flask'&&fraction>0){
+      // The conical wall narrows towards the neck. Integrate the frustum
+      // from the broad base so the water stays within the glass.
+      const ratio=1-Math.cbrt(1-fraction*.94);
+      depth=(height*.64-bottom)*ratio/.61;
+      if(water.userData.fraction!==fraction){
+        water.geometry.dispose();
+        water.geometry=new T.CylinderGeometry(r*(1-ratio)*.84,r*.84,1,32);
+        water.userData.fraction=fraction;
+      }
+    }
+    water.scale.y=Math.max(.0001,depth);
+    water.position.y=bottom+depth/2;
+  }
+  function drawGlass(now){
+    const state=current.free&&current.glass;
+    const guardMoving=updateGuard(state,now,current.motion);
+    stationery.visible=!state;
+    kit.visible=paper.visible=scoop.visible=!!state;
+    faucet.scale.y=state?1.37:1;
+    stream.visible=!!state?.running;
+    tiltedWater.mesh.visible=false;jet.visible=false;pendingAmount=0;
+    if(!state){
+      for(const p of Object.values(pieces)){
+        p.group.position.copy(p.home);p.group.rotation.z=0;p.group.scale.setScalar(1);
+        p.water.visible=p.halo.visible=false;
+      }
+      balanceScreen.material.map=originalScreen;
+      return false;
+    }
+    window.afterHours.settleWater();
+    const held=Glassware.held(state);
+    const halfHeight=Math.tan(T.MathUtils.degToRad(camera.fov)/2);
+    const depth=Math.max(1.22,(specs[held]?.height??.25)/halfHeight,.48/(aspect*halfHeight));
+    // Keep the grip outside the working area when the camera moves.
+    // Keep the hand in front of the counter even at the closest stop.
+    // Scale it with depth so its screen footprint stays consistent.
+    const gripScale=Math.min(1,.66/depth);
+    const gripX=small&&held==='paper'?.64:small?.84:.79;
+    const gripY=small&&held&&!specs[held]?-.50:-.67;
+    const hand=service.worldToLocal(camera.localToWorld(V(gripX*depth*halfHeight*aspect,gripY*depth*halfHeight,-depth).multiplyScalar(gripScale)));
+    const blend=reduced.matches?1:1-Math.exp(-Math.min(.08,(now-lastPose)/1000)*17);
+    lastPose=now;
+    const action=current.motion;
+    const progress=action&&!reduced.matches?T.MathUtils.clamp((now-action.start)/action.duration,0,1):1;
+    const active=progress<1,source=active?action.source:null,dest=active?action.destination:null;
+    const reach=T.MathUtils.smoothstep(progress,0,.28)*(1-T.MathUtils.smoothstep(progress,.72,1));
+    const flow=T.MathUtils.smoothstep(progress,.28,.72);
+    pendingAmount=active?action.amount*(1-flow):0;
+    let moving=active||guardMoving;
+    function follow(obj,target){
+      if(obj.position.distanceTo(target)<.001||!obj.position.lengthSq())obj.position.copy(target);
+      else{obj.position.lerp(target,blend);moving=true;}
+    }
+    const receiver=pieces[dest];
+    const target=receiver?(slots[state.vessels[dest].slot]??receiver.home).clone():null;
+    if(receiver&&state.vessels[dest].slot==='cabinet'){
+      // Draw the receiver clear of the shelf above it while pouring.
+      target.z+=.48*reach;
+      target.y=T.MathUtils.lerp(target.y,T.MathUtils.clamp(target.y,1.04,1.74-receiver.height/2),reach);
+    }
+    const mouth=receiver?target.clone().add(V(0,receiver.height,0)):active?opening(dest):null;
+    for(const [id,p] of Object.entries(pieces)){
+      const vessel=state.vessels[id],slot=vessel.slot;
+      p.halo.visible=hovered==='glass:'+id&&current.markerIds.includes(hovered);
+      p.group.rotation.z=0;
+      const size=slot==='hand'?gripScale*(small?.62:1):1;
+      p.group.scale.setScalar(id===source?T.MathUtils.lerp(size,1,reach):size);
+      if(id===source){
+        const angle=reach*(1.55+.54*flow);
+        const lipRadius=specs[id].r*(specs[id].shape==='flask'?.31:1);
+        const lip=mouth.clone().add(V(0,dest==='drain'?.46:.24,0));
+        const origin=lip.clone().sub(V(-lipRadius,p.height,0).applyAxisAngle(V(0,0,1),angle));
+        p.group.rotation.z=angle;
+        p.group.position.copy(slot==='sink'?slots.sink:hand).lerp(origin,reach);
+        jet.visible=progress>=.28&&progress<=.72;
+        jet.position.copy(mouth).lerp(lip,.5);jet.scale.y=lip.y-mouth.y;
+      }else if(p===receiver)p.group.position.copy(target);
+      else follow(p.group,slot==='hand'?hand:slots[slot]??p.home);
+      const ml=vessel.ml+(source===id?pendingAmount:dest===id?-pendingAmount:0);
+      if(p.group.rotation.z>.02&&ml>0){
+        p.water.visible=false;
+        tiltedWater.show(p.group,specs[id],ml);
+      }else liquidLevel(id,ml);
+    }
+    if(pieces[held])anchors['glass:cabinet']={group:service,point:pieces[held].home};
+    if(stream.visible){
+      const placed=Glassware.at(state,'sink');
+      const level=placed?pieces[placed].water:null;
+      const bottom=level?.visible&&placed!==source?slots.sink.y+level.position.y+level.scale.y/2:.824;
+      const nozzle=1.041+.314*faucet.scale.y;
+      stream.scale.y=nozzle-bottom;stream.position.y=(nozzle+bottom)/2;
+      if(placed&&state.vessels[placed].ml<specs[placed].capacity)moving=true;
+    }
+    for(const [id,item] of [['paper',paper],['scoop',scoop]]){
+      item.scale.setScalar(id===held?T.MathUtils.lerp(gripScale,1,reach):1);
+    }
+    paper.rotation.z=0;
+    grains.visible=false;
+    if(source==='paper'){
+      const angle=reach*1.12;
+      const tip=mouth.clone().add(V(0,.135,0));
+      const grip=tip.sub(V(-.133,.015,0).applyAxisAngle(V(0,0,1),angle));
+      paper.rotation.z=angle;
+      paper.position.copy(hand).lerp(grip,reach);
+      grains.visible=flow>0&&flow<1;
+      grains.children.forEach((grain,i)=>{
+        const drop=T.MathUtils.clamp((flow-i*.022)*1.65,0,1);
+        grain.visible=drop>0&&drop<1;
+        grain.position.y=.135-.154*drop*drop;
+      });
+    }else{
+      follow(paper,state.paper==='hand'?hand:state.paper==='pan'?slots.pan:paperHome);
+    }
+    scoop.rotation.z=0;
+    if(source==='scoop'){
+      scoop.position.copy(hand).lerp(mouth.clone().add(V(.11,dest==='salt'?.026:.12,0)),reach);
+      scoop.rotation.z=dest==='pan'?reach*.63:0;
+    }else follow(scoop,state.scoop==='hand'?hand:scoopHome);
+    dose.visible=source==='scoop'?(dest==='salt'?flow>.5:flow<.5):!!state.dose;
+    const mass=source==='paper'?pendingAmount:state.solid-(source==='scoop'&&dest==='pan'?pendingAmount:0);
+    heap.position.x=source==='paper'?-.105*reach:0;
+    heap.visible=mass>0;heap.scale.setScalar(Math.min(1.32,Math.cbrt(mass/3)));
+    const pendingMass=dest==='pan'||state.vessels[dest]?.slot==='pan'?pendingAmount:0;
+    const reading=(Glassware.reading(state)-pendingMass).toFixed(1)+' g';
+    if(reading!==readingText){
+      readingTexture?.dispose();readingTexture=labelTexture(reading,'TARE','#d8e8df','#283639');readingText=reading;
+    }
+    balanceScreen.material.map=readingTexture;
+    return moving;
   }
   function frame(now){
     scheduled=false;if(crashed)return;
@@ -669,11 +962,40 @@ function makeRoom(renderer){
     if(small&&!atPaper&&current.view!=='service'&&current.view!=='scan'&&current.view!=='calendar'){
       const extra=current.view==='room'?1.14:current.view==='prep'?1.38:1.11;
       desired.sub(center).multiplyScalar(extra).add(center);
+      if(current.view==='room')desired.y=standingY;
     }
+    if(current.free&&['cabinet','sink'].includes(current.view)){
+      const width={cabinet:2.08,sink:1.42}[current.view];
+      const minHeight=current.view==='cabinet'&&!small?2.94:0;
+      const minDistance=Math.max(minHeight,width/aspect)/(2*Math.tan(T.MathUtils.degToRad(fov)/2));
+      const offset=desired.clone().sub(center);
+      if(offset.length()<minDistance)desired.copy(center).add(offset.setLength(minDistance));
+    }
+    // The original portrait close-up crops the side bench. Follow just
+    // the tipping action, then settle back into the exact preset.
+    if(small&&current.view==='pan'&&!exploring()&&current.motion?.source==='paper'&&!reduced.matches){
+      const u=(now-current.motion.start)/current.motion.duration;
+      const follow=T.MathUtils.smoothstep(u,0,.24)*(1-T.MathUtils.smoothstep(u,.70,1));
+      center.x+=.28*follow;
+    }
+    let entering=false;
     const aim=center.clone();
-    if(panorama()){
+    if(panorama()||walkable()){
+      if(walkable())walkStart.copy(desired);
+      // Ease the initial return from a close-up. Compute the reference
+      // pitch before translating, so walking never tracks the subject.
+      if(walkPosition){
+        desired.y=enterStandingView(entryY,now-entryTime,reduced.matches);
+        entering=desired.y!==standingY;
+      }
       const look=center.clone().sub(desired).applyAxisAngle(up,orbit);
+      basePitch=Math.atan2(look.y,Math.hypot(look.x,look.z));
+      tilt=limitTilt(tilt,basePitch);
       right.copy(look).cross(up).normalize();look.applyAxisAngle(right,tilt);
+      if(walkable()){
+        gaze.copy(look);
+        if(walkPosition)desired.set(walkPosition.x,desired.y,walkPosition.z);
+      }
       aim.copy(desired).add(look);
     }else if(!atPaper){
       const shift=desired.clone().sub(center).applyAxisAngle(up,orbit);desired.copy(center).add(shift);
@@ -684,7 +1006,13 @@ function makeRoom(renderer){
     // A slightly longer lean into the desk; looking up and the other views keep the usual pace.
     const cameraEaseMs=atPaper?148:124;
     const smooth=1-Math.exp(-Math.max(16,Math.min(gap,650))/cameraEaseMs);
-    if(!firstFrame&&cameraMoving&&!reduced.matches){cur.lerp(desired,smooth);camera.quaternion.slerp(destinationFacing,smooth);}
+    if(!firstFrame&&cameraMoving&&!reduced.matches){
+      // Translation is already integrated in real time. Avoid coasting after release.
+      if(walkPosition)cur.copy(desired);else cur.lerp(desired,smooth);
+      // Follow the pointer directly. Reserve easing for preset transitions.
+      if(looking)camera.quaternion.copy(destinationFacing);
+      else camera.quaternion.slerp(destinationFacing,smooth);
+    }
     else{cur.copy(desired);camera.quaternion.copy(destinationFacing);}
     camera.position.copy(cur);camera.updateMatrixWorld();
     const j=current.job,t=j?Math.min(1,Math.max(0,(now-j.at)/(({aspirate:1080,transfer:1000,aspirateSample:980,depositSample:980,discard:940,wait:920,lift:560,lower:420,bookLift:340,bookLower:370,dial:210})[j.action]??670))):1;
@@ -706,31 +1034,35 @@ function makeRoom(renderer){
     const scanning=progress!==null&&progress<1;
     const mix=j?.action==='mix'&&t<1&&!reduced.matches;
     referenceBottle.visible=current.lessonDisplay?.mode==='pipette'&&current.lessonDisplay?.rig!=='branch';
-    pipette.visible=!((current.view==='calendar'||current.view==='service'||scanning)&&current.tool?.held);
+    const atService=current.view==='service'&&!(current.free&&exploring());
+    pipette.visible=!((current.view==='calendar'||atService||scanning)&&current.tool?.held);
+    const glassAnimating=drawGlass(now);
     pipettePose(now,t);
     dockLabel.visible=!current.free;freeDockLabel.visible=!!current.free;
     for(const k of ['control','spike']){
-      react[k].lessonLabel.visible=vials[k].lessonLabel.visible=!current.free;
       react[k].freeLabel.visible=vials[k].freeLabel.visible=!!current.free;
       const sampled=!!current.tubes[k],stopped=!!current.tubes[k]?.quenched;
       const inUse=k==='control'||!['branch','design'].includes(current.lessonDisplay?.rig)||current.lessonDisplay.paired;
       react[k].body.visible=inUse;vials[k].body.visible=inUse;
-      react[k].body.rotation.z=mix&&(!j.keys||j.keys.includes(k))?Math.sin(t*Math.PI*3)*.115*(1-t):0;
+      react[k].lessonLabel.visible=vials[k].lessonLabel.visible=inUse&&!current.free;
+      react[k].pivot.rotation.z=mix&&(!j.keys||j.keys.includes(k))?Math.sin(t*Math.PI*3)*.115*(1-t):0;
       const b=current.bases?.[k],v=b?b.A+b.B+b.solvent:0;
       const change=j?.action==='transfer'&&j.key===k&&t<.56&&!reduced.matches;
       const previous=change?(j.volume??0):0;
       const pull=j?.action==='aspirateSample'&&!j.vial&&j.key===k&&t<.51&&!reduced.matches?j.volume:0;
-      const actual=Math.max(0,v-previous-(current.removed?.[k]??0)+pull);
+      const pouring=current.motion?.destination==='rack:'+k?pendingAmount*1000:0;
+      const actual=Math.max(0,v-pouring-previous-(current.removed?.[k]??0)+pull);
       react[k].fill.joint.visible=actual>0;
-      react[k].fill.level(actual/1400*.585);
+      react[k].fill.level(fillHeight(actual,FreeBench.capacity.tube,tubeSize.fill));
       if(current.free){
         const incoming=j?.action==='depositSample'&&j.key===k&&t<.56&&!reduced.matches;
         const outgoing=j?.action==='aspirateSample'&&j.vial&&j.key===k&&t<.51&&!reduced.matches;
-        const volume=(incoming?j.previousVolume:current.tubes[k]?.volume??0)+(outgoing?j.volume:0);
-        vials[k].fill.joint.visible=volume>0;vials[k].fill.level(volume/500*.243);
+        const added=current.motion?.destination==='vials:'+k?pendingAmount*1000:0;
+        const volume=(incoming?j.previousVolume:current.tubes[k]?.volume??0)+(outgoing?j.volume:0)-added;
+        vials[k].fill.joint.visible=volume>0;vials[k].fill.level(fillHeight(volume,FreeBench.capacity.vial,vialSize.fill));
       }else{
         vials[k].fill.joint.visible=sampled&&!(j?.action==='depositSample'&&j.key===k&&t<.56&&!reduced.matches);
-        vials[k].fill.level(.193);
+        vials[k].fill.level(fillHeight(TwinBench.aliquot,FreeBench.capacity.vial,vialSize.fill));
       }
       vials[k].ring.visible=stopped;
       const flash=stopped&&t<1&&(j?.action==='quenchBoth'||j?.action==='quench'&&j.key===k)&&!reduced.matches;
@@ -745,10 +1077,10 @@ function makeRoom(renderer){
       }
       head.barMat.color.setHex(scanning?head.color:0x51495e);
     }
-    const wasteVolume=Math.max(0,(current.waste??0)-
+    const wasteVolume=Math.max(0,(current.waste??0)-(current.motion?.destination==='waste'?pendingAmount*1000:0)-
       (j?.action==='discard'&&t<.56&&!reduced.matches?j.volume:0));
     wasteFill.joint.visible=wasteVolume>0;
-    wasteFill.level(Math.min(.305,.022+wasteVolume*.00010));
+    wasteFill.level(fillHeight(wasteVolume,FreeBench.capacity.waste,.305));
     const isTick=j?.action==='wait'&&t<1&&!reduced.matches;
     dialLamp.material.color.setHex(scanning?0xd9b2f1:(current.read||current.lessonDisplay?.readings.length)?0xbde0cf:0x79717e);
     dialLamp.scale.setScalar(scanning?1+.25*Math.sin(progress*3*Math.PI)**2:1);
@@ -768,10 +1100,10 @@ function makeRoom(renderer){
     // The projected sheet already shows the newest archived page in the close-up.
     looseSheet.visible=archived>0&&!(atPaper&&!archiveSheet.hidden&&archiveSheet.hasAttribute('data-anchored'));
     const start=performance.now();
-    try{renderer.render(world,camera);}catch(e){crashed=true;renderer.domElement.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The 3D view could not start. The controls still work.';by('look-help').hidden=true;window.afterHours?.graphicsFallback();return;}
+    try{renderer.render(world,camera);}catch(e){crashed=true;updateWalkNav();renderer.domElement.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The 3D view could not start. The controls still work.';by('look-help').hidden=true;window.afterHours?.graphicsFallback();return;}
     if(performance.now()-start>95)slowFrames++;
     if(slowFrames>=2&&!lowered){lowered=true;resize();}
-    if((cameraMoving||t<1||scanning||calendarMarking)&&!reduced.matches)frames();
+    if(glassAnimating||(entering||cameraMoving||t<1||scanning||calendarMarking)&&!reduced.matches)frames();
   }
   function positionPaper(show,cameraInFlight){
     if(!show||sheet.hidden){
@@ -815,9 +1147,10 @@ function makeRoom(renderer){
   }
   function positionMarkers(){
     const active=current.markerIds??[],w=stage.clientWidth,h=stage.clientHeight,placed=[];
+    const closeToScale=exploring()&&camera.position.distanceTo(instrument.getWorldPosition(V(0,0,0)))<2.85;
     const panel=by('pip-controls');
     let keepClear=null;
-    if((current.free||[3,6].includes(current.course?.day))&&!panel.hidden){
+    if(!panel.hidden){
       const host=stage.getBoundingClientRect(),controls=panel.getBoundingClientRect();
       keepClear={left:controls.left-host.left,top:controls.top-host.top,right:controls.right-host.left,bottom:controls.bottom-host.top};
     }
@@ -825,11 +1158,32 @@ function makeRoom(renderer){
       const id=b.dataset.part,anchor=anchors[id];
       if(!active.includes(id)||!anchor){b.hidden=true;continue;}
       const px=anchor.group.localToWorld(anchor.point.clone()).project(camera);
+      const gear=id.startsWith('glass:');
+      const accessory=['glass:pad','glass:stand','glass:salt','glass:solidWaste'].includes(id);
+      const besidePan=accessory&&(current.view==='pan'&&!exploring()||
+        closeToScale&&Math.abs(px.x)<1.22&&Math.abs(px.y)<1);
+      if((current.free||exploring())&&!besidePan&&(gear||panorama())&&(Math.abs(px.x)>1||Math.abs(px.y)>1)){b.hidden=true;continue;}
+      if(gear){
+        const key=id.slice(6);
+        const direct=!!pieces[key]||panorama()&&!closeToScale&&!['tap','tare','solidWaste'].includes(key);
+        b.classList.toggle('direct',direct);
+        if(direct){
+          b.hidden=px.z<-1||px.z>1;
+          b.style.left=(px.x+1)*w/2+'px';b.style.top=(1-px.y)*h/2+'px';
+          continue;
+        }
+      }
       if(id==='calendar'&&(Math.abs(px.x)>1||Math.abs(px.y)>1)){b.hidden=true;continue;}
-      if(px.z<-1||px.z>1||panorama()&&(Math.abs(orbit)>.4||Math.abs(tilt)>.25)&&(Math.abs(px.x)>1.11||Math.abs(px.y)>1.12)){b.hidden=true;continue;}
+      if(px.z<-1||px.z>1||!besidePan&&panorama()&&(Math.abs(orbit)>.4||Math.abs(tilt)>.25)&&(Math.abs(px.x)>1.11||Math.abs(px.y)>1.12)){b.hidden=true;continue;}
       b.hidden=false;
       const x=T.MathUtils.clamp((px.x+1)*w/2,Math.max(40,b.offsetWidth/2+4),w-Math.max(40,b.offsetWidth/2+4));
-      let y=T.MathUtils.clamp((1-px.y)*h/2-14,74,h-88);
+      // Keep the longer Return paper label clear of the numeric display.
+      let lift=gear&&panorama()&&!closeToScale?45:14;
+      if(id.startsWith('rack:')||id.startsWith('vials:'))lift=25;
+      if(id==='glass:solidWaste')lift=52;
+      if(id==='glass:pan')lift=46;
+      if(id==='glass:pad'&&small&&besidePan)lift=exploring()?36:55;
+      let y=T.MathUtils.clamp((1-px.y)*h/2-lift,74,h-(gear&&small?125:88));
       const hw=b.offsetWidth/2,halfH=b.offsetHeight/2;
       if(keepClear&&x+hw>keepClear.left-5&&x-hw<keepClear.right+5&&y+halfH>keepClear.top-5&&y-halfH<keepClear.bottom+5)
         y=Math.max(74,keepClear.top-halfH-8);
@@ -853,45 +1207,118 @@ function makeRoom(renderer){
       button.style.width=Math.max(16,right-left-3)+'px';button.style.height=Math.max(16,bottom-top-3)+'px';
     }
   }
-  const viewEl=renderer.domElement;
-  viewEl.addEventListener('webglcontextlost',e=>{e.preventDefault();crashed=true;viewEl.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The graphics device paused. Reload to reopen 3D, or continue with the controls.';window.afterHours?.graphicsFallback();});
-  viewEl.addEventListener('pointerdown',e=>{panStart={x:e.clientX,y:e.clientY,orbit,tilt,pointerType:e.pointerType};dragging=false;});
-  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-  viewEl.addEventListener('pointermove',e=>{
-    if(!panStart||current.view==='calendar'||current.deskOpen)return;
+  viewEl.addEventListener('webglcontextlost',e=>{e.preventDefault();crashed=true;updateWalkNav();viewEl.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The graphics device paused. Reload to reopen 3D, or continue with the controls.';window.afterHours?.graphicsFallback();});
+  const withinTap=(dx,dy)=>walkable()?Math.hypot(dx,dy)<=7:Math.abs(dx)<=6&&Math.abs(dy)<=8;
+  const cancelLook=bindContact(viewEl,e=>{
+    if(current.view==='calendar'||current.deskOpen||current.bookOpen)return false;
+    panStart={x:e.clientX,y:e.clientY,orbit};
+    dragging=false;
+  },e=>{
+    if(walkable()&&!walkActive())return;
     const dx=e.clientX-panStart.x,dy=e.clientY-panStart.y;
-    if(Math.abs(dx)>6||panorama()&&panStart.pointerType==='mouse'&&Math.abs(dy)>8)dragging=true;
-    if(!dragging)return;
-    if(panorama()){
-      orbit=wrap(panStart.orbit+dx/(small?105:181));
-      if(panStart.pointerType==='mouse')tilt=T.MathUtils.clamp(panStart.tilt-dy/444,-.39,.43);
+    if(!dragging&&(walkable()?withinTap(dx,dy):Math.abs(dx)<=6))return;
+    dragging=true;
+    if(walkable()){
+      if(!looking){
+        looking=true;
+        window.afterHours.setWalking(true);
+      }
+      ({orbit,tilt}=turnHead(orbit,tilt,basePitch,dx,dy));
+      // Consume even the distance past a limit so reversing responds at once.
+      panStart.x=e.clientX;panStart.y=e.clientY;
     }else orbit=T.MathUtils.clamp(panStart.orbit+dx/230,-.34,.34);
     frames();
+  },e=>{
+    const click=e&&!dragging&&withinTap(e.clientX-panStart.x,e.clientY-panStart.y);
+    panStart=null;dragging=false;
+    if(!click)return;
+    const part=pointedPart(e);
+    if(part)window.afterHours?.hit(part);
   });
   viewEl.addEventListener('keydown',e=>{
-    if(!panorama()||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(e.key))return;
+    if(e.key!=='Home'||!walkActive())return;
     e.preventDefault();
-    if(e.key==='Home'){orbit=0;tilt=0;}
-    else if(e.key==='ArrowLeft'||e.key==='ArrowRight')orbit=wrap(orbit+(e.key==='ArrowLeft'?.22:-.22));
-    else tilt=T.MathUtils.clamp(tilt+(e.key==='ArrowUp'?.10:-.10),-.39,.43);
+    orbit=0;tilt=0;looking=false;walkPosition=null;walkControls.stop();
+    window.afterHours?.setWalking(false);
     frames();
   });
-  viewEl.addEventListener('pointerup',e=>{
-    if(!panStart)return;
-    const click=!dragging&&Math.abs(e.clientY-panStart.y)<9;panStart=null;dragging=false;
-    if(!click)return;
-    const r=viewEl.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);
-    ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(hits,false).find(it=>{
+  function pointedPart(event){
+    const r=viewEl.getBoundingClientRect();
+    pointer.set((event.clientX-r.left)/r.width*2-1,-((event.clientY-r.top)/r.height)*2+1);
+    ray.setFromCamera(pointer,camera);
+    const intersections=ray.intersectObjects(hits,false);
+    if(current.free){
+      const vessel=intersections.find(it=>{
+        const part=it.object.userData.part;
+        const id=part.slice(6);
+        return part.startsWith('glass:')&&pieces[id]&&current.glass.vessels[id].slot!=='hand';
+      });
+      if(vessel){
+        const part=vessel.object.userData.part;
+        if(current.markerIds.includes(part))return part;
+        if(current.markerIds.includes('glass:drain'))return '';
+      }
+    }
+    const eligible=intersections.filter(it=>{
       const part=it.object.userData.part;
+      if(part==='glass:sink'&&current.markerIds?.includes('glass:drain'))return false;
+      if(part.startsWith('glass:'))return !!current.free&&current.markerIds.includes(part);
+      if(exploring()&&!current.free&&!current.markerIds.includes(part)&&part!=='dial:increment')return false;
+      if(!exploring()&&['cabinet','sink','pan'].includes(current.view))return false;
       return (part!=='dial:increment'||current.tool?.held)&&(part!=='stock:ref'||referenceBottle.visible)&&
         (!(['branch','design'].includes(current.lessonDisplay?.rig)&&!current.lessonDisplay.paired)||!['rack:spike','vials:spike'].includes(part));
-    });if(hit)window.afterHours?.hit(hit.object.userData.part);
+    });
+    const hit=eligible[0];
+    // A tube's oversized touch volume may extend in front of the parked
+    // pipette. Resolve that overlap using the visible surfaces in depth order.
+    if(!current.tool?.held&&hit?.object.userData.part.startsWith('rack:')&&
+       eligible.some(it=>it.object.userData.part==='pipette')){
+      const barrel=ray.intersectObject(pipette,true).find(it=>it.object.material.visible&&it.object.visible);
+      if(barrel){
+        const tubes=Object.values(react).map(t=>t.body).filter(body=>body.visible);
+        const glassHit=ray.intersectObjects(tubes,true).find(it=>it.object.visible);
+        if(!glassHit||barrel.distance<glassHit.distance)return 'pipette';
+      }
+    }
+    if(['rack:control','rack:spike'].includes(hit?.object.userData.part)&&
+       eligible.some(it=>it.object.userData.part===(hit.object.userData.part==='rack:control'?'rack:spike':'rack:control'))){
+      return 'rack:'+nearestTube(ray.ray,rack,V(0,0,0));
+    }
+    if(hit||!current.free)return hit?.object.userData.part;
+    // Small distant controls get a screen-space touch margin. A direct
+    // intersection always takes precedence over this nearest-centre fallback.
+    let nearest='',limit=event.pointerType==='touch'?22:10;
+    for(const id of current.markerIds){
+      if(!id.startsWith('glass:')||id==='glass:empty'||id==='glass:solidWaste')continue;
+      const {group,point}=anchors[id];
+      const px=group.localToWorld(point.clone()).project(camera);
+      if(Math.abs(px.z)>1)continue;
+      const distance=Math.hypot((pointer.x-px.x)*r.width/2,(pointer.y-px.y)*r.height/2);
+      if(distance<limit){nearest=id;limit=distance;}
+    }
+    return nearest;
+  }
+  function highlight(next){
+    if(next===hovered)return;
+    hovered=next;viewEl.style.cursor=next?'pointer':'';frames();
+  }
+  viewEl.addEventListener('pointermove',e=>{
+    if(current.free&&!panStart&&e.pointerType==='mouse'){
+      const part=pointedPart(e);
+      highlight(part?.startsWith('glass:')?part:'');
+    }
   });
-  for(const type of ['pointerleave','pointercancel'])viewEl.addEventListener(type,()=>{panStart=null;dragging=false;});
+  viewEl.addEventListener('pointerleave',()=>highlight(''));
   window.addEventListener('after-hours',e=>{
     current=e.detail;
-    if(lastView!==current.view||lastReset!==current.cameraReset){orbit=0;tilt=0;lastView=current.view;lastReset=current.cameraReset;}
+    if(hovered&&!current.markerIds?.includes(hovered))highlight('');
+    updateWalkNav();
+    if(lastView!==current.view||lastReset!==current.cameraReset){
+      orbit=0;tilt=0;looking=false;walkPosition=null;cancelLook();walkControls.stop();
+      lastView=current.view;lastReset=current.cameraReset;
+      window.afterHours?.setWalking(false);
+    }
     frames();
   });
-  new ResizeObserver(resize).observe(stage);resize();
+  updateWalkNav();new ResizeObserver(resize).observe(stage);resize();
 }

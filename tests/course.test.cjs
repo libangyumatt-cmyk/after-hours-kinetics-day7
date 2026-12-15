@@ -3,6 +3,19 @@ const test=require('node:test');
 const fs=require('node:fs');
 const path=require('node:path');
 const C=require('../dist/course-core.js');
+
+test('only the current Guided experiment offers camera shortcuts, never a focused overlay or Lab',()=>{
+  const bench=['room','prep','rack','vials','probe'];
+  const desk=['room','desk'], bonus=['room','terminal'];
+  const expected={1:bench,2:desk,3:bench,4:bench,5:desk,6:bench,7:bench,8:bonus,9:bonus};
+  for(const {id} of C.days){
+    assert.deepEqual(C.cameraViews(id),expected[id],'Day '+id);
+    assert.deepEqual(C.cameraViews(id,{free:true}),[]);
+    assert.deepEqual(C.cameraViews(id,{overlay:true}),[]);
+  }
+  assert.deepEqual(C.cameraViews(0),[]);
+});
+
 test('every numbered or bonus day maps to a working, independent terminal document',()=>{
   assert.deepEqual(C.days.map(d=>d.id),[1,2,3,4,5,6,7,8,9]);
   for(const d of C.days){
@@ -30,8 +43,11 @@ test('completed days are marked and their latest review survives reload without 
   assert.equal(C.record(c,99,['Invalid day.'],now),c);
 });
 
-test('the main entry opens at the calendar while valid links still load their experiment directly',()=>{
-  for(const search of ['', '?day=', '?day=0', '?day=wrong', '?day=10']){
+test('home opens the free room and Guided links retain their destinations',()=>{
+  for(const search of ['', '?utm_source=test','?mode=lab']){
+    assert.deepEqual(C.entry(search),{day:C.get(1),view:'room',free:true});
+  }
+  for(const search of ['?guided','?mode=guided','?day=', '?day=0', '?day=wrong', '?day=10']){
     assert.deepEqual(C.entry(search),{day:C.get(1),view:'calendar'});
   }
   for(const day of C.days){

@@ -37,7 +37,7 @@ button:disabled{cursor:default;border-color:#393441;background:#24212c;color:#a4
 .station:has(.probe-nums){right:auto;left:12px}
 .viewport[data-station="stock"] .station{bottom:65px}
 @media(max-width:520px){
-  .viewport-bottom .views{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%;gap:3px}
+  .viewport-bottom .views{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;gap:3px}
   .viewport-bottom .views button{padding-inline:2px;font-size:.73rem;white-space:nowrap}
   .station{bottom:59px}
   .viewport[data-station="stock"] .station{bottom:59px}
@@ -404,7 +404,7 @@ button:disabled{cursor:default;border-color:#393441;background:#24212c;color:#a4
 
 
 @media(max-width:600px){
-  .viewport[data-desk-course=yes] .views{grid-template-columns:1fr 1.7fr 1fr}
+  .viewport .views:has(:is([data-view="desk"],[data-view="terminal"]):not([hidden])){grid-template-columns:1fr 1.7fr}
   .desk-sheet[data-anchored] .desk-body{scrollbar-width:none}
 }
 

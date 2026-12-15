@@ -95,3 +95,4 @@ export function buildAisleFurniture(h){
   stool('Storage counter stool',-3.67,4.53,.11,seatPlum);
   return cases;
 }
+

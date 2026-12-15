@@ -17,3 +17,105 @@
   [data-free="yes"]:has(#pip-controls:not([hidden])) .station{bottom:195px;max-height:calc(100% - 240px)}
   [data-free="yes"] .tool-feedback{max-width:calc(100% - 115px)}
 }
+#equipment-status{
+  position:absolute;top:62px;right:12px;z-index:1;pointer-events:none;
+  font:600 .77rem var(--mono);color:#eee5f4;background:#272233da;
+  padding:5px 8px;border-radius:5px;
+}
+.stage:not(.no-3d) .marker.direct:not(:focus-visible){
+  opacity:0;pointer-events:none;min-width:0;width:1px;min-height:0;height:1px;padding:0;overflow:hidden;
+}
+[data-free="yes"] .marker[data-part^="glass:"]{min-height:34px;padding:4px 7px}
+@media(max-width:520px){
+  [data-free="yes"] .look-help{display:none!important}
+}
+/* The thumbstick shares the preset strip. No reflow of the 3D stage. */
+#walk-toggle{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  min-height:44px;color:#e9ddfc;border-color:#9985b5;background:#352b43;
+}
+#walk-toggle[aria-expanded=true]{color:#21182e;background:#d8c2ee;border-color:#eee0ff}
+#walk{
+  display:flex;align-items:flex-end;gap:10px;pointer-events:none;
+  margin-left:max(4px,env(safe-area-inset-left));margin-bottom:4px;
+}
+.viewport-bottom:has(#walk:not([hidden])){background:transparent}
+#walk-stick{
+  /* Keep the footer row 96px high as the touch circle grows up and in. */
+  --diameter:128px;--inset:14px;
+  margin:calc(96px - var(--diameter)) 0 0 var(--inset);bottom:var(--inset);
+  position:relative;display:grid;place-items:center;flex:none;
+  width:var(--diameter);height:var(--diameter);border-radius:50%;
+  pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  border:1px solid rgb(220 209 242 / 55%);background:transparent;cursor:grab;
+}
+.is-expanded #walk-stick{--diameter:144px;--inset:26px}
+/* Keep the ring below the bench in landscape, and leave room for Views
+   and Notebook on small phones. Safe area padding is on the parent row. */
+@media(max-width:365px),(max-height:480px){
+  #walk-stick{--diameter:120px;--inset:10px}
+  .is-expanded #walk-stick{--diameter:130px;--inset:16px}
+}
+@media(max-height:360px),(max-width:335px){
+  .is-expanded #walk-stick{--diameter:124px;--inset:12px}
+}
+@media(max-width:335px){
+  .is-expanded #walk{gap:5px}
+}
+@media(orientation:landscape) and (max-height:420px){
+  .is-expanded:has(#replay:not([hidden])) #walk-stick{--diameter:124px;--inset:12px}
+}
+#walk-stick[data-active]{cursor:grabbing}
+#walk-stick[data-active]::after{
+  content:"";width:10px;height:10px;border-radius:50%;pointer-events:none;
+  background:#e1d5f5da;transform:translate(var(--stick-x,0px),var(--stick-y,0px));
+}
+#walk-stick:focus-visible{border-color:#e4caff;outline:1px solid #e4caff;outline-offset:-1px}
+#walk-views{pointer-events:auto;color:#e5d5f8;background:#292333e8;border-color:#8d769f;min-height:44px}
+#walk:not([hidden])~.views,#walk:not([hidden])~.look-help{display:none!important}
+@media(min-width:1051px){
+  #walk-views{display:none}
+  #walk:not([hidden])~.views:not([hidden]){display:flex!important}
+}
+@media(max-width:520px){
+  .viewport:not(.is-expanded):has(#walk-toggle:not([hidden])):has(#replay:not([hidden])) .stage{
+    height:clamp(310px,calc(100svh - 365px),510px);
+  }
+  .viewport.is-expanded:has(#walk:not([hidden])) .book-in-view{align-self:flex-end}
+}
+.viewport:has(#walk-toggle:not([hidden]),#walk:not([hidden])) canvas{touch-action:none}
+@media(max-width:1050px){
+  .viewport-top:has(#walk-toggle:not([hidden]))>span{display:none}
+  .viewport-top:has(#walk-toggle:not([hidden])) #expand span{display:none}
+}
+@media(max-width:365px){
+  #walk-toggle svg{display:none}
+  .viewport-top:has(#walk-toggle:not([hidden])) .view-actions button{font-size:.73rem;padding-inline:3px}
+}
+
+/* The panel shares the actual canvas bounds, including below Guided replay.
+   Reserve the lower left for the stick and the right edge for a held tool. */
+.viewport:has(#walk:not([hidden])) #station{
+  left:auto;max-width:min(420px,calc(100% - 218px - env(safe-area-inset-left)));
+  overscroll-behavior:contain;
+}
+.viewport:has(#walk:not([hidden])):has(#pip-controls:not([hidden])) #station{
+  max-width:min(420px,calc(100% - 328px - env(safe-area-inset-left)));
+}
+.viewport:has(#walk:not([hidden])) :is(#tool-feedback,#probe-notice){
+  pointer-events:none;bottom:auto;top:max(62px,calc(env(safe-area-inset-top) + 52px));
+}
+.viewport:has(#walk:not([hidden])):has(#replay:not([hidden])) :is(#tool-feedback,#probe-notice){top:8px}
+@media(max-width:750px){
+  .viewport:has(#walk:not([hidden])) #station,
+  .viewport:has(#walk:not([hidden])):has(#pip-controls:not([hidden])) #station{
+    --panel-top:max(62px,calc(env(safe-area-inset-top) + 52px));
+    top:var(--panel-top);bottom:auto;right:8px;
+    max-width:calc(100% - 16px);max-height:min(33%,calc(100% - var(--panel-top) - 165px));
+    padding:6px 9px;
+  }
+  .viewport:has(#walk:not([hidden])):has(#replay:not([hidden])) #station{top:6px;--panel-top:6px}
+  .viewport:has(#walk:not([hidden])):has(#pip-controls:not([hidden])) #station{
+    max-height:clamp(88px,calc(100% - var(--panel-top) - 264px),33%);
+  }
+}

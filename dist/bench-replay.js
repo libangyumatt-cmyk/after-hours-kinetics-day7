@@ -13,11 +13,15 @@ const BenchReplay=(()=>{
   const stop=message=>({message});
   const op=(type,...args)=>({type,args});
   const act=(station,action,values={})=>op('act',station,action,values);
-  function transfer(tool,volume,source,dest,accept){
-    if(!tool.held)return op('hit','pipette');
-    if(tool.load)return accept(tool.load)?op('hit',dest):stop('Finish the loaded transfer manually.');
+  // Playback owns the close-ups. A manual hit on the same object never
+  // needs a camera command.
+  function transfer(tool,volume,source,dest,accept,destView=dest.split(':')[0]){
+    const sourceView=source.startsWith('stock:')?'prep':'rack';
+    const shot=(part,view)=>({...op('hit',part),view});
+    if(!tool.held)return shot('pipette',sourceView);
+    if(tool.load)return accept(tool.load)?shot(dest,destView):stop('Finish the loaded transfer manually.');
     if(tool.volume!==volume)return op('volume',volume);
-    return op('hit',source);
+    return shot(source,sourceView);
   }
   function next(day,target,x){
     const {tool,p}=x;
@@ -40,7 +44,7 @@ const BenchReplay=(()=>{
             const current=x.s.tubes[key].base[reagent];
             if(current===volume)continue;
             if(x.custom)return stop('Finish your own recipe at the rack and mix it manually.');
-            return transfer(tool,volume,'stock:'+reagent,'rack:'+key,l=>l.reagent===reagent&&l.volume===volume);
+            return transfer(tool,volume,'stock:'+reagent,'rack:'+key,l=>l.reagent===reagent&&l.volume===volume,'prep');
           }
         }
       }
@@ -51,7 +55,8 @@ const BenchReplay=(()=>{
       if(day===1&&target>=1&&x.s.clock<500)return op('operate','waitToDose');
       if(day===1&&target>=2){
         for(const [key,reagent] of [['control','solvent'],['spike','B']]){
-          if(!x.s.dayOne.doses[key])return transfer(tool,150,'stock:'+reagent,'rack:'+key,l=>l.reagent===reagent&&l.volume===150);
+          if(!x.s.dayOne.doses[key])return transfer(tool,150,'stock:'+reagent,'rack:'+key,l=>l.reagent===reagent&&l.volume===150,
+            Object.keys(x.s.dayOne.doses).length?'rack':'prep');
         }
       }
       if(target>=labels[day].length-2&&!x.s.read){

@@ -106,3 +106,20 @@ test('day seven example and aliquots use the two real tubes and preserve the cho
   assert.equal(s.pairs.length,0);
   assert.match(replay.next(7,3,state()).message,/quench/);
 });
+
+test('replay supplies its own camera cuts for stock, rack and vial transfers',()=>{
+  const tool=run.pipette(),p={prepMissing:['A']};
+  const next=()=>replay.next(4,3,{tool,p});
+  assert.deepEqual(next(),{type:'hit',args:['pipette'],view:'prep'});
+  run.pickUp(tool);
+  assert.equal(next().type,'volume');
+  tool.volume=500;
+  assert.deepEqual(next(),{type:'hit',args:['stock:A'],view:'prep'});
+  tool.load={role:'prep',reagent:'A',volume:500};
+  assert.deepEqual(next(),{type:'hit',args:['rack:control'],view:'rack'});
+  Object.assign(p,{prepMissing:[],started:true,atDose:true,dosed:true,selected:{t:6}});
+  tool.volume=50;tool.load=null;
+  assert.deepEqual(next(),{type:'hit',args:['rack:control'],view:'rack'});
+  tool.load={selection:p.selected};
+  assert.deepEqual(next(),{type:'hit',args:['vials:control'],view:'vials'});
+});

@@ -21,10 +21,21 @@ const LabCourseCore=(()=>{
     {id:9,file:'snar.html',short:'SNAr Data',title:'Is the Amine Just a Reactant?',goal:'Test two rate laws against held-out reaction data.',task:'Compare predictions with the measured data in both held-out stages, 3 and 4.',
      notes:['This case uses published SNAr concentration measurements. The four numbered stages are successive dosing periods in one vessel, not four elementary reaction steps.','The models are fit on stages 1 and 2 and tested against stages 3 and 4 without refitting. Compare how each follows the observed concentration, but do not treat a better fit as proof of a unique mechanism.']}
   ];
+  const instruments=['room','prep','rack','vials','probe'];
+  const desk=['room','desk'], terminal=['room','terminal'];
+  const dayViews={1:instruments,2:desk,3:instruments,4:instruments,5:desk,
+    6:instruments,7:instruments,8:terminal,9:terminal};
+  function cameraViews(day,{free=false,overlay=false}={}){
+    return free||overlay?[]:dayViews[day]??[];
+  }
   const defaultDay=1;
   const get=id=>days.find(d=>d.id===Number(id))??null;
   function entry(search){
-    const linked=get(new URLSearchParams(search).get('day'));
+    const params=new URLSearchParams(search);
+    if(!params.has('day')&&!params.has('guided')&&params.get('mode')!=='guided'){
+      return {day:get(defaultDay),view:'room',free:true};
+    }
+    const linked=get(params.get('day'));
     return {day:linked??get(defaultDay),view:linked?([2,5].includes(linked.id)?'desk':'room'):'calendar'};
   }
   function cleanMeasurements(rows){
@@ -58,6 +69,6 @@ const LabCourseCore=(()=>{
     return {...results,[id]:{finished:now.toISOString(),summary:lines,...(review.length?{review}:{}),...(measurements.length?{measurements}:{})}};
   }
   const fromFile=file=>days.find(d=>d.file===file)?.id??null;
-  return {days,defaultDay,get,entry,load,record,fromFile};
+  return {days,cameraViews,defaultDay,get,entry,load,record,fromFile};
 })();
 if(typeof module!=='undefined')module.exports=LabCourseCore;

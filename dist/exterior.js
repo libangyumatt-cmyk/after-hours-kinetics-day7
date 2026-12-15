@@ -1,9 +1,14 @@
 import * as T from './vendor/three.module.min.js';
 
+export const courtyardWindow={x:-2.25,z:-2.72,bottom:1.36,top:3.86,width:3.5};
+
 // The window opens onto a separate exterior scene. Buildings, roofs, mullions,
 // trees and street furniture have depth in world coordinates; only the sky is a gradient.
 export function buildExterior(){
   const outside=new T.Group();outside.name='Irvine-inspired night courtyard';
+  // Put the courtyard one step below the lab floor, with the taller facades
+  // visible between the lamp and the edge of the right pane.
+  outside.position.set(1.2,1.52,2);
   let seed=7003;
   const rnd=()=>((seed=(1664525*seed+1013904223)>>>0)>>>8)/16777216;
   const palette=['#252840','#30324b','#3e3b55','#494458','#3e405b','#292d44'];
@@ -21,17 +26,20 @@ export function buildExterior(){
     add(x,1.01,z+.02,.111,.036,.268,i%3?'#ddba9a':'#d6c1bd');
     add(x,-1.67,-7.3,.88,.025,.76,i%3?'#6f5762':'#65627f');
   }
+  // Scale the buildings about their foundations, including roofs and windows.
+  const grade=-1.76,verticalScale=1.23;
+  const buildingPart=(x,y,z,w,h,d,c)=>add(x,grade+(y-grade)*verticalScale,z,w,h*verticalScale,d,c);
   for(let l=0;l<3;l++)for(let i=0;i<19;i++){
     const x=-31+i*3.5+rnd()*1.28,z=-12.0-l*6.5-rnd()*2.2;
     const w=1.30+rnd()*2.3,d=.85+rnd()*2.4,h=1.1+rnd()*(l?6.1:3.18);
     const c=palette[(i+l*2)%palette.length];
-    add(x,-1.759+h/2,z,w,h,d,c);
-    add(x,-1.75+h+.06,z,w+.08,.13,d+.075,l?'#4f4a60':'#65576a');
-    if(rnd()<.58)add(x+w*.14,-1.75+h+.24,z-.10,w*.40,.35,d*.53,'#37364d');
+    buildingPart(x,-1.759+h/2,z,w,h,d,c);
+    buildingPart(x,-1.75+h+.06,z,w+.08,.13,d+.075,l?'#4f4a60':'#65576a');
+    if(rnd()<.58)buildingPart(x+w*.14,-1.75+h+.24,z-.10,w*.40,.35,d*.53,'#37364d');
     const cols=Math.max(2,Math.floor(w/.45)),rows=Math.floor(h/.46);
     for(let a=0;a<cols;a++)for(let b=0;b<rows;b++){
       const lit=rnd();
-      add(x-w/2+(a+.5)*w/cols,-1.51+b*.44,z+d*.5+.013,.16,.185,.035,lit>.9?'#cfad9d':lit>.80?'#908299':l?'#282b42':'#252a40');
+      buildingPart(x-w/2+(a+.5)*w/cols,-1.51+b*.44,z+d*.5+.013,.185,.20,.035,lit>.84?'#e5bea1':lit>.76?'#908299':l?'#282b42':'#252a40');
     }
   }
   for(let i=0;i<17;i++){

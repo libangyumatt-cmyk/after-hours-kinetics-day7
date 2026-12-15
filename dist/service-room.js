@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 
-// Local +Z faces the aisle. This set contains scenery only; it never touches the lab state.
+// Local +Z faces the aisle. The movable pieces retain service-local coordinates.
 export function buildServiceRoom(h){
   const {world,V,put,box,tube,rod,ring,plane,tex,label,std,flat,bone,charcoal,black,steel,silver,darkSteel,gray,lilac,soft}=h;
   const service=new T.Group();service.name='Wash station and equipment storage';service.rotation.y=Math.PI;
@@ -54,8 +54,10 @@ export function buildServiceRoom(h){
   box(2.08,.43,.076,porcelain,0,1.19,.037,sink,false);
   for(let i=0;i<8;i++)box(.006,.40,.002,gray,-.91+i*.26,1.19,.077,sink,false);
   tube(.076,.026,silver,0,1.038,.128,sink,false,24);
-  metalCurve([[0,1.041,.127],[0,1.292,.127],[0,1.44,.149],[0,1.49,.27],[0,1.43,.388],[0,1.38,.407]],.028,silver,sink);
-  const aerator=tube(.043,.041,steel,0,1.375,.407,sink,false,22);aerator.rotation.x=-.13;
+  const faucet=new T.Group();sink.add(faucet);
+  faucet.position.y=1.041;
+  metalCurve([[0,0,.127],[0,.251,.127],[0,.399,.149],[0,.449,.27],[0,.389,.388],[0,.339,.407]],.028,silver,faucet);
+  const aerator=tube(.043,.041,steel,0,.334,.407,faucet,false,22);aerator.rotation.x=-.13;
   for(const [x,m] of [[-.19,lilac],[.19,silver]]){
     tube(.042,.056,steel,x,1.053,.13,sink,false,20);box(.111,.025,.031,m,x+.033,1.089,.13,sink,false);
   }
@@ -86,27 +88,66 @@ export function buildServiceRoom(h){
   box(.71,.16,.57,scaleBase,0,.088,0,instrument,false);
   box(.69,.037,.55,charcoal,0,.032,.007,instrument,false);
   box(.54,.099,.024,black,0,.106,.294,instrument,false);
-  label(.37,.087,'0.000 g','STANDBY','#d8e8df','#283639',-.056,.109,.310,instrument);
+  const screen=label(.37,.087,'0.000 g','STANDBY','#d8e8df','#283639',-.056,.109,.310,instrument);
   box(.039,.028,.015,lilac,.204,.111,.311,instrument,false);
   box(.58,.049,.46,steel,0,.179,-.034,instrument,false);
   tube(.152,.033,steel,0,.217,-.022,instrument,false,30);
   tube(.131,.014,silver,0,.236,-.022,instrument,false,30);
   ring(.141,.004,gray,0,.245,-.022,instrument);
+  const shield=new T.Group();instrument.add(shield);
   const shieldMat=flat(0xa7accc,{transparent:true,opacity:.112,depthWrite:false,side:T.DoubleSide});
   for(const x of [-.284,.284]){
-    const pane=plane(.452,.388,shieldMat,x,.408,-.035,instrument);pane.rotation.y=Math.PI/2;
-    for(const z of [-.259,.190])box(.018,.397,.019,steel,x,.397,z,instrument,false);
+    const pane=plane(.452,.388,shieldMat,x,.408,-.035,shield);pane.rotation.y=Math.PI/2;
+    for(const z of [-.259,.190])box(.018,.397,.019,steel,x,.397,z,shield,false);
   }
-  plane(.554,.376,shieldMat,0,.408,.194,instrument);
-  plane(.553,.374,shieldMat,0,.413,-.261,instrument);
-  box(.013,.385,.012,steel,-.059,.407,.204,instrument,false);
-  box(.109,.021,.027,black,-.125,.416,.212,instrument,false);
-  box(.589,.044,.467,steel,0,.618,-.032,instrument,false);
+  const guardDoor=new T.Group();shield.add(guardDoor);
+  plane(.554,.376,shieldMat,0,.408,.194,guardDoor);
+  plane(.553,.374,shieldMat,0,.413,-.261,shield);
+  box(.013,.385,.012,steel,-.059,.407,.204,guardDoor,false);
+  box(.109,.021,.027,black,-.125,.416,.212,guardDoor,false);
+  box(.589,.044,.467,steel,0,.618,-.032,shield,false);
   for(let i=0;i<3;i++)tube(.030,.028,darkSteel,.49+i*.079,.013,.211,instrument,false,18);
   label(.56,.132,'BALANCE','MEASUREMENT BAY','#d6dedc','#353543',1.16,1.85,.07,service);
-  box(.154,.035,.216,bone,1.57,1.046,.47,service,false);
-  box(.151,.006,.212,lilac,1.57,1.065,.47,service,false);
-  box(.005,.018,.145,darkSteel,1.58,1.078,.48,service,false).rotation.y=.32;
+  const stationery=part(0);
+  box(.154,.035,.216,bone,1.57,1.046,.47,stationery,false);
+  box(.151,.006,.212,lilac,1.57,1.065,.47,stationery,false);
+  box(.005,.018,.145,darkSteel,1.58,1.078,.48,stationery,false).rotation.y=.32;
+
+  const kit=part(0),paper=part(0),scoop=part(0);
+  const paperHome=V(.605,1.064,.61),scoopHome=V(1.70,1.057,.76);
+  box(.316,.038,.25,charcoal,.605,1.04,.61,kit,false);
+  box(.29,.009,.224,bone,.605,1.06,.61,kit,false);
+  box(.225,.006,.186,bone,0,.004,0,paper,false);
+  for(const side of [-1,1]){
+    box(.049,.006,.186,bone,side*.133,.015,0,paper,false).rotation.z=side*.48;
+  }
+  const crystals=flat(0xf1e6da);
+  const heap=tube(.036,.055,crystals,0,.035,0,paper,false,13,.087);
+  tube(.122,.155,porcelain,1.70,1.10,.37,kit,false);
+  ring(.119,.008,silver,1.70,1.18,.37,kit);
+  tube(.109,.011,crystals,1.70,1.179,.37,kit,false);
+  label(.18,.066,'SALT','DEMO','#edddee','#504453',1.70,1.112,.493,kit);
+  box(.393,.019,.135,charcoal,1.70,1.033,.76,kit,false);
+  box(.244,.017,.035,silver,.055,0,0,scoop,false);
+  box(.129,.029,.049,lilac,.117,0,0,scoop,false);
+  tube(.053,.024,silver,-.109,0,0,scoop,false,22,.041).scale.x=1.4;
+  const dose=tube(.023,.032,crystals,-.109,.027,0,scoop,false,12,.049);
+  const jet=tube(.012,1,flat(0xb5dae7,{transparent:true,opacity:.83}),0,0,0,service,false,14);
+  const bin=V(.61,1.021,.256);
+  const binBody=std(0x706778,.24,.48);
+  tube(.135,.246,binBody,bin.x,bin.y+.123,bin.z,kit,false,32,.108);
+  tube(.124,.006,black,bin.x,bin.y+.247,bin.z,kit,false,32);
+  ring(.132,.009,silver,bin.x,bin.y+.25,bin.z,kit);
+  label(.20,.072,'SOLIDS','WASTE','#eee1eb','#433b4b',bin.x,bin.y+.145,bin.z+.129,kit);
+  const grains=new T.Group();kit.add(grains);
+  grains.position.copy(bin);grains.position.y+=.25;
+  for(let i=0;i<18;i++){
+    const radius=.012+.025*(i%5)/5;
+    box(.009,.011,.009,crystals,Math.cos(i*2.4)*radius,0,Math.sin(i*2.4)*radius,grains,false);
+  }
+  grains.visible=false;
+  const accessories={bin,grains,guardDoor,stationery,shield,faucet,kit,paper,scoop,heap,dose,paperHome,scoopHome,jet};
+  for(const item of [kit,paper,scoop,jet])item.visible=false;
 
   const cabinet=part(3.14,0,.12);
   cabinet.name='Glassware cabinet';
@@ -130,30 +171,39 @@ export function buildServiceRoom(h){
     const v=outline.map(([r,h])=>new T.Vector2(r,h));
     return put(new T.LatheGeometry(v,28),cleanGlass,x,y,z,g,false);
   }
-  function beaker(x,y,z,r,h){
-    hollow([[0,.010],[r*.82,.01],[r,.035],[r,h],[r-.013,h],[r-.013,.045],[0,.030]],x,y,z);
-    ring(r-.002,.006,glassRim,x,y+h,z,cabinet);
-    for(let i=1;i<=4;i++)box(i%2?.043:.059,.004,.007,tick,x+.019,y+.035+(h-.045)/5*i,z+r+.002,cabinet,false);
-    const nose=plane(.038,.053,flat(0xd1c9e3,{transparent:true,opacity:.26,side:T.DoubleSide,depthWrite:false}),x+r*.45,y+h-.015,z+r*.91,cabinet);
+  function beaker(x,y,z,r,h,g=cabinet){
+    hollow([[0,.010],[r*.82,.01],[r,.035],[r,h],[r-.013,h],[r-.013,.045],[0,.030]],x,y,z,g);
+    ring(r-.002,.006,glassRim,x,y+h,z,g);
+    for(let i=1;i<=4;i++)box(i%2?.043:.059,.004,.007,tick,x+.019,y+.035+(h-.045)/5*i,z+r+.002,g,false);
+    const nose=plane(.038,.053,flat(0xd1c9e3,{transparent:true,opacity:.26,side:T.DoubleSide,depthWrite:false}),x+r*.45,y+h-.015,z+r*.91,g);
     nose.rotation.z=-.29;
   }
-  function cylinder(x,y,z,r,h){
-    tube(r*1.9,.025,gray,x,y+.012,z,cabinet,false,10);
-    hollow([[0,.025],[r,.025],[r,h],[r-.007,h],[r-.007,.06],[0,.025]],x,y,z);
-    ring(r,.005,glassRim,x,y+h,z,cabinet);
-    for(let i=1;i<=8;i++)box(i%2?.028:.044,.003,.005,tick,x+.010,y+h*.18+i*h*.078,z+r+.002,cabinet,false);
+  function cylinder(x,y,z,r,h,g=cabinet){
+    tube(r*1.9,.025,gray,x,y+.012,z,g,false,10);
+    hollow([[0,.025],[r,.025],[r,h],[r-.007,h],[r-.007,.06],[0,.025]],x,y,z,g);
+    ring(r,.005,glassRim,x,y+h,z,g);
+    for(let i=1;i<=8;i++)box(i%2?.028:.044,.003,.005,tick,x+.010,y+h*.18+i*h*.078,z+r+.002,g,false);
   }
-  function flask(x,y,z,r,h){
-    hollow([[0,.013],[r*.79,.013],[r,.041],[r*.95,.082],[r*.42,h*.64],[r*.32,h*.78],[r*.32,h],[r*.27,h],[r*.27,h*.78],[r*.34,h*.63],[r*.82,.080],[r*.75,.032],[0,.027]],x,y,z);
-    ring(r*.313,.006,glassRim,x,y+h,z,cabinet);
-    ring(r*.83,.003,glassRim,x,y+.075,z,cabinet);
+  function flask(x,y,z,r,h,g){
+    hollow([[0,.013],[r*.79,.013],[r,.041],[r*.95,.082],[r*.42,h*.64],[r*.32,h*.78],[r*.32,h],[r*.27,h],[r*.27,h*.78],[r*.34,h*.63],[r*.82,.080],[r*.75,.032],[0,.027]],x,y,z,g);
+    ring(r*.313,.006,glassRim,x,y+h,z,g);
+    ring(r*.83,.003,glassRim,x,y+.075,z,g);
   }
-  beaker(-.59,.811,.46,.149,.256);beaker(-.24,.811,.46,.116,.207);beaker(.015,.811,.46,.086,.151);
-  beaker(.42,.811,.44,.16,.31);beaker(.65,.811,.22,.123,.241);
-  flask(-.55,1.401,.45,.19,.349);flask(-.10,1.401,.42,.145,.285);
-  flask(.30,1.401,.44,.203,.414);beaker(.68,1.401,.43,.087,.177);
-  cylinder(-.53,1.993,.41,.060,.453);cylinder(-.26,1.993,.43,.051,.374);cylinder(-.032,1.993,.46,.045,.293);
-  cylinder(.207,1.993,.45,.069,.548);cylinder(.49,1.993,.45,.052,.371);cylinder(.713,1.993,.45,.044,.292);
+  const pieces={};
+  const waterMat=flat(0x85b8c5,{transparent:true,opacity:.78,depthWrite:false});
+  for(const [id,spec] of Object.entries(Glassware.specs)){
+    const {shape,x,y,z,r,height}=spec;
+    const home=V(cabinet.position.x+x,y,cabinet.position.z+z);
+    const group=part(...home.toArray());
+    const build={beaker,cylinder,flask}[shape];
+    build(0,0,0,r,height,group);
+    const radius=r-(shape==='beaker'?.016:.009);
+    const water=tube(radius,1,waterMat,0,0,0,group,false,32);
+    water.visible=false;
+    const halo=ring(r+.012,.005,softLit,0,.01,0,group);
+    halo.visible=false;
+    pieces[id]={group,home,height,water,halo};
+  }
 
   // Two coats with modeled sleeves, collar facets and stitched pocket panels.
   const coatRack=part(-3.30,0,.11);
@@ -196,7 +246,9 @@ export function buildServiceRoom(h){
   }
   const backWork=new T.PointLight(0xffdbbc,10,5.6,2);backWork.position.set(.62,2.91,6.90);world.add(backWork);
   const cabinetLight=new T.PointLight(0xc2b4df,8,4.9,2);cabinetLight.position.set(-2.82,3.34,7.14);world.add(cabinetLight);
-  return service;
+  const stream=tube(.018,1,flat(0xb0d8dc,{transparent:true,opacity:.72}),0,0,.407,sink,false,16);
+  stream.visible=false;
+  return {service,pieces,stream,screen,sink,instrument,cabinet,accessories};
 }
 
 export function mountWallNotes(h,calendarMounted=false){
