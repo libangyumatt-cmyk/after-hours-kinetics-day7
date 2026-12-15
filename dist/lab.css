@@ -644,3 +644,5 @@ p.design-odds-note{font-size:.82rem;line-height:1.35}
 .branch-plan-record{border-top:1px solid #bfa9be;color:#4d3955}
 .branch-plan-record div{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.5rem 0;border-bottom:1px solid #bfa9be}
 .branch-plan-record dd{margin:0;text-align:right;font-weight:650}
+
+@media (max-width:360px){.viewport-top .view-actions{flex-wrap:wrap;justify-content:flex-end}}

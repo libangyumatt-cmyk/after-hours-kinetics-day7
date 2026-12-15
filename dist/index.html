@@ -4,14 +4,15 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101015"><meta name="description" content="Work at a 3D night-shift kinetics bench. Prepare two tubes, collect samples, and interpret your own measurements.">
 <title>After Hours · Kinetics Lab</title>
-<link rel="stylesheet" href="lab.css?v=75">
+<link rel="stylesheet" href="lab.css?v=92">
 <link rel="stylesheet" href="quick-start.css?v=2">
-<link rel="stylesheet" href="free-bench.css?v=83">
-<link rel="stylesheet" href="soundscape.css?v=1">
+<link rel="stylesheet" href="free-bench.css?v=90">
+<link rel="stylesheet" href="soundscape.css?v=93">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171620'/%3E%3Cpath d='M7 7h8m-7 0v14a3 3 0 0 0 6 0V7m4 0h8m-7 0v14a3 3 0 0 0 6 0V7' fill='none' stroke='%23d3c5ea' stroke-width='1.6'/%3E%3C/svg%3E">
-<script src="kinetics.js" defer></script><script src="bench-core.js?v=6" defer></script><script src="run.js?v=13" defer></script><script src="book-review.js?v=1" defer></script><script src="course-core.js?v=78" defer></script><script src="day-one.js?v=2" defer></script><script src="terminal/prediction-core.js?v=30" defer></script><script src="terminal/design-core.js" defer></script><script src="terminal/sequence-core.js?v=2" defer></script><script src="terminal/branch-core.js" defer></script><script src="bench-prediction.js?v=30" defer></script><script src="bench-design.js?v=50" defer></script><script src="bench-sequence.js?v=29" defer></script><script src="bench-branch.js?v=49" defer></script><script src="bench-manual-sequence.js" defer></script><script src="bench-day-four.js?v=28" defer></script><script src="desk-sheets.js?v=33" defer></script><script src="desk-folio.js?v=43" defer></script><script src="ink-motion.js?v=36" defer></script><script src="leaf-curl.js?v=3" defer></script><script src="soundscape.js?v=82" defer></script><script src="bench-lessons.js?v=61" defer></script><script src="notebook-figures.js?v=2" defer></script><script src="bench-replay.js?v=74" defer></script><script src="glassware.js?v=77" defer></script><script src="free-bench.js?v=77" defer></script><script src="free-ui.js?v=77" defer></script><script src="lab.js?v=83" defer></script><script src="calendar-ink.js?v=1" defer></script><script src="quick-start.js?v=1" defer></script><script src="course-ui.js?v=56" defer></script>
+<script src="kinetics.js" defer></script><script src="bench-core.js?v=6" defer></script><script src="run.js?v=13" defer></script><script src="book-review.js?v=1" defer></script><script src="course-core.js?v=78" defer></script><script src="day-one.js?v=2" defer></script><script src="terminal/prediction-core.js?v=30" defer></script><script src="terminal/design-core.js" defer></script><script src="terminal/sequence-core.js?v=2" defer></script><script src="terminal/branch-core.js" defer></script><script src="bench-prediction.js?v=30" defer></script><script src="bench-design.js?v=50" defer></script><script src="bench-sequence.js?v=29" defer></script><script src="bench-branch.js?v=49" defer></script><script src="bench-manual-sequence.js" defer></script><script src="bench-day-four.js?v=28" defer></script><script src="desk-sheets.js?v=33" defer></script><script src="desk-folio.js?v=43" defer></script><script src="ink-motion.js?v=36" defer></script><script src="leaf-curl.js?v=3" defer></script><script src="soundscape.js?v=92" defer></script><script src="bench-lessons.js?v=61" defer></script><script src="notebook-figures.js?v=2" defer></script><script src="bench-replay.js?v=74" defer></script><script src="glassware.js?v=91" defer></script><script src="free-bench.js?v=91" defer></script><script src="free-ui.js?v=92" defer></script><script src="lab.js?v=92" defer></script><script src="calendar-ink.js?v=1" defer></script><script src="quick-start.js?v=1" defer></script><script src="course-ui.js?v=56" defer></script>
 <script src="paper-projection.js?v=36" defer></script>
-<script src="scene.js?v=83" type="module"></script>
+<script src="settings.js?v=92" defer></script>
+<script src="scene.js?v=93" type="module"></script>
 </head>
 <body>
 <main class="shell">
@@ -33,9 +34,11 @@
         <div id="stage" class="stage">
           <div id="fallback" class="fallback"><div><span>CONTROL / B+</span><p id="renderer-note">Opening the 3D laboratory…</p></div></div>
           <output id="equipment-status" hidden></output>
+          <button type="button" id="pick-glass" hidden>Pick up</button>
           <div id="station" class="station" aria-label="Selected instrument" hidden></div>
           <p id="tool-feedback" class="tool-feedback" aria-live="polite" hidden></p>
           <div id="probe-notice" class="probe-notice" hidden role="status"><span class="probe-dots" aria-hidden="true"><i></i><i></i></span><span id="scan-label">Reading both vials</span><span id="scan-time"></span></div>
+          <div id="bench-placement" hidden role="status"></div>
           <div id="markers" aria-label="Bench objects"></div>
           <div id="wall-days" aria-label="Experiment calendar" hidden></div>
           <section id="desk-under-sheet" class="desk-sheet" aria-hidden="true" inert hidden>
@@ -55,7 +58,12 @@
           </section>
           <button id="desk-archive" type="button" aria-label="Bring back the previous sheet" hidden><span aria-hidden="true">›</span></button>
         </div>
-        <div class="viewport-top"><span><i></i> <span id="view-zone">EXPERIMENT WALL</span></span><div class="view-actions"><button type="button" id="walk-toggle" aria-expanded="false" aria-controls="walk" title="Move · WASD or arrow keys" hidden><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65"><path d="M10 2v16M2 10h16M7 5l3-3 3 3M7 15l3 3 3-3M5 7l-3 3 3 3M15 7l3 3-3 3"/></svg>Move</button><button id="wall-calendar" type="button" aria-pressed="false">Calendar</button><button id="turn-room" type="button">Room view</button><button id="desk-close" type="button" hidden>Look up</button><button id="expand" type="button" aria-label="Expand view" aria-expanded="false">⛶ <span aria-hidden="true">Expand view</span></button><button id="lab-sound" type="button" aria-label="Lab sound" aria-pressed="true" aria-describedby="lab-sound-status" data-sound-state="ready" title="Lab sound on"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9h4.2l5-4v14l-5-4H3.5z"/><path class="sound-on" d="M16 8.5a5 5 0 0 1 0 7m2.7-9.5a8 8 0 0 1 0 12"/><path class="sound-off" d="m16.4 9.1 5 5.8m0-5.8-5 5.8"/></svg></button><span class="sr" id="lab-sound-status" role="status">Lab sound on</span></div></div>
+        <div class="viewport-top"><span><i></i> <span id="view-zone">EXPERIMENT WALL</span></span><div class="view-actions"><button type="button" id="walk-toggle" aria-expanded="false" aria-controls="walk" title="Move · WASD or arrow keys" hidden><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65"><path d="M10 2v16M2 10h16M7 5l3-3 3 3M7 15l3 3 3-3M5 7l-3 3 3 3M15 7l3 3-3 3"/></svg>Move</button><button id="wall-calendar" type="button" aria-pressed="false">Calendar</button><button id="turn-room" type="button">Room view</button><button id="desk-close" type="button" hidden>Look up</button><button id="expand" type="button" aria-label="Expand view" aria-expanded="false">⛶ <span aria-hidden="true">Expand view</span></button><button id="open-settings" type="button" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="lab-settings">
+          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19.76 10.06 22.52 10.33 22.52 13.67 19.76 13.94 18.86 16.12 20.62 18.26 18.26 20.62 16.12 18.86 13.94 19.76 13.67 22.52 10.33 22.52 10.06 19.76 7.88 18.86 5.74 20.62 3.38 18.26 5.14 16.12 4.24 13.94 1.48 13.67 1.48 10.33 4.24 10.06 5.14 7.88 3.38 5.74 5.74 3.38 7.88 5.14 10.06 4.24 10.33 1.48 13.67 1.48 13.94 4.24 16.12 5.14 18.26 3.38 20.62 5.74 18.86 7.88Z"/>
+            <circle cx="12" cy="12" r="3.7"/>
+          </svg>
+        </button></div></div>
         <section id="terminal-panel" class="terminal-panel" aria-labelledby="terminal-title" hidden>
           <header><div><p class="eyebrow" id="terminal-kicker">BENCH TERMINAL</p><h2 id="terminal-title">Experiment terminal</h2></div>
             <div class="terminal-actions"><button id="terminal-calendar" type="button" hidden>Calendar</button><button id="terminal-notebook" type="button">Notebook</button><button id="terminal-close" type="button">Close</button></div></header>
@@ -256,8 +264,46 @@
       <details class="recipes" id="recipe-help"><summary>Example recipes</summary><p><strong>Control:</strong> 250 μL A, 250 μL B, 800 μL solvent.</p><p><strong>B+:</strong> 250 μL A, 550 μL B, 500 μL solvent.</p><p>Match total volume and A stock volume, but vary B. The example is not the only valid recipe.</p></details>
     </aside>
   </div>
-  <footer class="bench-footer"><span>After Hours / Virtual bench</span><button type="button" id="reset" class="quiet" hidden>Reset experiment</button></footer>
+  <footer class="bench-footer"><span>After Hours / Virtual bench</span><button type="button" id="restore-layout" class="quiet" hidden>Restore bench layout</button><button type="button" id="reset" class="quiet" hidden>Reset experiment</button></footer>
 </main>
+<dialog id="lab-settings" aria-labelledby="settings-title">
+  <div class="settings-book">
+    <div class="book-leaf settings-index">
+      <h2 id="settings-title">Settings</h2>
+      <div role="tablist" aria-label="Settings pages" aria-orientation="vertical">
+        <button role="tab" aria-controls="settings-av" id="av-tab" aria-selected="true">Audio &amp; Graphics</button>
+        <button role="tab" aria-controls="settings-help" id="help-tab" aria-selected="false" tabindex="-1">Controls</button>
+      </div>
+      <span aria-hidden="true">After Hours</span>
+    </div>
+    <div class="book-leaf settings-page">
+      <button type="button" id="close-settings" aria-label="Close settings">×</button>
+      <section role="tabpanel" aria-labelledby="av-tab" id="settings-av">
+        <h3>Audio</h3>
+        <div class="sound-row"><span>Lab sound</span><button id="lab-sound" type="button" aria-label="Lab sound" aria-pressed="true" aria-describedby="lab-sound-status" data-sound-state="ready" title="Lab sound on"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9h4.2l5-4v14l-5-4H3.5z"/><path class="sound-on" d="M16 8.5a5 5 0 0 1 0 7m2.7-9.5a8 8 0 0 1 0 12"/><path class="sound-off" d="m16.4 9.1 5 5.8m0-5.8-5 5.8"/></svg></button><span class="sr" id="lab-sound-status" role="status">Lab sound on</span></div>
+        <div class="sound-row"><label for="lab-volume">Volume</label><output id="volume-value" for="lab-volume">100%</output></div>
+        <input id="lab-volume" type="range" min="0" max="100" step="1" value="100">
+        <h3>Graphics</h3>
+        <fieldset id="lab-lighting" disabled>
+          <legend>Lighting</legend>
+          <label><input type="radio" name="lighting" value="original" checked>Original</label>
+          <label><input type="radio" name="lighting" value="dusk">Dusk</label>
+          <label><input type="radio" name="lighting" value="daylight">Daylight</label>
+        </fieldset>
+        <p>Dusk warms the bench. Daylight turns off the ceiling lights and lets the sun in.</p>
+      </section>
+      <section role="tabpanel" aria-labelledby="help-tab" id="settings-help" tabindex="0" hidden>
+        <h3>Controls</h3>
+        <h4>Pick up glassware · 3 taps</h4>
+        <p>Tap a glass once to select it in Lab mode. Pause, then double-tap the same glass or choose <strong>Pick up</strong>.</p>
+        <h4>Slide or pour</h4>
+        <p>Hold until the glass lifts, then drag. While carrying it, tap another vessel to pour or the sink to empty it.</p>
+        <h4>Use the pipette</h4>
+        <p>Tap a glass to draw with an empty tip or dispense with a loaded tip. Tap the stand to return the empty pipette.</p>
+      </section>
+    </div>
+  </div>
+</dialog>
 <dialog id="lab-guide" class="lab-guide" aria-labelledby="guide-title">
   <article>
     <header class="guide-header">
@@ -272,7 +318,7 @@
       </li>
       <li>
         <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="8" width="32" height="24" rx="3"/><rect x="8" y="22" width="15" height="6" rx="1" class="guide-mark"/><path d="M12 25h7"/></svg>
-        <div><h3>Move around the bench</h3><p>Use the lower-left stick or WASD to walk. Drag to look and tap an object to use it. <strong>Guided</strong> offers views for each experiment and a field manual. In <strong>Lab mode</strong>, turn around to find the glassware, sink and balance.</p></div>
+        <div><h3>Move around the bench</h3><p>Use the lower-left stick or WASD to walk. Drag the room to look and tap an object to use it. In Lab mode, drag bench equipment to rearrange it. Tap a clear worktop to set down glassware. Hold and drag to slide it. Tap it once, then double-tap to pick it up. With the pipette, tap glassware to draw or dispense. Open Notebook anywhere in the room. <strong>Guided</strong> offers views for each experiment and a field manual. In <strong>Lab mode</strong>, turn around to find the glassware, sink and balance.</p></div>
       </li>
       <li>
         <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="8" y="5" width="24" height="30" rx="2"/><path d="M14 5v30M19 12h7m-7 5h7"/><path d="m20 24 7 6m0-6-7 6" class="guide-mark"/></svg>

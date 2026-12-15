@@ -146,3 +146,14 @@ test('the same local waste panel reports mL and offers replacement only at the l
   assert.match(show('waste'),/0 \/ 1000 mL.*Empty tip into waste/);
   assert.equal(p.load.volume,175);
 });
+
+test('the pipette stand stays available and returning an empty tip preserves the setting',()=>{
+  const {markers}=require('../dist/free-ui.js'),run=require('../dist/run.js');
+  const s=f.create(),p=pipette(137);
+  assert.ok(markers('room',p,s).includes('pipette'));
+  f.stock(s,p,'A');const sample=p.load;
+  assert.ok(markers('room',p,s).includes('pipette'));
+  assert.throws(()=>run.setDown(p));assert.equal(p.load,sample);assert.ok(p.held);
+  f.add(s,p,'tube','control');run.setDown(p);
+  assert.ok(!p.held);assert.equal(p.volume,137);assert.equal(s.tube.control.volume,137);
+});

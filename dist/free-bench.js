@@ -22,10 +22,11 @@ const FreeBench=(()=>{
     v.amounts=[Math.max(0,a),Math.max(0,b),C+Math.max(0,A+B-a-b)];
   }
   const record=(s,note)=>s.events.push({clock:s.clock,note});
-  function advance(s,tool,delta){
+  function advance(s,tool,delta,glass){
     if(!Number.isSafeInteger(delta)||delta<1||delta>99999||!Number.isSafeInteger(s.clock+delta))return false;
     for(const group of ['tube','vial'])for(const v of Object.values(s[group]))evolve(v,delta/100);
     if(tool.load)evolve(tool.load,delta/100);
+    if(glass)for(const v of Object.values(glass.vessels))evolve(v.solution,delta/100);
     s.clock+=delta;
     record(s,'Advanced the timer by '+time(delta)+' min.');
     return true;
@@ -70,11 +71,19 @@ const FreeBench=(()=>{
     record(s,'Replaced the full waste jar.');
     return true;
   }
-  function addWater(s,destination,available){
+  function pipetteGlass(s,tool,glass,id){
+    const G=typeof module==='undefined'?Glassware:require('./glassware.js');
+    const result=G.transfer(glass,id,tool);
+    if(!result)return null;
+    const {draw,load}=result,name=G.specs[id].name.split(' · ')[0];
+    record(s,(draw?'Drew ':'Dispensed ')+load.volume+' μL of '+load.source+(draw?' from ':' into ')+name+'.');
+    return result;
+  }
+  function addLiquid(s,destination,available,liquid){
     if(!Number.isSafeInteger(available)||available<=0)return 0;
     if(destination==='waste'){
       const accepted=collect(s,available);
-      if(accepted)record(s,'Poured '+accepted+' μL of water into waste.');
+      if(accepted)record(s,'Poured '+accepted+' μL of '+(liquid?.source??'water')+' into waste.');
       return accepted;
     }
     const [zone,key]=destination.split(':');
@@ -83,8 +92,9 @@ const FreeBench=(()=>{
     if(!v)return 0;
     const volume=Math.min(available,capacity[kind]-v.volume);
     if(!volume)return 0;
-    const water={...blank(),volume,source:'Water'};
-    return add(s,{held:true,load:water},kind,key)?volume:0;
+    const load=liquid?{...liquid,volume,amounts:liquid.amounts.map(n=>n*(volume/liquid.volume))}:
+      {...blank(),volume,source:'Water'};
+    return add(s,{held:true,load},kind,key)?volume:0;
   }
   function mix(s,key){
     const v=state(s,'tube',key);
@@ -133,6 +143,6 @@ const FreeBench=(()=>{
     return rows;
   }
   const recent=s=>keys.flatMap(k=>s.readings.findLast(r=>r.key===k&&r.channel===s.channel)??[]);
-  return {create,advance,addWater,stock,take,add,mix,quench,empty,discard,replaceWaste,read,recent,names,keys,stores,capacity,channels,amount,isVolume,time};
+  return {create,advance,pipetteGlass,addLiquid,addWater:addLiquid,stock,take,add,mix,quench,empty,discard,replaceWaste,read,recent,names,keys,stores,capacity,channels,amount,isVolume,time};
 })();
 if(typeof module!=='undefined')module.exports=FreeBench;

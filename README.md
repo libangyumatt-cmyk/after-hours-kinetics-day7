@@ -4,7 +4,7 @@
 
 Choose an experiment on the lab’s wall calendar. Use the pipette, timer and probe at the bench, or work through equations at the side desk. The notebook records operations and observations separately so you can compare the evidence with your hypothesis. **Guided** has daily experiments and prompts. **Lab mode** opens a separate free bench with no required sequence or scoring. Finished experiments are crossed off on the calendar, and Guided progress is stored in the current browser.
 
-Use the **?** by the title for a quick orientation. Lab mode opens by default. Use the joystick or WASD to walk around, including while holding glassware or using a workbench instrument. Switch to Guided for the wall-calendar experiments. Sound is on by default after the first interaction; use the speaker button to mute it.
+Use the **?** by the title for a quick orientation. Lab mode opens by default. Use the joystick or WASD to walk around, including while holding glassware or using a workbench instrument. Switch to Guided for the wall-calendar experiments. Sound is on by default after the first interaction. Use the gear in the upper-right to adjust audio, choose Original, Dusk, or Daylight, or look up lab controls.
 
 | Day | Experiment |
 | --- | --- |

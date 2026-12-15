@@ -71,15 +71,15 @@ test('the eight Lab contacts are quiet one-shots outside Guided tool jobs',()=>{
   }
 });
 
-function soundHarness(saved='off'){
+function soundHarness(saved='off',level=null){
   const vm=require('node:vm'),sources=[],elements={};
   const node=()=>Object.assign(new EventTarget(),{
-    dataset:{},connect(){},disconnect(){this.disconnected=true;},setAttribute(){},
-    gain:{cancelScheduledValues(){},setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){}}
+    dataset:{},connect(output){this.output=output;},disconnect(){this.disconnected=true;},setAttribute(){},
+    gain:{cancelScheduledValues(){},setTargetAtTime(value){this.target=value;},setValueAtTime(){},linearRampToValueAtTime(){}}
   });
   let ctx;
   class AudioContext extends EventTarget {
-    constructor(){super();ctx=this;this.currentTime=1;this.state='suspended';this.resumes=0;}
+    constructor(){super();ctx=this;this.currentTime=1;this.state='suspended';this.resumes=0;this.destination={};}
     resume(){this.resumes++;this.state='running';return Promise.resolve();}
     createGain(){return node();}
     createBiquadFilter(){return {...node(),frequency:{},Q:{}};}
@@ -97,7 +97,8 @@ function soundHarness(saved='off'){
   document.addEventListener=(type,fn)=>listeners[type]=fn;
   const file=fs.readFileSync(require.resolve('../dist/soundscape'),'utf8');
   const audio=vm.runInNewContext(file+'\nLabSound',{
-    window,document,localStorage:{getItem:()=>saved,setItem:(_,value)=>{saved=value;}},setTimeout(fn,ms){if(ms===160)timers.add(fn);return fn;},clearTimeout:fn=>timers.delete(fn),fetch:async url=>({ok:true,arrayBuffer:async()=>url})
+    window,document,localStorage:{getItem:key=>key==='after-hours/volume/v1'?level:saved,
+      setItem:(key,value)=>{if(key==='after-hours/volume/v1')level=value;else saved=value;}},setTimeout(fn,ms){if(ms===160)timers.add(fn);return fn;},clearTimeout:fn=>timers.delete(fn),fetch:async url=>({ok:true,arrayBuffer:async()=>url})
   });
   const toggle=()=>elements['lab-sound'].dispatchEvent(new Event('click'));
   const scene=changes=>window.dispatchEvent(Object.assign(new Event('after-hours'),{
@@ -105,7 +106,7 @@ function soundHarness(saved='off'){
   }));
   elements['lab-sound'].contains=target=>target===elements['lab-sound'];
   const gesture=(type,target=document,isTrusted=true)=>listeners[type]({type,target,isTrusted,pointerType:'touch'});
-  return {window,document,flush:()=>{for(const fn of timers)fn();},getContext:()=>ctx,audio,scene,toggle,sources,elements,preference:()=>saved,gesture};
+  return {window,document,flush:()=>{for(const fn of timers)fn();},getContext:()=>ctx,audio,scene,toggle,sources,elements,preference:()=>saved,level:()=>level,gesture};
 }
 
 test('default sound unlocks once on touch release and honors deliberate mute',async()=>{
@@ -192,4 +193,30 @@ test('running tap follows latest scene through unlock, quick toggles, mute, rese
   const first=soundHarness(null);
   first.gesture('pointerup');first.scene({glass:{running:true}});await ready();
   assert.equal(first.sources.filter(s=>s.loop).length,2);
+});
+
+test('wind, running water and one-shots share the persisted output level independently of mute',async()=>{
+  const h=soundHarness(null,'35'),slider=h.elements['lab-volume'];
+  const set=value=>{slider.value=String(value);slider.dispatchEvent(new Event('input'));};
+  h.gesture('touchend');h.scene({glass:{running:true}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const [breeze,water]=h.sources;
+  assert.ok(breeze.loop&&water.loop);
+  const master=breeze.output.output;
+  assert.equal(master.output,h.getContext().destination);
+  assert.equal(water.output.output.output,master);
+  assert.equal(master.gain.target,.35);
+  assert.ok(h.audio.play('glass-rest'));
+  assert.equal(h.sources.at(-1).output.output.output,master);
+  set(0);assert.equal(master.gain.target,0);
+  set(82);assert.equal(master.gain.target,.82);
+  assert.equal(h.sources.length,3);
+  assert.equal(h.preference(),null);
+  h.toggle();set(17);
+  assert.equal(master.gain.target,0);
+  assert.equal(h.level(),'17');assert.equal(h.preference(),'off');
+  h.toggle();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(master.gain.target,.17);
+  assert.equal(soundHarness('off','0').elements['lab-volume'].value,'0');
+  for(const raw of [null,'','-8','101','NaN'])assert.equal(soundHarness('off',raw).elements['lab-volume'].value,'100');
 });

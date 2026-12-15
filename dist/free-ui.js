@@ -5,19 +5,19 @@ const FreeBenchUI=(()=>{
     if(['calendar','window','service','scan'].includes(view))return [];
     const tubes=['rack:control','rack:spike'], vials=['vials:control','vials:spike'], stock=['stock:A','stock:B','stock:solvent'];
     if(tool.held){
-      if(tool.load)return [...tubes,...vials,'waste'];
+      if(tool.load)return [...tubes,...vials,'waste','pipette'];
       const filled=F.keys.flatMap(key=>[
         ...(bench.tube[key].volume?['rack:'+key]:[]),
         ...(bench.vial[key].volume?['vials:'+key]:[])
       ]);
-      return [...stock,...filled];
+      return [...stock,...filled,'pipette'];
     }
     if(view==='waste')return ['waste','pipette'];
     if(view==='prep')return [...stock,...tubes,'pipette','waste'];
     if(view==='rack')return [...tubes,'rack:mix','timer','pipette','waste'];
     if(view==='vials')return [...vials,'probe','pipette'];
     if(view==='probe')return ['probe','timer','pipette'];
-    return ['rack:mix','timer','probe','book','waste','pipette'];
+    return ['rack:mix','timer','probe','waste','pipette'];
   }
   function panel(s,part,step,tool,screen,button,row,job,reduced){
     const [zone,key]=part.split(':');

@@ -43,6 +43,26 @@ const LabSound=(()=>{
   }
   if(typeof document==='undefined')return {mixFor,softLoop,cues,effects,ambient,voiceFor,equipment};
   const btn=document.getElementById('lab-sound'), live=document.getElementById('lab-sound-status');
+  const slider=document.getElementById('lab-volume'),readout=document.getElementById('volume-value');
+  const volumeKey='after-hours/volume/v1';
+  let volume=100;
+  try{
+    const raw=localStorage.getItem(volumeKey);
+    if(raw!==null&&/^\d{1,3}$/.test(raw)&&Number(raw)<=100)volume=Number(raw);
+  }catch{}
+  function showVolume(){
+    slider.value=String(volume);
+    readout.textContent=volume+'%';
+    slider.setAttribute('aria-valuetext',readout.textContent);
+  }
+  showVolume();
+  slider.addEventListener('input',()=>{
+    volume=Number(slider.value);
+    showVolume();
+    // Scale the shared output, leaving the native mix and active loops alone.
+    applyVolume();
+    try{localStorage.setItem(volumeKey,String(volume));}catch{}
+  });
   const AudioCtor=window.AudioContext??window.webkitAudioContext;
   let ctx,master,windowGain,fxGain,dropTone,loopNodes=[],loader,requested=false,serial=0;
   let current='calendar',lastJob=null,phase='off';
@@ -65,11 +85,15 @@ const LabSound=(()=>{
     if(!ctx)return;
     windowGain.gain.setTargetAtTime(mixFor(view),ctx.currentTime,.24);
   }
-  function gate(){
+  function applyVolume(){
     if(!ctx)return;
     const now=ctx.currentTime;
     master.gain.cancelScheduledValues(now);
-    master.gain.setTargetAtTime(audible()?1:0,now,.045);
+    master.gain.setTargetAtTime(audible()?volume/100:0,now,.045);
+  }
+  function gate(){
+    if(!ctx)return;
+    applyVolume();
     if(!audible())stopContact();
     syncPen();syncFlow();
   }
@@ -284,7 +308,7 @@ const LabSound=(()=>{
       // A fresh context can run immediately only when browser policy allows.
       try{graph();if(ctx.state==='running')enable();}catch{ctx=null;}
     }else status('off');
-  }else{btn.disabled=true;status('unavailable');}
+  }else{slider.disabled=btn.disabled=true;status('unavailable');}
   return {play,mark,stopContact};
 })();
 if(typeof module!=='undefined')module.exports=LabSound;

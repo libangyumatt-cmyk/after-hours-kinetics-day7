@@ -3,7 +3,11 @@ import {mergeGeometries} from './vendor/geometry-utils.js';
 import {turnHead,limitTilt,stepInLab,bench,floorY,standingY,enterStandingView,walkScene,canWalk,attachWalkControls,bindContact} from './lab-walk.js?v=83';
 import {tubeX,nearestTube,tubeSize,vialSize,mouth,fillHeight} from './bench-vessels.js?v=79';
 import {pouringWater} from './pouring-water.js';
-import {buildExterior,courtyardWindow} from './exterior.js?v=5';
+import {homes,assembly,mountBench,worktopAt,firstContact,clearLeads} from './bench-placement.js?v=90';
+import {bindGlass,glassPicker,projectedGlass,slideTarget} from './glass-gestures.js?v=91';
+import {anchor,connectReader} from './bench-anchors.js?v=88';
+import {buildExterior,courtyardWindow} from './exterior.js?v=6';
+import {buildSunlight,lightingMode} from './daylight.js?v=93';
 import {buildServiceRoom,mountWallNotes} from './service-room.js?v=65';
 import {buildAisleFurniture} from './aisle-furniture.js?v=29';
 import {mountSchedule} from './wall-schedule.js?v=17';
@@ -113,7 +117,7 @@ function makeRoom(renderer){
   function backPanel(l,r,b,t){box(r-l,t-b,.18,wallMat,(l+r)/2,(b+t)/2,-2.79,world,false);}
   backPanel(-5.1,frameLeft,-.08,4.67);backPanel(frameRight,5.1,-.08,4.67);
   backPanel(frameLeft,frameRight,-.08,frameBot);backPanel(frameLeft,frameRight,frameTop,4.67);
-  world.add(buildExterior());
+  const outside=buildExterior();world.add(outside);
   const sideWall=std(0x626075,.08,.79);
   for(const x of [-5.09,5.09]){
     box(.15,4.75,11.33,sideWall,x,2.3,2.88,world,false);
@@ -211,6 +215,7 @@ function makeRoom(renderer){
   const {bin,grains,guardDoor,kit,paper,scoop,heap,dose,paperHome,scoopHome,jet,faucet,shield,stationery}=accessories;
   const specs=Glassware.specs;
   for(const [id,{group,height}] of Object.entries(pieces)){
+    group.userData.vessel=id;
     const width=Math.max(.14,specs[id].r*2);
     hitbox('glass:'+id,width,height,width,0,height/2,0,group);
     anchors['glass:'+id].point.set(0,height/2,0);
@@ -304,14 +309,23 @@ function makeRoom(renderer){
   const pen=rod([.22,.061,-.24],[.37,.061,.10],.017,darkSteel,notes);
   rod([.218,.061,-.24],[.19,.061,-.30],.011,silver,notes);
   hitbox('book',.88,.15,.62,0,.052,0,notes);
-  const props=new T.Group();props.position.set(-2.37,1.07,0);world.add(props);
+  const parts={};
+  function appliance(id,y){
+    const group=new T.Group();
+    group.position.set(homes[id].x,y,homes[id].z);
+    group.userData.assembly=id;
+    parts[id]=group;
+    world.add(group);
+    return group;
+  }
+  const props=appliance('stock',1.07);
   const bottle=(x,z,r,h,c,tag,key,g=props,subtitle='STOCK')=>{
     tube(r,h,std(c,.25,.55),x,h/2,z,g);
     tube(r*.72,.055,steel,x,h+.011,z,g);
     tube(r*.56,.013,black,x,h+.042,z,g,false,26);
     label(r*1.57,h*.30,tag,subtitle,'#ede2eb','#42404e',x,h*.49,z+r+.001,g);
     hitbox('stock:'+key,2*r+.035,h+.08,2*r+.025,x,h/2,z,g);
-    stockPoint[key]=g.localToWorld(V(x,h+.051,z));
+    stockPoint[key]=anchor(g,x,h+.051,z);
   };
   box(1.37,.045,.61,black,.08,.018,0,props);box(1.37,.025,.07,darkSteel,.08,.062,.30,props);
   bottle(-.36,-.02,.13,.37,0x6d757d,'A','A');
@@ -323,7 +337,7 @@ function makeRoom(renderer){
   box(.26,.032,.25,black,0,.013,0,referenceBottle);
   bottle(0,0,.108,.29,0x5f7373,'REF','ref',referenceBottle,'A · 0.400');
 
-  const rack=new T.Group();rack.position.set(-.77,1.063,.31);world.add(rack);
+  const rack=appliance('rack',1.063);
   // Two independent cradles on one slim drive. Keep the original tube
   // bottom and pivot heights so the same mixer and pipette paths apply.
   box(.68,.023,.36,black,0,.0115,.035,rack);
@@ -356,7 +370,7 @@ function makeRoom(renderer){
   hitbox('rack:mix',.28,.14,.21,0,.112,.214,rack);
   // Keep the mixer hint above the short tubes without moving its button.
   anchors['rack:mix'].point.set(0,.139+tubeSize.rim*tubeSize.vertical,0);
-  const timer=new T.Group();timer.position.set(-.06,1.071,-.23);timer.rotation.y=.077;world.add(timer);
+  const timer=appliance('timer',1.071);timer.rotation.y=.077;
   box(.72,.31,.43,charcoal,0,.159,0,timer);
   box(.74,.045,.46,darkSteel,0,.042,0,timer);
   box(.69,.034,.42,gray,0,.318,-.01,timer);
@@ -364,7 +378,7 @@ function makeRoom(renderer){
   const buttonCap=tube(.058,.054,lilac,.26,.355,.095,timer);
   const timerCanvas=document.createElement('canvas');timerCanvas.width=512;timerCanvas.height=160;
   const tg=timerCanvas.getContext('2d'),timerMap=new T.CanvasTexture(timerCanvas);timerMap.colorSpace=T.SRGBColorSpace;
-  plane(.555,.177,new T.MeshBasicMaterial({map:timerMap}),-.032,.183,.244,timer);
+  const timerFace=plane(.555,.177,new T.MeshBasicMaterial({map:timerMap}),-.032,.183,.244,timer);
   hitbox('timer',.75,.41,.48,0,.19,.013,timer);
   let lastTimer='';
   function showTimer(n,progress=1,delta=0,unit='min'){
@@ -407,7 +421,7 @@ function makeRoom(renderer){
     const profile=[[0,0],[r*.55,.019],[r*.86,.043],[r,.078],[r,h],[r*.927,h],[r*.927,.081],[r*.78,.049],[r*.48,.025],[0,.022]].map(a=>new T.Vector2(...a));
     return put(new T.LatheGeometry(profile,40),new T.MeshPhysicalMaterial({color:0xded5e9,metalness:.12,roughness:.13,opacity:.17,transparent:true,side:T.DoubleSide,depthWrite:false,clearcoat:.8,envMapIntensity:1.7}),0,0,0,outer,false);
   }
-  const waste=new T.Group();waste.position.set(bookHome.x-.90,1.071,bookHome.z+.13);world.add(waste);
+  const waste=appliance('waste',1.071);
   tube(.267,.048,black,0,.024,0,waste,false,36);ring(.255,.008,darkSteel,0,.052,0,waste);
   const wasteGlass=new T.Group();wasteGlass.position.y=.050;waste.add(wasteGlass);
   const wasteBody=glass(.222,.408,wasteGlass);wasteBody.renderOrder=4;
@@ -417,7 +431,7 @@ function makeRoom(renderer){
   label(.278,.097,'WASTE','LIQUID ONLY','#f4d5a2','#4c3a37',0,.264,.220,wasteGlass);
   for(let i=0;i<4;i++)box(i%2?.033:.054,.003,.005,silver,.058,.117+i*.039,.210,wasteGlass,false);
   hitbox('waste',.53,.47,.52,0,.235,.019,waste);
-  const wasteOpening=V(waste.position.x,waste.position.y+.474,waste.position.z);
+  const wasteOpening=anchor(waste,0,.474,0);
   for(const [k,x,tint,font] of [['control',tubeX.control,0x749c9f,'#c8e3de'],['spike',tubeX.spike,0x9078aa,'#e2c9f0']]){
     const g=new T.Group();g.position.set(x,pivotY,0);rack.add(g);
     const radius=.176*tubeSize.radial;
@@ -443,7 +457,7 @@ function makeRoom(renderer){
     anchors['rack:'+k].point.set(x,.139+tubeSize.rim*tubeSize.vertical,0);
     react[k]={body:tubeBody,pivot,size:tubeSize,fill:f,...labels};
   }
-  const dock=new T.Group();dock.position.set(.55,1.062,.63);world.add(dock);
+  const dock=appliance('vials',1.062);
   // Fit the deck around the two scanner feet without moving the optics.
   box(.69,.019,.32,black,0,.0095,0,dock);
   box(.74,.057,.36,darkSteel,0,.0475,0,dock);
@@ -484,7 +498,7 @@ function makeRoom(renderer){
     scanHeads[k]={sweep,bandMat,fogMat,barMat,color};
 
   }
-  const probe=new T.Group();probe.position.set(1.84,1.067,.22);probe.rotation.y=-.058;world.add(probe);
+  const probe=appliance('probe',1.067);probe.rotation.y=-.058;
   box(1.45,.52,.98,bone,0,.278,0,probe);
   box(1.47,.058,1.0,darkSteel,0,.073,0,probe);
   box(1.47,.048,1.01,steel,0,.54,0,probe);
@@ -503,11 +517,8 @@ function makeRoom(renderer){
   const screen=document.createElement('canvas');screen.width=640;screen.height=245;
   const sg=screen.getContext('2d');const smap=new T.CanvasTexture(screen);smap.colorSpace=T.SRGBColorSpace;
   plane(.905,.256,new T.MeshBasicMaterial({map:smap}),-.150,.313,.558,probe);
-  const probePort=probe.localToWorld(V(.59,.213,-.49));
-  const scanPort=probe.localToWorld(V(-.72,.158,-.22));
-  const dockPort=dock.localToWorld(V(.32,.052,-.157));
-  put(new T.TubeGeometry(new T.CatmullRomCurve3([probePort,V(2.64,1.09,-.31),V(3.05,1.08,-.19),V(3.14,1.06,-.34)]),15,.018,7,false),black,0,0,0,world,false);
-  put(new T.TubeGeometry(new T.CatmullRomCurve3([dockPort,V(.97,1.093,.37),V(1.01,1.082,.16),V(1.05,1.083,.026),scanPort]),19,.011,7,false),black,0,0,0,world,false);
+  const wiring=connectReader(probe,dock,black);
+  world.add(wiring.leads);
   let oldScreen='';
   function showProbe(read,progress=null,lesson=null,lessonDisplay=null,free=null,scanKeys){
     const scanning=progress!==null;
@@ -616,16 +627,16 @@ function makeRoom(renderer){
   hitbox('dial:increment',.119,.091,.133,0,.542,.02,pipette);
   pipette.traverse(o=>{o.castShadow=false;});
   const drop=sphere(.017,new T.MeshPhysicalMaterial({color:0xcac3e4,roughness:.13,metalness:.20,clearcoat:1,transparent:true,opacity:.76}),0,0,0,world,false);drop.visible=false;
-  const rest=new T.Group();world.add(rest);rest.position.set(-1.36,1.061,.145);
-  const pipetteHome=rest.localToWorld(V(.02,.055,.02));
+  const rest=appliance('pipette',1.061);
+  const pipetteHome=anchor(rest,.02,.055,.02);
   box(.38,.034,.28,darkSteel,0,.029,0,rest);
   rod([0,.05,-.08],[0,.47,-.08],.022,steel,rest);
   box(.29,.036,.13,gray,0,.466,-.025,rest);
-  hitbox('pipette',.38,.62,.31,0,.37,.003,rest);
+  hitbox('pipette',.38,.69,.31,0,.345,.003,rest);
   anchors.pipette.point.y=.62;
   // Keep the room in batches; reserve separate draws for movable or transparent objects.
   // Keep the entire reference assembly together when a lesson hides its bottle.
-  const animated=new Set([...Object.values(pieces).map(p=>p.group),kit,paper,scoop,jet,shield,stationery,faucet,stream,balanceScreen,pipette,drop,notes,parkPen,discardDeck,referenceBottle]);
+  const animated=new Set([...Object.values(parts),wiring.leads,...Object.values(pieces).map(p=>p.group),kit,paper,scoop,jet,shield,stationery,faucet,stream,balanceScreen,pipette,drop,notes,parkPen,discardDeck,referenceBottle]);
   for(const part of [...Object.values(react),...Object.values(vials)]){
     animated.add(part.body);animated.add(part.freeLabel);animated.add(part.lessonLabel);
   }
@@ -669,14 +680,20 @@ function makeRoom(renderer){
   let aspect=1,orbit=0,tilt=0,basePitch=0,panStart=null, dragging=false, scheduled=false;
   let current=window.afterHours?.picture()??{view:'calendar',clock:0,tubes:{control:null,spike:null},job:null};
   let lastView=current.view,lastReset=current.cameraReset,small=false;
-  const viewport=by('viewport'),guide=by('lab-guide');
+  const viewport=by('viewport'),guide=by('lab-guide'),settings=by('lab-settings');
   const viewEl=renderer.domElement,defaultLabel=viewEl.getAttribute('aria-label');
   const walkable=()=>walkScene(current);
-  const walkActive=()=>!crashed&&canWalk(current)&&!guide.open&&!viewport.classList.contains('holding-book');
+  const walkActive=()=>!crashed&&canWalk(current)&&!settings.open&&!guide.open&&!viewport.classList.contains('holding-book');
   let walkPosition=null,entryY=standingY,entryTime=0,looking=false;
   const walkStart=V(0,0,0),gaze=V(0,0,-1);
+  const pickButton=by('pick-glass'),pair=Glassware.pickupPair();
+  let pickTimer;
+  const pickup={tap:pair.tap,cancel(){
+    pair.cancel();clearTimeout(pickTimer);pickButton.hidden=true;
+  }};
   const walkControls=attachWalkControls(viewport,(direction,seconds)=>{
     if(!walkActive())return;
+    pickup.cancel();
     if(!walkPosition){
       entryY=cur.y;
       entryTime=performance.now();
@@ -688,12 +705,13 @@ function makeRoom(renderer){
   function updateWalkNav(){
     const enabled=walkActive();
     walkControls.update(enabled,!!current.free);
-    if(!enabled)cancelLook();
+    if(!enabled){glassInput.cancel();cancelLook();placement.cancel();}
     viewEl.setAttribute('aria-label',!enabled?defaultLabel:
       'Interactive 3D lab. Drag to look, tap to use, move with WASD or arrow keys. Home resets the view.');
   }
   // Book lowering and the tour finish independently of the simulation.
   const overlays=new MutationObserver(updateWalkNav);
+  overlays.observe(settings,{attributes:true,attributeFilter:['open']});
   overlays.observe(guide,{attributes:true,attributeFilter:['open']});
   overlays.observe(viewport,{attributes:true,attributeFilter:['class']});
   const exploring=()=>looking||!!walkPosition;
@@ -712,7 +730,7 @@ function makeRoom(renderer){
     renderer.setSize(w,h,false);camera.aspect=aspect;camera.updateProjectionMatrix();frames();
   }
   function pipettePose(now,t){
-    const j=current.job,k=j?.key??'control',home=pipetteHome;
+    const j=current.job,k=j?.key??'control',home=pipetteHome();
     const holding=current.tool?.held;
     const depth=1.86,fy=Math.tan(T.MathUtils.degToRad(camera.fov)/2)*depth;
     const hand=camera.localToWorld(V(fy*aspect*(small?(current.free?.12:.65):.79),-fy*.62,-depth));
@@ -737,10 +755,18 @@ function makeRoom(renderer){
       }
       if(holding&&!reduced.matches&&t<1&&['aspirate','transfer','aspirateSample','depositSample','discard'].includes(kind)){
         const fill=kind==='aspirate'||kind==='aspirateSample';
-        const opening=kind==='aspirate'?stockPoint[j.reagent]:
-          kind==='discard'?wasteOpening:
+        const vessel=current.free&&pieces[j.glassId];
+        const opening=vessel?vessel.group.localToWorld(V(0,vessel.height,0)):
+          kind==='aspirate'?stockPoint[j.reagent]():
+          kind==='discard'?wasteOpening():
           mouth(kind==='depositSample'||j.vial?vials[k]:react[k],V(0,0,0));
         const down=opening.clone().add(V(0,fill?-.041:.034,0)), above=opening.clone().add(V(0,.23,0));
+        if(vessel&&fill){
+          // Approach the actual meniscus, keeping the barrel out of a narrow neck.
+          const water=vessel.water;
+          const level=water.position.y+water.scale.y/2;
+          down.y=opening.y-T.MathUtils.clamp(vessel.height-level+.008,.02,.17);
+        }
         const aboveTime=.34,nadir=.49,leave=.66,depart=.79;
         let f=0;
         if(t<aboveTime){f=ease(t/aboveTime);q.copy(hand).lerp(above,f);q.y+=.16*Math.sin(f*Math.PI);}
@@ -787,6 +813,8 @@ function makeRoom(renderer){
     const height=specs[load]?.height??0;
     const scale=Math.max(1,(height+.070)/.39);
     shield.scale.y=scale;shield.position.y=.20*(1-scale);
+    if(load&&current.tool?.held&&current.job?.glassId===load)
+      guardUntil=Math.max(guardUntil,current.job.at+1000);
     if(action&&(action.destination==='pan'||load&&action.destination===load)){
       guardUntil=Math.max(guardUntil,action.start+action.duration);
     }
@@ -796,7 +824,7 @@ function makeRoom(renderer){
   }
   function opening(id){
     if(id==='drain')return sink.position.clone().add(V(-.32,.831,.54));
-    if(id==='waste')return service.worldToLocal(wasteOpening.clone());
+    if(id==='waste')return service.worldToLocal(wasteOpening());
     if(id==='solidWaste')return bin.clone().add(V(0,.25,0));
     if(id==='pan')return slots.pan.clone().add(V(0,.05,0));
     if(id==='salt')return V(1.70,1.18,.37);
@@ -825,8 +853,19 @@ function makeRoom(renderer){
     water.scale.y=Math.max(.0001,depth);
     water.position.y=bottom+depth/2;
   }
-  function drawGlass(now){
+  // The rear station faces the opposite direction. Keep both the mesh and
+  // its pour target in that same parent space, even across the room.
+  function restingPoint(id,v){
+    if(v.slot!=='table')return slots[v.slot]??pieces[id].home;
+    const {x,y,z}=v.point;
+    const bottom={beaker:.010,flask:.013,cylinder:-.0005}[specs[id].shape];
+    return service.worldToLocal(V(x,y-bottom,z));
+  }
+  let lastGlass=null;
+  function drawGlass(now,t){
     const state=current.free&&current.glass;
+    const returning=state!==lastGlass;
+    lastGlass=state;
     const guardMoving=updateGuard(state,now,current.motion);
     stationery.visible=!state;
     kit.visible=paper.visible=scoop.visible=!!state;
@@ -852,8 +891,9 @@ function makeRoom(renderer){
     const gripX=small&&held==='paper'?.64:small?.84:.79;
     const gripY=small&&held&&!specs[held]?-.50:-.67;
     const hand=service.worldToLocal(camera.localToWorld(V(gripX*depth*halfHeight*aspect,gripY*depth*halfHeight,-depth).multiplyScalar(gripScale)));
-    const blend=reduced.matches?1:1-Math.exp(-Math.min(.08,(now-lastPose)/1000)*17);
+    const blend=returning||reduced.matches?1:1-Math.exp(-Math.min(.08,(now-lastPose)/1000)*17);
     lastPose=now;
+    const pipId=t<1&&!reduced.matches&&current.tool?.held?current.job?.glassId:null;
     const action=current.motion;
     const progress=action&&!reduced.matches?T.MathUtils.clamp((now-action.start)/action.duration,0,1):1;
     const active=progress<1,source=active?action.source:null,dest=active?action.destination:null;
@@ -865,17 +905,19 @@ function makeRoom(renderer){
       if(obj.position.distanceTo(target)<.001||!obj.position.lengthSq())obj.position.copy(target);
       else{obj.position.lerp(target,blend);moving=true;}
     }
-    const receiver=pieces[dest];
-    const target=receiver?(slots[state.vessels[dest].slot]??receiver.home).clone():null;
-    if(receiver&&state.vessels[dest].slot==='cabinet'){
+    const receiverId=pipId||dest,receiver=pieces[receiverId];
+    const target=receiver?restingPoint(receiverId,state.vessels[receiverId]).clone():null;
+    const extend=pipId?T.MathUtils.smoothstep(t,0,.29)*(1-T.MathUtils.smoothstep(t,.79,1)):reach;
+    if(receiver&&state.vessels[receiverId].slot==='cabinet'){
       // Draw the receiver clear of the shelf above it while pouring.
-      target.z+=.48*reach;
-      target.y=T.MathUtils.lerp(target.y,T.MathUtils.clamp(target.y,1.04,1.74-receiver.height/2),reach);
+      target.z+=.48*extend;
+      target.y=T.MathUtils.lerp(target.y,T.MathUtils.clamp(target.y,1.04,1.74-receiver.height/2),extend);
     }
     const mouth=receiver?target.clone().add(V(0,receiver.height,0)):active?opening(dest):null;
     for(const [id,p] of Object.entries(pieces)){
       const vessel=state.vessels[id],slot=vessel.slot;
-      p.halo.visible=hovered==='glass:'+id&&current.markerIds.includes(hovered);
+      const sliding=slide?.id===id;
+      p.halo.visible=sliding||hovered==='glass:'+id&&current.markerIds.includes(hovered);
       p.group.rotation.z=0;
       const size=slot==='hand'?gripScale*(small?.62:1):1;
       p.group.scale.setScalar(id===source?T.MathUtils.lerp(size,1,reach):size);
@@ -888,9 +930,14 @@ function makeRoom(renderer){
         p.group.position.copy(slot==='sink'?slots.sink:hand).lerp(origin,reach);
         jet.visible=progress>=.28&&progress<=.72;
         jet.position.copy(mouth).lerp(lip,.5);jet.scale.y=lip.y-mouth.y;
+      }else if(sliding){
+        p.group.position.copy(restingPoint(id,slide));
+        p.group.position.y+=.055;
       }else if(p===receiver)p.group.position.copy(target);
-      else follow(p.group,slot==='hand'?hand:slots[slot]??p.home);
-      const ml=vessel.ml+(source===id?pendingAmount:dest===id?-pendingAmount:0);
+      else follow(p.group,slot==='hand'?hand:restingPoint(id,vessel));
+      const draw=pipId===id&&current.job.action==='aspirateSample';
+      const beforeTip=pipId===id&&t<(draw?.51:.56)?current.job.volume*(draw?1:-1)/1000:0;
+      const ml=vessel.ml+beforeTip+(source===id?pendingAmount:dest===id?-pendingAmount:0);
       if(p.group.rotation.z>.02&&ml>0){
         p.water.visible=false;
         tiltedWater.show(p.group,specs[id],ml);
@@ -1021,7 +1068,7 @@ function makeRoom(renderer){
       lastDeskDay=deskDay;
       deskFace.material.map=deskMaps[deskDay===5?1:0];
     }
-    notes.visible=!current.bookOpen||(j?.action==='bookLift'&&t<.80&&!reduced.matches);
+    notes.visible=!current.free&&(!current.bookOpen||(j?.action==='bookLift'&&t<.80&&!reduced.matches));
     notes.position.copy(bookHome);notes.rotation.set(0,.25,0);
     if(!reduced.matches&&(j?.action==='bookLift'||j?.action==='bookLower')&&t<1){
       const u=j.action==='bookLift'?t:1-t;
@@ -1036,7 +1083,9 @@ function makeRoom(renderer){
     referenceBottle.visible=current.lessonDisplay?.mode==='pipette'&&current.lessonDisplay?.rig!=='branch';
     const atService=current.view==='service'&&!(current.free&&exploring());
     pipette.visible=!((current.view==='calendar'||atService||scanning)&&current.tool?.held);
-    const glassAnimating=drawGlass(now);
+    const movingKit=placement.update(now);
+    wiring.update();
+    const glassAnimating=drawGlass(now,t);
     pipettePose(now,t);
     dockLabel.visible=!current.free;freeDockLabel.visible=!!current.free;
     for(const k of ['control','spike']){
@@ -1103,7 +1152,7 @@ function makeRoom(renderer){
     try{renderer.render(world,camera);}catch(e){crashed=true;updateWalkNav();renderer.domElement.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The 3D view could not start. The controls still work.';by('look-help').hidden=true;window.afterHours?.graphicsFallback();return;}
     if(performance.now()-start>95)slowFrames++;
     if(slowFrames>=2&&!lowered){lowered=true;resize();}
-    if(glassAnimating||(entering||cameraMoving||t<1||scanning||calendarMarking)&&!reduced.matches)frames();
+    if(movingKit||glassAnimating||(entering||cameraMoving||t<1||scanning||calendarMarking)&&!reduced.matches)frames();
   }
   function positionPaper(show,cameraInFlight){
     if(!show||sheet.hidden){
@@ -1148,13 +1197,24 @@ function makeRoom(renderer){
   function positionMarkers(){
     const active=current.markerIds??[],w=stage.clientWidth,h=stage.clientHeight,placed=[];
     const closeToScale=exploring()&&camera.position.distanceTo(instrument.getWorldPosition(V(0,0,0)))<2.85;
+    // Keep floating equipment labels off the glass and its touch margin.
+    const glassAreas=[];
+    if(current.free)for(const [id,v] of Object.entries(current.glass.vessels)){
+      if(v.slot!=='table')continue;
+      const bounds=projectedGlass(pieces[id],camera,{left:0,top:0,width:w,height:h},specs[id].r);
+      if(bounds)glassAreas.push(bounds);
+    }
     const panel=by('pip-controls');
     let keepClear=null;
     if(!panel.hidden){
       const host=stage.getBoundingClientRect(),controls=panel.getBoundingClientRect();
       keepClear={left:controls.left-host.left,top:controls.top-host.top,right:controls.right-host.left,bottom:controls.bottom-host.top};
     }
-    for(const b of by('markers').children){
+    // A relocated timer can sit in front of several instruments. Give its
+    // drag handle priority so collision avoidance doesn't push it into the sky.
+    const buttons=by('markers').children;
+    const relocated=placement.moved('timer');
+    for(const b of relocated?[...buttons].sort((a,b)=>(b.dataset.part==='timer')-(a.dataset.part==='timer')):buttons){
       const id=b.dataset.part,anchor=anchors[id];
       if(!active.includes(id)||!anchor){b.hidden=true;continue;}
       const px=anchor.group.localToWorld(anchor.point.clone()).project(camera);
@@ -1167,6 +1227,7 @@ function makeRoom(renderer){
         const key=id.slice(6);
         const direct=!!pieces[key]||panorama()&&!closeToScale&&!['tap','tare','solidWaste'].includes(key);
         b.classList.toggle('direct',direct);
+        b.toggleAttribute('data-table',isTablePart(id));
         if(direct){
           b.hidden=px.z<-1||px.z>1;
           b.style.left=(px.x+1)*w/2+'px';b.style.top=(1-px.y)*h/2+'px';
@@ -1176,7 +1237,7 @@ function makeRoom(renderer){
       if(id==='calendar'&&(Math.abs(px.x)>1||Math.abs(px.y)>1)){b.hidden=true;continue;}
       if(px.z<-1||px.z>1||!besidePan&&panorama()&&(Math.abs(orbit)>.4||Math.abs(tilt)>.25)&&(Math.abs(px.x)>1.11||Math.abs(px.y)>1.12)){b.hidden=true;continue;}
       b.hidden=false;
-      const x=T.MathUtils.clamp((px.x+1)*w/2,Math.max(40,b.offsetWidth/2+4),w-Math.max(40,b.offsetWidth/2+4));
+      let x=T.MathUtils.clamp((px.x+1)*w/2,Math.max(40,b.offsetWidth/2+4),w-Math.max(40,b.offsetWidth/2+4));
       // Keep the longer Return paper label clear of the numeric display.
       let lift=gear&&panorama()&&!closeToScale?45:14;
       if(id.startsWith('rack:')||id.startsWith('vials:'))lift=25;
@@ -1187,7 +1248,20 @@ function makeRoom(renderer){
       const hw=b.offsetWidth/2,halfH=b.offsetHeight/2;
       if(keepClear&&x+hw>keepClear.left-5&&x-hw<keepClear.right+5&&y+halfH>keepClear.top-5&&y-halfH<keepClear.bottom+5)
         y=Math.max(74,keepClear.top-halfH-8);
-      while(y>100&&placed.some(a=>Math.abs(a.x-x)<a.hw+hw+4&&Math.abs(a.y-y)<35))y-=36;
+      const overlaps=left=>placed.some(a=>Math.abs(a.x-left)<a.hw+hw+4&&Math.abs(a.y-y)<35)||
+        glassAreas.some(({a,b,r})=>left+hw>=Math.min(a.x,b.x)-r-8&&left-hw<=Math.max(a.x,b.x)+r+8&&
+          y+halfH>=b.y-r-6&&y-halfH<=a.y+r+6);
+      // Keep the stand and stock labels out of the feedback strip when
+      // several targets line up in a narrow view.
+      while(y>100&&overlaps(x)){
+        if(current.tool?.held&&(id==='pipette'||id.startsWith('stock:')&&y<165)){
+          const step=hw*2+12;
+          const spot=[x+step,x-step].find(cx=>cx-hw>2&&cx+hw<w-2&&!overlaps(cx)&&
+            (!keepClear||cx+hw<keepClear.left-5||cx-hw>keepClear.right+5||y+halfH<keepClear.top-5));
+          if(spot!==undefined){x=spot;break;}
+        }
+        y-=36;
+      }
       placed.push({x,y,hw});b.style.left=x+'px';b.style.top=y+'px';
     }
   }
@@ -1209,7 +1283,112 @@ function makeRoom(renderer){
   }
   viewEl.addEventListener('webglcontextlost',e=>{e.preventDefault();crashed=true;updateWalkNav();viewEl.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The graphics device paused. Reload to reopen 3D, or continue with the controls.';window.afterHours?.graphicsFallback();});
   const withinTap=(dx,dy)=>walkable()?Math.hypot(dx,dy)<=7:Math.abs(dx)<=6&&Math.abs(dy)<=8;
+  function benchSurface(part){
+    // Use actual surfaces for grabbing. Enlarged tap volumes remain available
+    // to a stationary finger, but empty space between bottles still turns the head.
+    const models=[...Object.values(parts),notes];
+    if(!current.tool?.held)models.push(pipette);
+    const hits=ray.intersectObjects(models,true);
+    for(const hit of hits){
+      let node=hit.object;
+      if(!node.material.visible)continue;
+      while(node.visible&&node.parent!==world)node=node.parent;
+      if(!node.visible)continue;
+      if(node===notes)return null;
+      if(node===pipette)return 'pipette';
+      const id=node.userData.assembly;
+      if(assembly(part)===id&&id!=='stock')return part;
+      const x=node.worldToLocal(hit.point).x;
+      if(id==='stock')return x<-.16?'stock:A':x<.26?'stock:B':'stock:solvent';
+      if(id==='vials')return x<0?'vials:control':'vials:spike';
+      if(id==='rack')return Math.abs(x)<.10?'rack:mix':x<0?'rack:control':'rack:spike';
+      return id;
+    }
+    return null;
+  }
+  function canGrab(){
+    if(!current.free||!walkActive()||current.scan||current.tool?.held||Glassware.held(current.glass))return false;
+    const now=performance.now(),m=current.motion,j=current.job;
+    if(m&&now<m.start+m.duration)return false;
+    return reduced.matches||!j||now>=j.at+({lower:420,mix:670,discard:940,transfer:1000,depositSample:980}[j.action]??0);
+  }
+  function isTablePart(part){
+    return part?.startsWith('glass:')&&current.glass?.vessels[part.slice(6)]?.slot==='table';
+  }
+  function lookAround(dx,dy){
+    if(!looking){
+      looking=true;
+      window.afterHours.setWalking(true);
+    }
+    ({orbit,tilt}=turnHead(orbit,tilt,basePitch,dx,dy));
+    frames();
+  }
+  function clearForGlass(id,p){
+    const r=Glassware.footprint(id);
+    return placement.fitsGlass(p,r)&&Glassware.clearSpot(current.glass,id,p)&&clearLeads(p,r,wiring.leads);
+  }
+  const slideFoot=slideTarget(camera,viewEl,world,clearForGlass);
+  const tablePick=glassPicker(camera,viewEl,world,pieces,specs);
+  const hint=by('bench-placement');
+  let slide=null;
+  const glassInput=bindGlass(viewEl,{
+    pair:pickup,enabled:()=>canGrab()&&!placement.active()&&!panStart&&!!Glassware.at(current.glass,'table'),
+    pick:e=>tablePick(e,current.glass),
+    canUse:id=>canGrab()&&current.glass.vessels[id].slot==='table',
+    look:lookAround,select:id=>window.afterHours.hit('glass:'+id),
+    offer(id,e){
+      // Keep the optional action away from the second tap.
+      const rect=viewEl.getBoundingClientRect();
+      pickButton.style[e.clientX-rect.left>rect.width/2?'left':'right']='12px';
+      pickButton.style[e.clientX-rect.left>rect.width/2?'right':'left']='auto';
+      pickButton.hidden=false;
+      pickButton.onclick=()=>{
+        pickup.cancel();
+        if(canGrab()&&current.glass.vessels[id].slot==='table')window.afterHours.hit('glass:'+id);
+      };
+      clearTimeout(pickTimer);pickTimer=setTimeout(pickup.cancel,3000);
+    },
+    begin(id,e){
+      const origin=current.glass.vessels[id].point;
+      slideFoot.begin(origin,e);
+      slide={id,origin,slot:'table',point:origin,valid:false};
+      stage.classList.add('placing-kit');
+      hint.textContent='Drag to move · Release to set down';hint.hidden=false;
+      frames();
+    },
+    move(id,e){
+      const point=slideFoot.at(id,slide.origin,e);
+      slide.valid=!!point;
+      if(point)slide.point=point;
+      hint.textContent='No space here · Release to return';hint.hidden=!!point;
+      frames();
+    },
+    end(id,commit){
+      const {point,valid}=slide;
+      slide=null;hint.hidden=true;stage.classList.remove('placing-kit');
+      if(commit&&valid)window.afterHours.slideGlass(id,point);
+      frames();
+    }
+  });
+  const placement=mountBench({
+    stage,parts,camera,frames,renderer,reduced,canGrab:()=>!glassInput.active()&&canGrab(),
+    occupied:()=>current.free?Glassware.onTable(current.glass):[],
+    pick:e=>{
+      const part=pointedPart(e);
+      return benchSurface(part);
+    },
+    restore:by('restore-layout'),open:part=>window.afterHours?.hit(part)
+  });
+  placement.sync(current);
+  window.addEventListener('blur',pickup.cancel);
+  document.addEventListener('visibilitychange',pickup.cancel);
+  document.addEventListener('pointerdown',e=>{
+    if(e.target===pickButton)return;
+    if(e.target!==viewEl||panStart||placement.active()||glassInput.active())pickup.cancel();
+  },true);
   const cancelLook=bindContact(viewEl,e=>{
+    if(glassInput.owns(e))return false;
+    if(placement.owns(e)){pickup.cancel();return false;}
     if(current.view==='calendar'||current.deskOpen||current.bookOpen)return false;
     panStart={x:e.clientX,y:e.clientY,orbit};
     dragging=false;
@@ -1217,13 +1396,9 @@ function makeRoom(renderer){
     if(walkable()&&!walkActive())return;
     const dx=e.clientX-panStart.x,dy=e.clientY-panStart.y;
     if(!dragging&&(walkable()?withinTap(dx,dy):Math.abs(dx)<=6))return;
-    dragging=true;
+    pickup.cancel();dragging=true;
     if(walkable()){
-      if(!looking){
-        looking=true;
-        window.afterHours.setWalking(true);
-      }
-      ({orbit,tilt}=turnHead(orbit,tilt,basePitch,dx,dy));
+      lookAround(dx,dy);
       // Consume even the distance past a limit so reversing responds at once.
       panStart.x=e.clientX;panStart.y=e.clientY;
     }else orbit=T.MathUtils.clamp(panStart.orbit+dx/230,-.34,.34);
@@ -1231,13 +1406,55 @@ function makeRoom(renderer){
   },e=>{
     const click=e&&!dragging&&withinTap(e.clientX-panStart.x,e.clientY-panStart.y);
     panStart=null;dragging=false;
-    if(!click)return;
-    const part=pointedPart(e);
+    if(!click||placement.active()||glassInput.active()){pickup.cancel();return;}
+    let part=pointedPart(e);
+    // The handheld barrel may be in front of the stand or another target.
+    // Only the empty stand returns the pipette. Its dial stays usable in hand.
+    if(current.tool?.held&&pipette.visible&&ray.intersectObject(pipette,true).some(
+      it=>it.object.visible&&it.object.material.visible)){
+      window.afterHours.hit('dial:increment');
+      return;
+    }
+    if(current.free){
+      const state=current.glass,held=Glassware.held(state);
+      if(current.tool?.held){
+        const glass=tablePick(e,state);
+        if(glass)part='glass:'+glass;
+        else if(isTablePart(part))part=null;
+      }else if(!held&&isTablePart(part))return;
+      if(state.vessels[held]){
+        const hit=firstContact(ray,world);
+        if(hit?.id&&hit.id===held){pickup.cancel();return;}
+        if(hit?.id&&state.vessels[hit.id].slot==='table'){
+          part='glass:'+hit.id;
+          if(!walkActive()||!current.markerIds.includes(part)){pickup.cancel();return;}
+        }else if(isTablePart(part)){
+          // A larger hitbox may extend behind an occluder or into open air.
+          part=null;
+        }
+        if(hit&&!hit.id&&worktopAt(hit.point)){
+          pickup.cancel();
+          // Cover the default Room reach, without reaching across the whole lab.
+          if(walkActive()&&hit.distance<=5.8&&clearForGlass(held,hit.point))
+            window.afterHours?.placeGlass(hit.point);
+          return;
+        }
+      }
+    }
+    pickup.cancel();
+    // After rearranging, an enlarged tube target may be nearer than a
+    // visible stock bottle. Prefer the actual liquid destination or source.
+    if(current.free&&(current.tool?.held||Glassware.held(current.glass))&&(!part||assembly(part))){
+      const surface=benchSurface(part);
+      if(surface&&(/^(stock:|rack:(control|spike)|vials:|waste$)/.test(surface)||
+          surface==='pipette'&&current.tool?.held))part=surface;
+    }
     if(part)window.afterHours?.hit(part);
   });
   viewEl.addEventListener('keydown',e=>{
     if(e.key!=='Home'||!walkActive())return;
     e.preventDefault();
+    glassInput.cancel();placement.cancel();
     orbit=0;tilt=0;looking=false;walkPosition=null;walkControls.stop();
     window.afterHours?.setWalking(false);
     frames();
@@ -1261,6 +1478,7 @@ function makeRoom(renderer){
     }
     const eligible=intersections.filter(it=>{
       const part=it.object.userData.part;
+      if(current.free&&part==='book')return false;
       if(part==='glass:sink'&&current.markerIds?.includes('glass:drain'))return false;
       if(part.startsWith('glass:'))return !!current.free&&current.markerIds.includes(part);
       if(exploring()&&!current.free&&!current.markerIds.includes(part)&&part!=='dial:increment')return false;
@@ -1269,6 +1487,18 @@ function makeRoom(renderer){
         (!(['branch','design'].includes(current.lessonDisplay?.rig)&&!current.lessonDisplay.paired)||!['rack:spike','vials:spike'].includes(part));
     });
     const hit=eligible[0];
+    // The oversized vial and tube targets can cover a visible clock face.
+    // Respect actual glass in front of it and keep transfer targets generous.
+    if(current.free&&!current.tool?.held&&!Glassware.held(current.glass)&&
+       /^(vials|rack):(control|spike)$/.test(hit?.object.userData.part)&&
+       eligible.some(it=>it.object.userData.part==='timer')){
+      const face=ray.intersectObject(timerFace,false)[0];
+      if(face){
+        const glass=[...Object.values(react),...Object.values(vials)].map(v=>v.body);
+        const obscured=ray.intersectObjects(glass,true).some(it=>it.object.visible&&it.distance<face.distance);
+        if(!obscured)return 'timer';
+      }
+    }
     // A tube's oversized touch volume may extend in front of the parked
     // pipette. Resolve that overlap using the visible surfaces in depth order.
     if(!current.tool?.held&&hit?.object.userData.part.startsWith('rack:')&&
@@ -1303,14 +1533,17 @@ function makeRoom(renderer){
     hovered=next;viewEl.style.cursor=next?'pointer':'';frames();
   }
   viewEl.addEventListener('pointermove',e=>{
-    if(current.free&&!panStart&&e.pointerType==='mouse'){
+    if(current.free&&!panStart&&!glassInput.active()&&e.pointerType==='mouse'){
       const part=pointedPart(e);
       highlight(part?.startsWith('glass:')?part:'');
     }
   });
   viewEl.addEventListener('pointerleave',()=>highlight(''));
   window.addEventListener('after-hours',e=>{
+    if(!e.detail.free||e.detail.glass!==current.glass||e.detail.cameraReset!==current.cameraReset||
+      e.detail.tool?.held||e.detail.scan||Glassware.held(e.detail.glass))glassInput.cancel();
     current=e.detail;
+    placement.sync(current);
     if(hovered&&!current.markerIds?.includes(hovered))highlight('');
     updateWalkNav();
     if(lastView!==current.view||lastReset!==current.cameraReset){
@@ -1320,5 +1553,62 @@ function makeRoom(renderer){
     }
     frames();
   });
+  // Keep the switchable diffusers out of the permanent room batches. The
+  // ceiling underside is at 4.625, with just 39 mm of trim below it.
+  const strips=new T.Group();
+  world.add(strips);
+  function ceilingStrip(x,z,length,tint,spill){
+    const fixture=new T.Group();
+    fixture.position.set(x,4.625,z);
+    strips.add(fixture);
+    box(length,.022,.238,darkSteel,0,-.009,0,fixture,false);
+    box(length-.018,.014,.217,bone,0,-.027,0,fixture,false);
+    box(length-.078,.005,.166,soft,0,-.036,0,fixture,false);
+    const diffuser=flat(tint,{toneMapped:false});
+    plane(length-.096,.148,diffuser,0,-.039,0,fixture).rotation.x=Math.PI/2;
+    // A feathered wash on the ceiling only, using the task lamp's soft map.
+    const wash=flat(0xffffff,{map:shadeGlow,transparent:true,opacity:spill,depthWrite:false,toneMapped:false});
+    const pool=plane(length*1.85,1.55,wash,0,-.004,0,fixture);
+    pool.rotation.x=Math.PI/2;
+    return mode=>{
+      diffuser.color.setHex(mode==='daylight'?0x878896:tint);
+      if(mode==='original')diffuser.color.multiplyScalar(.72);
+      pool.visible=mode!=='daylight';
+      wash.opacity=spill*(mode==='dusk'?1:.6);
+    };
+  }
+  const fixtures=[ceilingStrip(-.23,.61,3.24,0xfff9f2,.55),ceilingStrip(2.48,4.30,2.34,0xe4e1df,.36)];
+  const lighting=by('lab-lighting'),preference='after-hours-lab-lighting';
+  let mode='original',sun;
+  try{mode=lightingMode(localStorage.getItem(preference));}catch{}
+  function applyLighting(){
+    const day=mode==='daylight',dusk=mode==='dusk';
+    for(const set of fixtures)set(mode);
+    if(day&&!sun){sun=buildSunlight();world.add(sun);}
+    if(sun)sun.visible=day;
+    outside.setDaylight(day);
+    // Continue the top of the sky beyond the courtyard plane at steep angles.
+    world.background.setHex(day?0x79a1ca:0x141320);
+    // The existing window light and broad fill do the work. Original
+    // retains its previous room mix. The task lamp is the only shadow caster.
+    ambient.color.setHex(day?0xe0eaf7:dusk?0xe6e4ef:0xc6c7e7);
+    ambient.groundColor.setHex(day?0xa89fa0:dusk?0x918b96:0x77717d);
+    ambient.intensity=day?2.65:dusk?2.32:1.74;
+    fill.color.setHex(day?0xfff6ee:dusk?0xe5e4ed:0xc7c4eb);
+    fill.intensity=day?1.56:dusk?1.48:1.18;
+    key.color.setHex(dusk?0xffead4:0xffe3be);
+    key.intensity=day?27:dusk?39:34;
+    cool.color.setHex(day?0xffedd1:0xbaacdf);
+    cool.intensity=day?26:11;
+    for(const radio of lighting.elements)radio.checked=radio.value===mode;
+    frames();
+  }
+  lighting.addEventListener('change',event=>{
+    mode=lightingMode(event.target.value);
+    try{localStorage.setItem(preference,mode);}catch{}
+    applyLighting();
+  });
+  lighting.disabled=false;
+  applyLighting();
   updateWalkNav();new ResizeObserver(resize).observe(stage);resize();
 }

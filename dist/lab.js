@@ -44,7 +44,7 @@
     }
     if((wide||view==='cabinet')&&source&&!source.ml)ids.push('cabinet');
     for(const [id,v] of Object.entries(glass.vessels)){
-      if(v.slot==='hand'||!wide&&view!==v.slot||tool.held)continue;
+      if(v.slot==='hand'||!wide&&view!==v.slot)continue;
       if(!hand||source?.ml&&v.ml<G.specs[id].capacity)ids.push(id);
     }
     const regular=FreeBenchUI.markers(walking?'room':view,tool,sandbox);
@@ -126,6 +126,7 @@
         markers[id].textContent=buttons[id];markers[id].removeAttribute('aria-label');
       }
     }
+    by('book-in-view').setAttribute('aria-label',inFree?'Open notebook':'Pick up notebook from below the bench');
     walking=false;cameraReset++;
     if(!inFree&&!toCalendar&&parked.terminal){window.labCourse.openTerminal();return;}
     if(!inFree&&!toCalendar&&parked.bookOpen){openBook(parked.tab);return;}
@@ -151,24 +152,38 @@
     motion=null;
     if(part.startsWith('glass:')){
       toolMessage='';
-      if(equipmentMarkers().includes(part))useEquipment(part.slice(6));
+      const id=part.slice(6),v=glass.vessels[id];
+      if(!equipmentMarkers().includes(part))return;
+      if(tool.held&&v){
+        station='';
+        settleWater();
+        const name=G.specs[id].name.split(' · ')[0],q=tool.load?.volume??tool.volume;
+        const result=F.pipetteGlass(sandbox,tool,glass,id);
+        if(result){
+          const {draw:pull,load}=result;
+          toolJob(pull?'aspirateSample':'transfer',{glassId:id,volume:q,reagent:load.reagent});
+          toolMessage=pull?load.source+' · '+q+' μL loaded':name+' · '+G.volume(v)+' μL total';
+        }else if(tool.load)toolMessage='Not enough room · '+q+' μL left in tip.';
+        else toolMessage=v.ml?name+' only holds '+G.volume(v)+' μL.':name+' is empty.';
+        draw();
+      }else useEquipment(id);
       return;
     }
     const hand=G.held(glass);
     if(part==='pipette'&&hand)return;
     if(glass.vessels[hand]?.ml&&/^(rack:(control|spike)|vials:(control|spike)|waste)$/.test(part)){
-      const amount=G.pour(glass,part,(id,ul)=>F.addWater(sandbox,id,ul));
+      const liquid=glass.vessels[hand].solution?.source??'water';
+      const amount=G.pour(glass,part,(id,ul,load)=>F.addLiquid(sandbox,id,ul,load));
       if(part==='waste'&&sandbox.waste===F.capacity.waste){
         toolMessage=glass.vessels[hand].ml?'Waste jar full · Excess retained.':'Waste jar full.';
         if(!amount)panelOpen('waste');
       }else if(!amount)toolMessage=glass.vessels[hand].ml<.001?'Less than 1 μL left.':'No room for another μL.';
-      else toolMessage=Math.round(amount*1000)+' μL of water added';
+      else toolMessage=Math.round(amount*1000)+' μL of '+liquid+' added';
       return animateEquipment(hand,part,amount);
     }
     if(part==='desk'||part==='stock:ref')return;
     if(part==='calendar'){switchMode('guided',true);return;}
     const [zone,key]=part.split(':');
-    if(zone==='book'){openBook('free');return;}
     if(zone==='dial'){turnDial(10);return;}
     feedback='';toolMessage='';
     if(zone==='pipette'){
@@ -254,7 +269,7 @@
     }else if(op==='free-wait'){
       const value=Number(by('station').querySelector('[data-free-step]')?.value);
       const ticks=Math.round(value*100),from=sandbox.clock;
-      if(Number.isFinite(value)&&Math.abs(ticks-value*100)<1e-7&&F.advance(sandbox,tool,ticks)){
+      if(Number.isFinite(value)&&Math.abs(ticks-value*100)<1e-7&&F.advance(sandbox,tool,ticks,glass)){
         freeStep=value;toolJob('wait',{from,to:sandbox.clock});
       }else{
         const input=by('station').querySelector('[data-free-step]');
@@ -333,10 +348,14 @@
     const weight='Balance · '+G.reading(glass).toFixed(1)+' g';
     markers['glass:tare'].setAttribute('aria-description',weight);
 
+    for(const [id,v] of Object.entries(glass.vessels)){
+      const marker=markers['glass:'+id];
+      marker.textContent=v.slot==='table'?G.specs[id].name.split(' · ')[0]+' · '+G.specs[id].capacity+' mL':buttons['glass:'+id];
+    }
     const carried=glass.vessels[held];
     if(carried?.ml){
       for(const [id,label] of Object.entries(freeLabel)){
-        if(id.startsWith('rack:')||id.startsWith('vials:'))markers[id].setAttribute('aria-label','Pour water into '+label);
+        if(id.startsWith('rack:')||id.startsWith('vials:'))markers[id].setAttribute('aria-label','Pour into '+label);
       }
     }else for(const id of Object.keys(freeLabel))markers[id].removeAttribute('aria-label');
     const status=by('equipment-status');
@@ -345,10 +364,12 @@
       const spec=G.specs[held];
       const volume=carried.ml>0&&carried.ml<.001?'<0.001':Number(carried.ml.toFixed(3));
       items.push(spec.name.split(' · ')[0]+' · '+volume+' / '+spec.capacity+' mL');
+      if(carried.solution)items.push(carried.solution.source);
     }else if(held==='scoop')items.push('Scoop · '+glass.dose.toFixed(1)+' g');
     else if(held==='paper')items.push(glass.solid?'Paper · '+glass.solid.toFixed(1)+' g':'Weighing paper');
     status.hidden=!items.length||bookOpen;
     status.textContent=items.join('   /   ');
+    syncStand();
     for(const [id,b] of Object.entries(markers)){
       if(freeLabel[id])b.textContent=freeLabel[id];
       b.setAttribute('aria-pressed',String(id===station));
@@ -377,6 +398,8 @@
   const emit=()=>window.dispatchEvent(new CustomEvent('after-hours',{detail:picture()}));
   function ids(){
     const active=benchIds(view);
+    if(tool.held&&!probeScan&&!deskOpen&&!bookOpen&&replayTarget===null&&
+      !['calendar','window','service'].includes(view)&&!active.includes('pipette'))active.push('pipette');
     // Stepping away from a close-up restores the current lesson's room
     // targets without moving the camera or rebuilding an open panel.
     if(!walking||view==='room'||view==='service')return active;
@@ -497,6 +520,12 @@
     first()&&!one.dosed(s)?'Advance to 5.00 min. Both tubes start with the same A concentration.':
     'Simulation time advances only when you press Advance.';
   function screen(name,copy,fields){
+    if(inFree&&station==='timer'&&!by('stage').classList.contains('no-3d')){
+      if(!tool.held&&!G.held(glass)){
+        copy+=' Drag the timer to move it.';
+        fields+='<button type="button" data-timer="reset">Reset position</button>';
+      }else copy+=' Set down the held item to move the timer.';
+    }
     return '<div class="station-head"><h2>'+name+'</h2>'+button('Close','dismiss','',{class:'dismiss'})+'</div>'+fields+(copy?'<p>'+copy+'</p>':'')+(feedback?'<p role="status">'+feedback+'</p>':'');
   }
   function readings(p){
@@ -884,6 +913,7 @@
     by('tool-feedback').textContent=show;by('tool-feedback').hidden=!show||bookOpen||!!probeScan||view==='window'||view==='service'||!!station;
 
     const active=ids();
+    syncStand();
     for(const [id,b] of Object.entries(markers)){
       if(id==='rack:control'||id==='vials:control'){
         const named=pipetteLesson&&!LessonBench.branchDay()?{'rack:control':'Reaction tube','vials:control':'Probe vial'}[id]:
@@ -942,6 +972,13 @@
     },ref.duration);
   }
   function hit(part){
+    if(part==='pipette'&&tool.held){
+      if(bookOpen||probeScan||deskOpen||replayTarget!==null||(!inFree&&!ids().includes('pipette')))return;
+      station='';feedback='';
+      if(tool.load)toolMessage=tool.load.volume+' μL in tip · Dispense or empty into waste first.';
+      else{AfterRun.setDown(tool);toolMessage='';toolJob('lower');}
+      return draw();
+    }
     if(inFree){if(!bookOpen&&!probeScan)freeHit(part);return;}
     if(part==='desk'&&!bookOpen){openDesk();return;}
     if(bookOpen||probeScan||view==='service'&&part!=='calendar')return;
@@ -1137,6 +1174,11 @@
     const b=document.createElement('button');b.type='button';b.className='marker';b.textContent=name;b.dataset.part=id;b.hidden=true;
     b.onclick=()=>hit(id);by('markers').append(b);return [id,b];
   }));
+  function syncStand(){
+    const stand=markers.pipette;
+    stand.textContent=tool.held?'Stand':buttons.pipette;
+    stand.setAttribute('aria-label',tool.held?'Stand · Return pipette':buttons.pipette);
+  }
   const expand=()=>{
     LabSound.stopContact();
     const on=by('viewport').classList.toggle('is-expanded');
@@ -1183,6 +1225,10 @@
   };
   by('free-pipette-volume').oninput=e=>{if(inFree&&tool.held&&!tool.load&&F.isVolume(Number(e.target.value))){const volume=Number(e.target.value),direction=Math.sign(volume-tool.volume);tool.volume=volume;if(direction)toolJob('dial',{direction});syncFreeDial();emit();}};
   by('free-pipette-volume').onblur=e=>{if(inFree&&!F.isVolume(Number(e.target.value)))e.target.value=String(tool.volume);};
+  by('station').addEventListener('input',e=>{
+    if(inFree&&e.target.matches('[data-free-step]')&&e.target.value&&e.target.validity.valid)
+      freeStep=e.target.valueAsNumber;
+  });
   by('free-observations').oninput=e=>{if(inFree)sandbox.observations=e.target.value;};
   by('set-pipette').onclick=()=>{
     if(inFree){freeOperate('dropTool');return;}
@@ -1287,6 +1333,19 @@
     else viewTo(b.dataset.view);
   });
   window.afterHours={settleWater,
+    slideGlass(id,point){
+      if(!inFree||bookOpen||probeScan||tool.held||!G.slide(glass,id,point))return;
+      LabSound.play('glass-rest');
+      draw();
+    },
+    placeGlass(point){
+      if(!inFree||bookOpen||probeScan||tool.held||motion&&performance.now()<motion.start+motion.duration)return;
+      settleWater();
+      if(!G.place(glass,G.held(glass),point))return;
+      motion=null;station='';toolMessage='';
+      LabSound.play('glass-rest',reduced()?0:.21);
+      draw();
+    },
     setWalking(on){
       if(inFree&&!on)LabSound.stopContact();
       if(walking===on)return;

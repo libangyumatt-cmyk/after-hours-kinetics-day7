@@ -5,7 +5,7 @@ export const courtyardWindow={x:-2.25,z:-2.72,bottom:1.36,top:3.86,width:3.5};
 // The window opens onto a separate exterior scene. Buildings, roofs, mullions,
 // trees and street furniture have depth in world coordinates; only the sky is a gradient.
 export function buildExterior(){
-  const outside=new T.Group();outside.name='Irvine-inspired night courtyard';
+  const outside=new T.Group();outside.name='Irvine-inspired courtyard';
   // Put the courtyard one step below the lab floor, with the taller facades
   // visible between the lamp and the edge of the right pane.
   outside.position.set(1.2,1.52,2);
@@ -47,6 +47,19 @@ export function buildExterior(){
     add(x,-1.77+h/2,z,.09,h,.09,'#422f3f',.1);
     for(let j=0;j<4;j++)canopy.push({x:x+(rnd()-.50)*.75,y:-1.29+h+(rnd()-.45)*.80,z:z+(rnd()-.5)*.62,w:.42+rnd()*.46,h:.59+rnd()*.46,d:.42+rnd()*.33,c:['#343342','#42404c','#373649','#45404f'][j],r:rnd()*3});
   }
+  // The facades and the trees use unlit instance colours. Keep the original
+  // palette intact so switching back doesn't progressively change the tones.
+  const sunlit={
+    '#343346':'#939591','#49455a':'#aea9a4','#736375':'#c4bba9','#71647a':'#c4bba9',
+    '#686071':'#aea69e','#69647a':'#b1a998','#363044':'#606674','#6c5967':'#868186',
+    '#ddba9a':'#d8d0c0','#d6c1bd':'#d8d0c0','#6f5762':'#a4a093','#65627f':'#999994',
+    '#252840':'#a8a2a0','#30324b':'#aeafbb','#3e3b55':'#b8afa3','#494458':'#b6a7a3',
+    '#3e405b':'#a3a7b1','#292d44':'#9797a3','#4f4a60':'#b9bdc1','#65576a':'#d8c9ba',
+    '#37364d':'#878997','#e5bea1':'#a3bcca','#908299':'#879cac','#282b42':'#748092',
+    '#252a40':'#65758a','#422f3f':'#675a56','#343342':'#62766a','#42404c':'#809277',
+    '#373649':'#778876','#45404f':'#939d7c'
+  };
+  const palettes=[];
   function instances(geom,parts){
     const material=new T.MeshBasicMaterial({color:0xffffff,fog:false});
     const mesh=new T.InstancedMesh(geom,material,parts.length),cube=new T.Object3D();
@@ -55,16 +68,43 @@ export function buildExterior(){
       cube.position.set(x,y,z);cube.scale.set(w,h,d);cube.rotation.set(0,r,0);cube.updateMatrix();
       mesh.setMatrixAt(i,cube.matrix);mesh.setColorAt(i,new T.Color(c));
     }
+    let day;
+    const night=mesh.instanceColor.array.slice();
+    palettes.push(enabled=>{
+      if(enabled&&!day){
+        day=new Float32Array(night.length);
+        const colour=new T.Color();
+        parts.forEach(({c,z},i)=>{
+          // A little aerial perspective keeps distant rooflines distinct.
+          colour.set(sunlit[c]??c).lerp(haze,T.MathUtils.clamp((-z-12)*.023,0,.38)).toArray(day,i*3);
+        });
+      }
+      mesh.instanceColor.array.set(enabled?day:night);
+      mesh.instanceColor.needsUpdate=true;
+    });
     mesh.computeBoundingSphere();outside.add(mesh);
   }
   instances(new T.BoxGeometry(1,1,1),masses);
   instances(new T.IcosahedronGeometry(1,1),canopy);
-  const sky=document.createElement('canvas');sky.width=128;sky.height=256;
-  const ctx=sky.getContext('2d'),color=ctx.createLinearGradient(0,0,0,256);
-  color.addColorStop(0,'#1b203a');color.addColorStop(.46,'#3c3c57');color.addColorStop(.72,'#73647b');color.addColorStop(1,'#373247');
-  ctx.fillStyle=color;ctx.fillRect(0,0,128,256);
-  const map=new T.CanvasTexture(sky);map.colorSpace=T.SRGBColorSpace;
-  const gradient=new T.Mesh(new T.PlaneGeometry(115,37),new T.MeshBasicMaterial({map,fog:false,toneMapped:false}));
+  const haze=new T.Color(0xcbd5e0);
+  function skyMap(stops){
+    const sky=document.createElement('canvas');sky.width=128;sky.height=256;
+    const ctx=sky.getContext('2d'),color=ctx.createLinearGradient(0,0,0,256);
+    for(const [position,tint] of stops)color.addColorStop(position,tint);
+    ctx.fillStyle=color;ctx.fillRect(0,0,128,256);
+    const map=new T.CanvasTexture(sky);map.colorSpace=T.SRGBColorSpace;
+    return map;
+  }
+  const nightSky=skyMap([[0,'#1b203a'],[.46,'#3c3c57'],[.72,'#73647b'],[1,'#373247']]);
+  const gradient=new T.Mesh(new T.PlaneGeometry(115,37),new T.MeshBasicMaterial({map:nightSky,fog:false,toneMapped:false}));
   gradient.position.set(0,8.8,-41);outside.add(gradient);
+  let isDay=false,daySky;
+  outside.setDaylight=enabled=>{
+    if(enabled===isDay)return;
+    isDay=enabled;
+    if(enabled)daySky??=skyMap([[0,'#79a1ca'],[.37,'#a6c5e0'],[.64,'#ebe3d8'],[1,'#b8c4d3']]);
+    gradient.material.map=enabled?daySky:nightSky;
+    for(const apply of palettes)apply(enabled);
+  };
   return outside;
 }

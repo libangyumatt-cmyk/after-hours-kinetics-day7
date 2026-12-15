@@ -119,3 +119,39 @@
     max-height:clamp(88px,calc(100% - var(--panel-top) - 264px),33%);
   }
 }
+
+/* Keep the same control, capture and timer form throughout a drag. */
+[data-free="yes"] .marker[aria-description]:not([data-part^="glass:"]){touch-action:none;cursor:grab;user-select:none;-webkit-touch-callout:none}
+.stage.placing-kit :is(#markers,#station){opacity:0;pointer-events:none}
+.stage.placing-kit .marker{pointer-events:none}
+.stage.placing-kit canvas{cursor:grabbing!important}
+#station:has([data-timer]):not([hidden]){
+  display:grid;grid-template-columns:1fr auto;align-items:center;width:312px;
+}
+#station:has([data-timer]) > :is(.station-head,.row,p){grid-column:1/-1}
+#station:has([data-timer]) .instrument-digits{margin:0;font-size:clamp(1.6rem,3vw,2rem)}
+#station [data-timer="reset"]{
+  grid-area:2/2;min-height:39px;border-color:transparent;background:transparent;
+  color:var(--plum);font-size:.78rem;padding-inline:5px;
+}
+#bench-placement{
+  position:absolute;z-index:3;top:max(62px,calc(env(safe-area-inset-top) + 52px));
+  left:50%;transform:translateX(-50%);pointer-events:none;
+  width:max-content;max-width:calc(100% - 16px);padding:8px 12px;
+  background:#1d1928ed;color:#ffd5bc;border:1px solid #937175;border-radius:9px;font-size:.85rem;
+}
+
+.bench-footer:has(#restore-layout:not([hidden])){flex-wrap:wrap;gap:6px}
+
+[data-free="yes"] #book-in-view{
+  display:inline-flex;align-self:flex-end;align-items:center;margin-left:auto;
+  min-height:39px;white-space:nowrap;
+}
+
+[data-free="yes"] .stage:not(.no-3d) .marker.direct[data-table]{pointer-events:none}
+[data-free="yes"] .stage canvas{touch-action:none;-webkit-touch-callout:none;user-select:none}
+
+#pick-glass{
+  position:absolute;top:max(62px,calc(env(safe-area-inset-top) + 52px));z-index:4;
+  min-height:44px;background:#292333ed;color:#e5d4ec;touch-action:manipulation;
+}
