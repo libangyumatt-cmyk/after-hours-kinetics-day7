@@ -18,13 +18,13 @@ const LabCourseCore=(()=>{
      notes:['Both candidates allow A ⇌ B. Either can ultimately make more C from added B, but the time course differs depending on which state feeds C directly.','The physical bench uses your own stock volumes and records aspiration, deposition, quench, and readout separately. The original worksheet keeps the controlled prediction exercise available.']},
     {id:8,file:'stress.html',short:'Model Check',title:'The Better Model Can Still Be Wrong',goal:'Check if either candidate predicts a different intervention.',task:'Add 200 μL solvent to Control and 200 μL B stock to B+. Mix, choose a time and transfer 50 μL from each tube to its own vial. Scan both at the C probe.',
      notes:['Both models have A ⇌ B. Only B feeds C in I, only A in II. 200 μL of 2.00 stock in a final 1 mL adds 0.400 in arbitrary units. Compare the difference in C across each pair. Use one or two B trials to lock predictions for a fresh A spike.','Compare the simulated A-spike mean to both prediction intervals. A failure is evidence to reconsider the candidate set, not permission to tune it on the held-out data and claim a pass.']},
-    {id:9,file:'snar.html',short:'SNAr Data',title:'Is the Amine Just a Reactant?',goal:'Test two rate laws against held-out reaction data.',task:'Select each feed mark on the timer. Slide to its last timestamp, then tap the probe to retrieve the published trace.',
-     notes:['Replay the C1_E1 archive. The probe retrieves published SNAr measurements, without simulating a new reaction. The four numbered stages are successive dosing periods in one vessel, not four elementary reaction steps.','The models are fit on stages 1 and 2 and tested against stages 3 and 4 without refitting. Compare how each follows the observed concentration, but do not treat a better fit as proof of a unique mechanism.']}
+    {id:9,file:'snar.html',short:'SNAr Data',title:'Is the Amine Just a Reactant?',goal:'Test two rate laws against held-out reaction data.',task:'Advance the timer to the end of stage 2. Transfer 50 μL from C1_E1 to vial S2 and scan. Lock the predictions, then repeat with vial S3 after the phenol feed.',
+     notes:['Follow one vessel through four feeds. You replay two endpoints. Reveal the remaining records in Results. The pipette is a teaching aid. The original study used in-situ IR calibrated against HPLC.','The models are fit on stages 1 and 2 and tested against stages 3 and 4 without refitting. Compare how each follows the observed concentration, but do not treat a better fit as proof of a unique mechanism.']}
   ];
   const instruments=['room','prep','rack','vials','probe'];
   const desk=['room','desk'];
   const dayViews={1:instruments,2:desk,3:instruments,4:instruments,5:desk,
-    6:instruments,7:instruments,8:instruments,9:['room','rack','probe']};
+    6:instruments,7:instruments,8:instruments,9:['room','rack','vials','probe']};
   function cameraViews(day,{free=false,overlay=false}={}){
     return free||overlay?[]:dayViews[day]??[];
   }

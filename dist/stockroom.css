@@ -1,0 +1,27 @@
+/* The controls belong to the passage, leaving the canvas and left thumb free. */
+#reagent-door,#aisle-tools,#aisle-item{position:absolute;z-index:5;font-size:.82rem}
+#reagent-door,#aisle-tools button,#aisle-item button{min-height:44px;touch-action:manipulation;background:#262232ef;border:1px solid #8c7f9a;color:#f3e8f9;padding:6px 12px}
+#reagent-door{transform:translate(-50%,-50%);letter-spacing:.02em}
+#reagent-door[data-away]:not(:focus-visible){clip-path:inset(50%);width:1px;height:1px;min-height:0;padding:0;overflow:hidden;pointer-events:none}
+#reagent-door[data-away]{left:50%!important;top:25%!important}
+#aisle-tools{left:max(11px,env(safe-area-inset-left));top:max(11px,env(safe-area-inset-top));display:flex;gap:6px}
+#aisle-find[aria-expanded=true],#aisle-item button{background:#dcc9f0;color:#2d2633}
+#aisle-item{right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;background:#211d2eed;border:1px solid #796f88;padding:5px 6px 5px 13px;border-radius:10px;max-width:calc(100% - 194px)}
+#aisle-name{color:#f5eddc;overflow-wrap:anywhere}
+#aisle-index{position:absolute;top:50px;width:min(260px,calc(100vw - 56px));padding:8px 9px;background:#211f2dfc;border:1px solid #736781;border-radius:10px;box-shadow:0 8px 18px #15131b69}
+#aisle-query{display:block;font-size:16px;box-sizing:border-box;width:100%;padding:9px 8px;color:#fff8ef;background:#393549;border:1px solid #70647c;border-radius:5px}
+#aisle-query::placeholder{color:#c9becd}
+#aisle-results{max-height:min(210px,32svh);overflow:auto;overscroll-behavior:contain;color:#c0b6ce;margin-top:5px}
+#aisle-results button{display:block;text-align:left;background:transparent;width:100%;border:none;border-radius:0;border-bottom:1px solid #494455;padding:8px 5px}
+#aisle-results span{font:700 .78rem var(--mono);color:#d8b9eb;display:inline-block;margin-right:13px}
+#aisle-results button:hover{background:#41374e}
+.viewport:is([data-stockroom],[data-reagent]) :is(#markers,#equipment-status,#glass-tools,#pick-glass,#station,#probe-modes,#tool-feedback,.look-help,#book-in-view,#guide-invite){display:none!important}
+.viewport[data-stockroom] :is(#wall-calendar,.viewport-top>span,#walk-toggle){display:none!important}
+.viewport[data-stockroom] .view-actions{width:auto;margin-left:auto;justify-content:flex-end}
+@media(max-width:655px){
+  #aisle-item{flex-direction:column;gap:4px;padding:6px 8px;text-align:center;font-size:.76rem;max-width:calc(100% - 182px)}
+  #aisle-item button{width:100%}
+  #aisle-tools button{padding-inline:9px}
+  .viewport[data-stockroom] #expand span{display:none}
+}
+@media(max-height:460px){#aisle-results{max-height:28svh}}

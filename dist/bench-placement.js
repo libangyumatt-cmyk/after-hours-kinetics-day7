@@ -39,13 +39,14 @@ export function firstContact(ray,world,ignore){
     if(!obj.isMesh)continue;
     const mat=Array.isArray(obj.material)?obj.material[hit.face.materialIndex]:obj.material;
     if(!mat?.visible||mat.opacity===0)continue;
-    let node=obj,id,kit;
+    let node=obj,id,kit,reagent;
     while(node&&node.visible&&node!==ignore){
       if(node.userData.assembly)kit=node.userData.assembly;
       if(node.userData.vessel)id=node.userData.vessel;
+      if(node.userData.reagent)reagent=node.userData.reagent;
       node=node.parent;
     }
-    if(!node&&(!ignore||id!==ignore&&kit!==ignore))return {id,kit,point:hit.point,distance:hit.distance};
+    if(!node&&(!ignore||id!==ignore&&kit!==ignore))return {id,kit,reagent,point:hit.point,distance:hit.distance};
   }
   return null;
 }

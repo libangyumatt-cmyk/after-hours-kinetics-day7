@@ -326,3 +326,25 @@ test('equipment movement and shelf contact respect the master, mute, Guided and 
   h.scene({free:null});
   assert.ok(!h.audio.play('kit-move')&&!h.audio.play('kit-shelf'));
 });
+
+test('calendar leaf has one short original paper voice on the master bus',async()=>{
+  const h=soundHarness(null);h.scene({view:'calendar',free:null});
+  h.gesture('touchend');await new Promise(resolve=>setImmediate(resolve));
+  const n=h.sources.length;
+  assert.ok(h.audio.turnPage());
+  assert.equal(h.sources.length,n+1);
+  const src=h.sources.at(-1),fx=src.output.output;
+  assert.equal(fx.gain.value,.59);
+  const data=src.buffer.getChannelData(0);
+  assert.ok(data.length/src.buffer.sampleRate<.4);
+  assert.ok(Math.abs(data[0])+Math.abs(data.at(-1))<1e-6);
+  const rms=Math.sqrt(data.reduce((sum,x)=>sum+x*x,0)/data.length)*.59;
+  assert.ok(rms>.001&&rms<.004);
+  assert.ok(Math.max(...data.map(Math.abs))*.59<.03);
+  const slider=h.elements['lab-volume'];
+  slider.value='30';slider.dispatchEvent(new Event('input'));
+  assert.equal(fx.output.gain.target,.3);
+  slider.value='0';slider.dispatchEvent(new Event('input'));assert.equal(h.audio.turnPage(),false);
+  slider.value='60';slider.dispatchEvent(new Event('input'));h.toggle();
+  assert.equal(h.audio.turnPage(),false);assert.equal(h.sources.length,n+1);
+});

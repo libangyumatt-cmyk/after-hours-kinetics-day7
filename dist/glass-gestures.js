@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {bindContact} from './lab-walk.js?v=83';
-import {firstContact,projectedFoot,worktopAt} from './bench-placement.js?v=110';
+import {firstContact,projectedFoot,worktopAt} from './bench-placement.js?v=122';
 
 // Lock a visible vessel on press. A narrow cylinder may be much smaller
 // than a fingertip. Prefer the real mesh, then a visible nearby centreline.
@@ -36,6 +36,7 @@ export function glassPicker(camera,canvas,world,pieces,specs){
       return firstContact(ray,world,sash);
     }
     const hit=contact(point);
+    if(hit?.reagent)return null;
     if(hit?.id)return near.some(p=>p.id===hit.id)?hit.id:null;
     // Never steal a press on a foreground device or grab through a wall.
 

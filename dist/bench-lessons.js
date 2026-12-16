@@ -8,7 +8,10 @@ const LessonBench=(()=>{
   let deskDraft={},folioIndex=0,folioBack=false,inkLedger=new Set(),lastPaper='',folioToken=0,folioMoving=false;
   let sheetStarts=[null],savedSheets=[],layout=null,parked=null,leafFlight=null,ticketFlip=null;
   const onDesk=()=>DeskSheets.supports(day);
+  let frame=null,elapsed=0,lastTick=null;
   function reset(id){
+    if(frame!==null)cancelAnimationFrame(frame);
+    frame=lastTick=null;elapsed=0;
     if(ticketFlip){ticketFlip.onfinish=null;ticketFlip.cancel();ticketFlip=null;}
     day=Number(id);
     lesson=factories[day]?.(day);
@@ -51,29 +54,22 @@ const LessonBench=(()=>{
   function bonusHit(part){
     const api=window.afterHours,p=lesson.info();
     if(submitted){api.courseBook('results');return true;}
-    if(day===8&&part==='dial:increment')return false;
+    if(part==='dial:increment')return false;
     window.labCourse.startBonus();
-    if(day===8){
-      if(p.volume&&fluidParts.includes(part))api.lessonTool(part);
-      else if(p.stage==='mix'&&part==='rack:mix')api.designInstrument('rack',()=>act('mix'));
+    if(p.volume&&fluidParts.includes(part))api.lessonTool(part);
+    else if(day===8){
+      if(p.stage==='mix'&&part==='rack:mix')api.designInstrument('rack',()=>act('mix'));
       else if(p.stage==='time'&&part==='timer')api.lessonStation('timer');
       else if(p.stage==='read'&&part==='probe')api.lessonScan(()=>{act('read');api.courseBook('results');});
       else if(p.stage==='review'||p.stage==='complete')api.courseBook('results');
-    }else if(part==='timer')api.lessonStation('timer');
-    else if(part==='probe'&&p.stage==='retrieve'){
-      api.designInstrument('probe',()=>{
-        act('retrieve');
-        if(lesson.ready()){
-          result=lesson.summary();submitted=true;
-          window.labCourse.finish(day,result,lesson.figures());
-        }
+    }else if(p.stage==='seek'&&(part==='timer'||part==='feed:'+(p.index+1)))api.lessonStation('timer');
+    else if(part==='probe'&&p.stage==='read'){
+      api.lessonScan(()=>{
+        if(!act('read'))return;
         api.courseBook('results');
       });
-    }else if(part.startsWith('feed:')&&p.stage==='feed')openFeed(part.replace(':','-'));
+    }
     return true;
-  }
-  function openFeed(action){
-    if(act(action))window.afterHours.lessonStation('timer');
   }
   function hit(part){
     if(bonusDay())return bonusHit(part);
@@ -172,7 +168,7 @@ const LessonBench=(()=>{
     by('shortcuts').innerHTML=Object.keys(names).map(key=>go(key)).join('')+rig+'<button data-bench-book>Notebook</button>';
   }
   function transfer(part,tool){
-    if(!pipetteInfo()||submitted||day===9)return null;
+    if(!pipetteInfo()||submitted)return null;
     const change=lesson.transfer(part,tool);
     if(change?.note&&change.job)history.push(change.note);
     return change;
@@ -228,12 +224,41 @@ const LessonBench=(()=>{
     }
     by('bench-measurements-body').replaceChildren(fragment);
   }
+  // Keep one playback clock per run. Closing the book or changing leaf
+  // pauses it. A redraw may replace the SVG but never restarts the clock.
+  function resumeArchive(){
+    if(day!==9||lesson.info().stage!=='revealing'||frame!==null)return;
+    const run=lesson;
+    function tick(now){
+      frame=null;
+      if(run!==lesson||run.ready())return;
+      const page=by('page-results'),dots=page.querySelector('[data-archive-dots]');
+      if(!dots||!page.getClientRects().length||by('held-book').classList.contains('is-lowering')){
+        lastTick=null;
+        return;
+      }
+      if(lastTick!==null)elapsed+=now-lastTick;
+      lastTick=now;
+      run.advance(reducedMotion.matches?1:elapsed/1950);
+      if(!run.ready()){
+        dots.innerHTML=BonusUI.archiveDots(run);
+        frame=requestAnimationFrame(tick);
+        return;
+      }
+      submitted=true;result=run.summary();
+      window.labCourse.finish(day,result,run.figures());
+      if(document.activeElement===document.body)page.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    }
+    if(reducedMotion.matches)tick(performance.now());
+    else frame=requestAnimationFrame(tick);
+  }
   function notebook(){
     for(const name of ['plan','results'])document.querySelector('[data-tab="'+name+'"]').hidden=!plannedDay();
     if(bonusDay()){
       document.querySelector('[data-tab="results"]').hidden=false;
       const page=by('page-results'),html=day===8?BonusUI.checkReport(lesson):BonusUI.archiveReport(lesson);
       if(page._content!==html){page._content=html;page.innerHTML=html;}
+      resumeArchive();
     }else if(plannedDay()){
       const plan=by('page-plan'), html=lesson.planPage();
       if(plan._content!==html){plan._content=html;plan.innerHTML=html;}
@@ -608,7 +633,8 @@ const LessonBench=(()=>{
       const action=d.bonus,api=window.afterHours;
       if(action==='bench')api.closeCourseBook();
       else if(action==='interpret')api.courseBook('conclusion');
-      else if(day===9&&action.startsWith('feed-'))openFeed(action);
+      else if(day===9&&action==='reveal')act(action);
+      else if(day===9&&action==='freeze'&&act(action))api.closeCourseBook();
       else if(day===8&&action.startsWith('time-'))api.designInstrument('rack',()=>act(action));
       else if(day===8&&['freeze','repeat'].includes(action)&&act(action)){
         if(action==='repeat')api.closeCourseBook();
@@ -657,9 +683,9 @@ const LessonBench=(()=>{
     window.afterHours.previewTrace();
   });
   by('station').addEventListener('change',event=>{
-    if(day!==9||event.target.id!=='feed-time'||lesson.info().stage!=='retrieve')return;
-    const api=window.afterHours;
-    api.designInstrument('probe',()=>api.designStatus('Aligned · tap the probe for the published trace.'));
+    if(day!==9||event.target.id!=='feed-time'||lesson.info().stage!=='seek')return;
+    const e=lesson.evidence();
+    if(e.cursor===e.end&&event.target.valueAsNumber===e.end)window.afterHours.designInstrument('rack',()=>act('align'));
   });
-  return {act,bonusDay,bonusTargets:tool=>lesson.targets(tool),onDesk,submitted:()=>submitted,paper,closePaper,replayDesk,replayState:()=>lesson?.replayState?.(),active:()=>!!lesson,started:()=>!!history.length,reset,hit,station,guided,notebook,display,pipetteInfo,designDay,branchDay,plannedDay,transfer,recordWaste};
+  return {act,bonusDay,resumeArchive,bonusTargets:tool=>lesson.targets(tool),onDesk,submitted:()=>submitted,paper,closePaper,replayDesk,replayState:()=>lesson?.replayState?.(),active:()=>!!lesson,started:()=>!!history.length,reset,hit,station,guided,notebook,display,pipetteInfo,designDay,branchDay,plannedDay,transfer,recordWaste};
 })();

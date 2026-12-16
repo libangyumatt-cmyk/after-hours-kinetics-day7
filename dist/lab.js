@@ -664,6 +664,8 @@
   const first=()=>!!s.dayOne, probeName=()=>first()?'A probe':'C probe';
   const picture=()=>{
     if(inFree)return freePicture();
+    if(view==='vis')return {view,cameraReset,course:window.labCourse.snapshot(),clock:0,job,bookOpen,
+      markerIds:[],tool:{held:false,volume:VisLab.run.tool.volume},tubes:{control:null,spike:null},bases:{},removed:{},waste:0};
     const lessonDisplay=LessonBench.display(), pipetteRig=lessonDisplay?.mode==='pipette';
     const course=window.labCourse?.snapshot()??null;
     const cue=GuidedCues.next({day:course?.day,guided:guided(),replaying:replayTarget!==null,scan:probeScan,view,
@@ -1142,10 +1144,22 @@
     tick(performance.now());
   }
   function draw(){
+    const vis=!inFree&&view==='vis';
+    VisLab.display(vis,bookOpen);
     if(inFree){drawFree();return;}
     by('viewport').dataset.free='no';
     by('free-strip-title').hidden=by('free-pipette-field').hidden=true;
     modes.forEach(b=>{b.checked=b.value==='guided';b.disabled=!!probeScan;});
+    if(vis){
+      window.labCourse.calendarView(false);
+      const v=by('viewport');
+      Object.assign(v.dataset,{scene:view,course:'physical',bookView:bookOpen?'open':'closed',deskCourse:'no',designCourse:'no'});
+      for(const id of ['wall-days','guided','turn-room','pip-controls','camera-views','station','probe-notice','tool-feedback','desk-sheet','desk-close','replay'])by(id).hidden=true;
+      by('wall-calendar').hidden=false;by('wall-calendar').setAttribute('aria-pressed','false');
+      by('view-zone').textContent='VIS / 03';
+      by('reset').hidden=false;by('reset').textContent='Reset experiment';
+      emit();return;
+    }
     const canDesk=LessonBench.onDesk();
     by('viewport').dataset.deskCourse=canDesk?'yes':'no';
     by('viewport').dataset.designCourse=LessonBench.plannedDay()?'yes':'no';
@@ -1165,10 +1179,10 @@
     const timerName=archive?'Feed timer':buttons.timer;
     if(markers.timer.textContent!==timerName)markers.timer.textContent=timerName;
     for(const id of ['rack:spike','vials:spike']){
-      const text=bonus&&pipetteLesson.stock==='A'?buttons[id].replace('B+','A+'):buttons[id];
+      const text=archive&&id==='vials:spike'?'S3 vial':bonus&&pipetteLesson.stock==='A'?buttons[id].replace('B+','A+'):buttons[id];
       if(markers[id].textContent!==text)markers[id].textContent=text;
     }
-    if(markers.probe)markers.probe.textContent=bonus?(archive?'Trace archive':'C probe'):LessonBench.branchDay()&&LessonBench.display()?.channel?'['+LessonBench.display().channel+'] probe':LessonBench.designDay()?'A probe':LessonBench.active()?'Concentration probe':physical?probeName():'Bench terminal';
+    if(markers.probe)markers.probe.textContent=bonus?(archive?'Probe · S'+(pipetteLesson.index+1):'C probe'):LessonBench.branchDay()&&LessonBench.display()?.channel?'['+LessonBench.display().channel+'] probe':LessonBench.designDay()?'A probe':LessonBench.active()?'Concentration probe':physical?probeName():'Bench terminal';
     by('wall-calendar').hidden=atCalendar;
     by('wall-days').hidden=!atCalendar||bookOpen;
     by('guided').hidden=atCalendar||!physical||!guided();by('recipe-help').hidden=first()||mixed();
@@ -1185,8 +1199,8 @@
     const notice=by('probe-notice');
     notice.hidden=!probeScan||bookOpen;
     if(probeScan){
-      by('scan-label').textContent=(LessonBench.branchDay()||LessonBench.bonusDay())&&pipetteLesson?.paired?'Reading matched vials':pipetteLesson?'Reading probe vial':LessonBench.active()?'Acquiring reading':'Reading both vials';
-      by('scan-time').textContent=min(probeScan.clock)+(LessonBench.active()?' a.u.':' min');
+      by('scan-label').textContent=archive?'Looking up IR record · S'+(pipetteLesson.index+1):(LessonBench.branchDay()||LessonBench.bonusDay())&&pipetteLesson?.paired?'Reading matched vials':pipetteLesson?'Reading probe vial':LessonBench.active()?'Acquiring reading':'Reading both vials';
+      by('scan-time').textContent=archive?LessonBench.display().age.toFixed(4)+' min':min(probeScan.clock)+(LessonBench.active()?' a.u.':' min');
     }
     by('pip-controls').hidden=!tool.held||bookOpen||!!probeScan||view==='window'||view==='service';
     by('pip-access-volume').textContent=String(tool.volume).padStart(3,'0')+' μL';
@@ -1211,7 +1225,7 @@
     syncStand();
     for(const [id,b] of Object.entries(markers)){
       if(id==='rack:control'||id==='vials:control'){
-        const named=pipetteLesson&&!LessonBench.branchDay()&&!LessonBench.bonusDay()?{'rack:control':'Reaction tube','vials:control':'Probe vial'}[id]:
+        const named=archive?(id==='rack:control'?'C1_E1 reactor':'S2 vial'):pipetteLesson&&!LessonBench.branchDay()&&!LessonBench.bonusDay()?{'rack:control':'Reaction tube','vials:control':'Probe vial'}[id]:
           LessonBench.branchDay()&&!pipetteLesson.paired?{'rack:control':'Untreated tube','vials:control':'Untreated vial'}[id]:buttons[id];
         if(b.textContent!==named)b.textContent=named;
       }
@@ -1259,7 +1273,8 @@
     if(probeScan||(!replay&&!LessonBench.pipetteInfo()?.inVial))return;
     LabSound.play('probe-scan');
     if(reduced()||by('stage').classList.contains('no-3d')){commit();return;}
-    const ref={replay,at:performance.now(),duration:PROBE_SCAN_MS,clock:Math.round(LessonBench.display().age*100)};
+    const rig=LessonBench.display();
+    const ref={replay,at:performance.now(),duration:PROBE_SCAN_MS,clock:Math.round(rig.age*100),keys:rig.rig==='archive'?[rig.key]:undefined};
     probeScan=ref;instrumentView('scan');station=LessonBench.plannedDay()||LessonBench.bonusDay()?'':'probe';draw();
     probeWake=setTimeout(()=>{
       if(probeScan!==ref)return;
@@ -1422,6 +1437,7 @@
     tab=t;
     tabs.forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.tab===tab));by('page-'+b.dataset.tab).hidden=b.dataset.tab!==tab;});
     if(!inFree)window.labCourse?.placeFigure(t);
+    if(!inFree&&t==='results')LessonBench.resumeArchive();
     if(bookOpen&&!inFree)GuidedCues.decorate(picture(),tab);
   }
   function openBook(t){
@@ -1434,7 +1450,7 @@
     const book=by('held-book');book.hidden=false;book.classList.remove('is-lowering');
     by('stage').classList.add('has-book');by('viewport').classList.add('holding-book');
     by('open-notes').setAttribute('aria-expanded','true');
-    toolJob('bookLift');draw();by('put-notes').focus({preventScroll:true});
+    toolJob('bookLift');draw();by(view==='vis'?'vis-close':'put-notes').focus({preventScroll:true});
   }
   function lowerBook(restoreFocus=true){
     if(!bookOpen)return;
@@ -1623,6 +1639,7 @@
     by('observations').value='';lastLog=-1;lastPairCount=-1;forecastRound=0;draw();
   }
   by('reset').onclick=()=>{
+    if(!inFree&&view==='vis'){VisLab.restart();return;}
     if(!inFree){reset();return;}
     if((sandbox.events.length||sandbox.observations.trim())&&!confirm('Clear the free bench and its notebook? Guided progress is not affected.'))return;
     clearTimeout(probeWake);probeWake=null;probeScan=null;

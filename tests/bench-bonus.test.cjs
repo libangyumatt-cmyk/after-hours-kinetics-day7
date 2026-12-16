@@ -5,7 +5,7 @@ const Bonus=require('../dist/bench-bonus.js'),Cues=require('../dist/guided-cues.
 const Figures=require('../dist/notebook-figures.js'),Review=require('../dist/book-review.js');
 const load=(file,name,env={})=>vm.runInNewContext(fs.readFileSync(require.resolve('../dist/'+file+'.js'),'utf8')+'\n'+name,env);
 const model=load('terminal/stress-core','StressLab',{ReversibleLab:require('../dist/kinetics.js')});
-const src=load('terminal/snar-data','SnarPilotData');
+const src=structuredClone(load('terminal/snar-data','SnarPilotData'));
 const ui=load('bonus-ui','BonusUI',{NotebookFigures:Figures,SnarPilotData:src,PosteriorView:load('terminal/posterior-ui','PosteriorView')});
 const cue=(day,b,tool={})=>Cues.next({day,guided:true,p:b.info(),tool,bonus:b.targets(tool)});
 function readPair(b,stock,time){
@@ -80,42 +80,153 @@ test('Day 8 retains the four time choices and one optional repeat with the origi
     assert.deepEqual(b.evidence().ranges,model.forecast([model.train(t,0),model.train(t,1)]));
   }
 });
-test('Day 9 exact feed order and endpoint required, no invented feeds, no premature reveal or duplicate replicates',()=>{
-  const saved=JSON.stringify(src),b=Bonus.archive(src);
-  assert.deepEqual(b.evidence().feeds,['Initial amine','More amine','Phenol','Large amine dose']);
+function sampleEndpoint(b,i,tool){
+  const s=src.stages[i],dest=i===1?'control':'spike',end=s.points.length-1;
+  assert.equal(b.info().index,i);
+  assert.deepEqual(cue(9,b,tool).parts,['timer']);
+  for(const action of ['freeze','align','feed-1','feed-3','retrieve','read'])assert.equal(b.act(action),'');
+  for(const n of [-1,.5,end+1,Infinity])assert.equal(b.seek(n),false);
+  assert.ok(b.seek(end-1));
+  assert.equal(b.display().age,s.points.at(-2)[0]);
+  assert.equal(b.act('align'),'');
+  assert.ok(b.seek(end));
+  assert.equal(b.display().age,s.last[0]);
+  assert.equal(ui.cursorX(b),247);
+  assert.equal(b.act('read'),'');
+  assert.ok(b.act('align'));
   assert.equal(b.seek(0),false);
-  for(const [i,s] of src.stages.entries()){
-    assert.deepEqual(cue(9,b).parts,['timer']);
-    for(const a of ['feed-0','feed-'+(i+2),'feed-amine','feed-1-200','time-0.8','retrieve'])assert.equal(b.act(a),'');
-    assert.equal(b.info().count,i);
-    assert.ok(b.act('feed-'+s.stage));
-    assert.equal(b.act('feed-'+s.stage),'');
-    assert.equal(b.display().readings.length,0);
-    assert.equal(b.chart(i).observed.length,i<2?s.points.length:0);
-    const end=s.points.length-1;
-    for(const k of [-1,.5,end+1,Infinity])assert.equal(b.seek(k),false);
-    assert.ok(b.seek(end-1));
-    assert.equal(b.display().age,s.points.at(-2)[0]);
-    assert.equal(b.act('retrieve'),'');
-    assert.equal(b.ready(),false);
-    assert.ok(b.seek(end));
-    assert.deepEqual(cue(9,b).parts,['probe']);
-    assert.deepEqual(b.display().predictions,s.last.slice(2));
-    assert.equal(b.display().age,s.last[0]);
-    assert.equal(ui.cursorX(b),247);
-    assert.ok(b.seek(0));
-    assert.equal(b.act('retrieve'),'');
-    assert.ok(b.seek(end));assert.ok(b.act('retrieve'));
-    assert.equal(b.act('retrieve'),'');
-    assert.equal(b.seek(0),false);
-    assert.equal(b.display().readings[0][1],s.last[1]);
-    assert.equal(b.info().count,i+1);
-    assert.ok(ui.archiveReport(b).includes(s.last[0].toFixed(4)+' min'));
-    assert.ok(ui.archiveReport(b).includes(s.last[1].toFixed(4)+' mM'));
-    assert.deepEqual(b.chart(i).observed,s.points.map(p=>p.slice(0,2)));
+  if(!tool.held){
+    assert.deepEqual(cue(9,b,tool).parts,['pipette']);
+    assert.equal(b.transfer('rack:control',tool).job,undefined);
+    tool.held=true;
   }
+  tool.volume=250;
+  assert.equal(cue(9,b,tool).action,'dial');
+  assert.equal(b.transfer('rack:control',tool).job,undefined);
+  tool.volume=50;
+  assert.deepEqual(cue(9,b,tool).parts,['rack:control']);
+  for(const part of ['stock:A','stock:B','rack:spike','vials:'+dest,'probe'])assert.equal(b.transfer(part,tool).job,undefined);
+  assert.equal(b.act('read'),'');
+  const vol=b.display().volumes.control;
+  const draw=b.transfer('rack:control',tool);
+  assert.equal(draw.job,'aspirateSample');
+  assert.equal(draw.data.key,'control');
+  assert.equal(b.display().volumes.control,vol-50);
+  assert.deepEqual(cue(9,b,tool).parts,['vials:'+dest]);
+  assert.equal(b.transfer('vials:'+(i===1?'spike':'control'),tool).job,undefined);
+  assert.equal(tool.load,draw.data);
+  assert.equal(b.act('read'),'');
+  const place=b.transfer('vials:'+dest,tool);
+  assert.equal(place.job,'depositSample');
+  assert.equal(place.data.key,dest);
+  assert.equal(tool.load,null);
+  assert.ok(b.display().vials[dest]);
+  assert.deepEqual(cue(9,b,tool).parts,['probe']);
+  assert.equal(b.chart(i).observed.length,0);
+  assert.equal(b.display().readings.length,0);
+  assert.equal(b.act('freeze'),'');
+  assert.ok(b.act('read'));
+  assert.equal(b.act('read'),'');
+  assert.equal(b.display().readings[0][1],s.last[1]);
+  assert.ok(ui.archiveReport(b).includes(s.last[0].toFixed(4)+' min'));
+  assert.ok(ui.archiveReport(b).includes(s.last[1].toFixed(4)+' mM'));
+  assert.match(ui.archiveReport(b),/Replayed endpoint/);
+}
+test('Day 9 two physical samples in one reactor, frozen fit, opt-in archive and no repeat credit',()=>{
+  const saved=JSON.stringify(src),b=Bonus.archive(src),tool={held:false,volume:250};
+  assert.deepEqual(b.evidence().feeds,['Initial amine','More amine','Phenol','Large amine dose']);
+  assert.deepEqual(b.evidence().opened,[0]);
+  assert.equal(b.chart(2),undefined);
+  assert.equal(b.chart(3),undefined);
+  sampleEndpoint(b,1,tool);
+  assert.deepEqual(b.evidence().opened,[0,1]);
+  assert.equal(cue(9,b,tool).action,'check');
+  assert.equal(b.figures().length,0);
+  assert.match(ui.archiveReport(b),/Lock S1/);
+  assert.doesNotMatch(ui.archiveReport(b,2),/61\.7891|0\.6841/);
+  assert.equal(b.chart(2),undefined);
+  assert.equal(b.seek(1),false);
+  assert.ok(b.act('freeze'));
+  const curves=[2,3].map(i=>JSON.stringify(b.chart(i).series));
+  for(const i of [2,3])assert.deepEqual(b.chart(i).observed,[]);
+  assert.doesNotMatch(ui.archivePanel(b),/61\.7891|0\.6841|Published|Replayed/);
+  assert.equal(b.ready(),false);
+  assert.equal(b.act('reveal'),'');
+  assert.equal(b.advance(1),false);
+  sampleEndpoint(b,2,tool);
+  const counts=()=>src.stages.map((_,i)=>b.chart(i).observed.length);
+  const page=ui.archiveReport(b);
+  assert.equal(b.ready(),false);
+  assert.equal(cue(9,b,tool).action,'check');
+  assert.deepEqual(counts(),[0,1,1,0]);
+  assert.deepEqual(b.evidence().opened,[]);
+  assert.equal(ui.archiveDots(b),'');
+  assert.match(page,/Reveal recorded data/);
+  assert.match(page,/82\.7366 mM/);
+  assert.equal((page.match(/class="archive-sample"/g)||[]).length,2);
+  assert.equal(b.advance(1),false);
+  assert.ok(b.act('reveal'));
+  assert.equal(b.act('reveal'),'');
+  assert.equal(cue(9,b,tool),null);
+  for(const progress of [.01,.13,.32,.56,.75,.9,.99]){
+    assert.ok(b.advance(progress));
+    assert.equal(b.advance(progress-.01),false);
+    assert.equal(b.advance(Infinity),false);
+    for(const [i,s] of src.stages.entries()){
+      const played=s.points.filter(([t],j)=>t<=(4*progress-i)*s.points.at(-1)[0]||
+        ([1,2].includes(i)&&j===s.points.length-1));
+      assert.deepEqual(b.chart(i).observed,played.map(p=>p.slice(0,2)));
+    }
+    assert.equal((ui.archiveDots(b).match(/<circle/g)||[]).length,counts().reduce((a,c)=>a+c)-2);
+    assert.deepEqual(b.summary(),[]);
+    assert.deepEqual(b.figures(),[]);
+    assert.equal(b.ready(),false);
+    for(const i of [0,1,2,3])assert.doesNotMatch(ui.archiveReport(b,i),/RMSE|0\.6841|Review both|inhibition|Reveal recorded data/);
+  }
+  assert.ok(b.advance(1));
+  assert.equal(b.advance(1),false);
+  assert.equal(b.act('reveal'),'');
   assert.equal(b.ready(),true);
+  assert.match(ui.archiveReport(b),/RMSE/);
+  assert.ok(b.summary().length);
+  assert.equal(b.display().volumes.control,900);
+  assert.deepEqual(b.evidence().samples,[1,2]);
+  assert.deepEqual(b.evidence().opened,[0,1,2,3]);
+  assert.deepEqual([2,3].map(i=>JSON.stringify(b.chart(i).series)),curves);
   assert.equal(JSON.stringify(src),saved);
+  for(const i of b.evidence().opened){
+    assert.deepEqual(b.chart(i).observed,src.stages[i].points.map(p=>p.slice(0,2)));
+    assert.equal(ui.archiveReport(b,i).includes('Replayed endpoint ·'),[1,2].includes(i));
+  }
+  assert.match(ui.archiveReport(b,3),/0\.6841 mM/);
   assert.deepEqual(Review.clean(b.figures()).map(x=>x.picker),['Held-out stage 3','Held-out stage 4']);
-  assert.equal(Bonus.archive(src).info().count,0);
+  const reset=Bonus.archive(src);
+  assert.equal(reset.info().count,0);
+  assert.deepEqual(reset.display().vials,{});
+  assert.equal(reset.chart(2),undefined);
+});
+test('Day 9 reduced motion still requires a choice and files all four traces in one frame',()=>{
+  const b=Bonus.archive(src),tool={held:false,volume:250};
+  sampleEndpoint(b,1,tool);
+  b.act('freeze');
+  sampleEndpoint(b,2,tool);
+  assert.equal(b.advance(1),false);
+  assert.equal(b.ready(),false);
+  assert.ok(b.act('reveal'));
+  assert.ok(b.advance(1));
+  assert.deepEqual(b.evidence().opened,[0,1,2,3]);
+  assert.equal(b.ready(),true);
+  assert.equal((ui.archiveDots(b).match(/<circle/g)||[]).length,162);
+});
+test('Day 9 a discarded or unrelated tip never supplies a reading',()=>{
+  const b=Bonus.archive(src),tool={held:true,volume:50};
+  b.seek(b.evidence().end);b.act('align');
+  b.transfer('rack:control',tool);
+  tool.load=null;
+  assert.equal(b.transfer('vials:control',tool).job,undefined);
+  tool.load={index:2,kind:'sample',role:'archive',volume:50,key:'control'};
+  assert.equal(b.transfer('vials:control',tool).job,undefined);
+  assert.equal(b.act('read'),'');
+  assert.equal(b.info().stage,'sample');
+  assert.deepEqual(b.evidence().opened,[0]);
 });

@@ -1,20 +1,23 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/geometry-utils.js';
-import {turnHead,limitTilt,stepInLab,bench,floorY,standingY,enterStandingView,walkScene,canWalk,attachWalkControls,bindContact} from './lab-walk.js?v=83';
+import {turnHead,limitTilt,stepInLab,bench,floorY,standingY,enterStandingView,walkScene,canWalk,attachWalkControls,bindContact} from './lab-walk.js?v=122';
 import {tubeX,nearestTube,tubeSize,vialSize,mouth,fillHeight} from './bench-vessels.js?v=79';
 import {glassObserver} from './glass-reading.js?v=104';
 import {pouringWater} from './pouring-water.js?v=103';
-import {homes,assembly,mountBench,worktopAt,firstContact,clearLeads} from './bench-placement.js?v=110';
-import {bindGlass,bindScoop,glassPicker,projectedGlass,slideTarget} from './glass-gestures.js?v=110';
+import {homes,assembly,mountBench,worktopAt,firstContact,clearLeads} from './bench-placement.js?v=122';
+import {bindGlass,bindScoop,glassPicker,projectedGlass,slideTarget} from './glass-gestures.js?v=122';
 import {anchor,connectReader} from './bench-anchors.js?v=95';
 import {buildExterior,courtyardWindow} from './exterior.js?v=6';
 import {buildSunlight,lightingMode,setDaylightFill} from './daylight.js?v=94';
-import {buildServiceRoom,mountWallNotes} from './service-room.js?v=104';
+import {buildServiceRoom,mountWallNotes} from './service-room.js?v=120';
 import {counterTools} from './counter-tools.js?v=107';
 import {showResidue} from './glass-residue.js?v=108';
 import {scoopRig} from './scoop-rig.js?v=102';
 import {buildAisleFurniture,shelfAt} from './aisle-furniture.js?v=97';
-import {mountSchedule} from './wall-schedule.js?v=17';
+import {eastWall} from './stock-shelves.js?v=129';
+import {mountStockroom} from './stockroom.js?v=129';
+import {mountSchedule} from './wall-schedule.js?v=130';
+import {buildVis} from './vis-scene.js?v=130';
 
 const by=id=>document.getElementById(id);
 const stage=by('stage');
@@ -123,18 +126,17 @@ function makeRoom(renderer){
   backPanel(frameLeft,frameRight,-.08,frameBot);backPanel(frameLeft,frameRight,frameTop,4.67);
   const outside=buildExterior();world.add(outside);
   const sideWall=std(0x626075,.08,.79);
-  for(const x of [-5.09,5.09]){
-    box(.15,4.75,11.33,sideWall,x,2.3,2.88,world,false);
-    box(.16,.14,11.28,charcoal,x*.981,.08,2.90,world,false);
-  }
+  const eastInfill=eastWall({world,box},sideWall,charcoal);
+  box(.15,4.75,11.33,sideWall,-5.09,2.3,2.88,world,false);
+  box(.16,.14,11.28,charcoal,-5.09*.981,.08,2.90,world,false);
   box(10.19,4.75,.18,wallMat,0,2.3,8.44,world,false);
   box(10.17,.16,.15,darkSteel,0,.09,8.29,world,false);
   box(10.23,.13,11.41,std(0x92909a,.03,.81),0,4.69,2.87,world,false);
   const scenery={world,V,put,box,tube,rod,ring,plane,tex,label,std,flat,bone,charcoal,black,steel,silver,darkSteel,gray,lilac,soft};
   const equipment=buildServiceRoom(scenery);
-  const doorWall=mountWallNotes(scenery,true);
+  const doorWall=mountWallNotes(scenery,true,eastInfill);
   const storage=buildAisleFurniture(scenery),westDesk=storage.cases;
-  const schedule=mountSchedule(scenery,LabCourseCore.days,doorWall);
+  const schedule=mountSchedule(scenery,[...LabCourseCore.days,CalendarInk.vis],doorWall);
   box(10.12,.17,.30,darkSteel,0,.1,-2.64,world,false);
   const railY=frameBot-.2;
   box(10.0,.08,.18,charcoal,0,railY,-2.64,world,false);
@@ -354,7 +356,7 @@ function makeRoom(renderer){
   box(.74,.012,.42,darkSteel,0,.096,.035,rack);
   const collar=.341*tubeSize.vertical,pivotY=.139+collar;
   // Bench labels stay legible on angled, full-size holders below each vessel.
-  function tags(parent,x,y,z,width,lesson,free,color){
+  function tags(parent,x,y,z,width,lesson,free,color,replay){
     const plate=new T.Group();parent.add(plate);
     plate.position.set(x,y,z);plate.rotation.x=-.82;
     box(width+.012,.08,.017,charcoal,0,0,0,plate,false);
@@ -366,7 +368,7 @@ function makeRoom(renderer){
       });
       return plane(width,.069,flat(0xffffff,{map,toneMapped:false}),0,0,.009,plate);
     };
-    return {lessonLabel:make(lesson),freeLabel:make(free),aLabel:lesson==='B+'?make('A+'):null};
+    return {lessonLabel:make(lesson),freeLabel:make(free),replayLabel:replay?make(replay):null,aLabel:lesson==='B+'?make('A+'):null};
   }
   const mixerFace=tex(512,100,(ctx,w,h)=>{
     ctx.fillStyle='#282832';ctx.fillRect(0,0,w,h);
@@ -463,7 +465,7 @@ function makeRoom(renderer){
       const tick=box(i%2===0?.071:.042,.0036,.006,silver,.051,.22+i*.060,.153,tubeBody,false);tick.renderOrder=5;
     }
     const spec=box(.005,.54,.01,flat(0xffffff,{transparent:true,opacity:.27,depthWrite:false}),-.10,.542,.124,tubeBody,false);spec.renderOrder=5;
-    const labels=tags(rack,x,.182,.176,.232,k==='control'?'CTL':'B+',k==='control'?'TUBE 1':'TUBE 2',font);
+    const labels=tags(rack,x,.182,.176,.232,k==='control'?'CTL':'B+',k==='control'?'TUBE 1':'TUBE 2',font,k==='control'?'C1_E1':null);
     hitbox('rack:'+k,.51,1.03,.55,x,.575,.04,rack);
     anchors['rack:'+k].point.set(x,.139+tubeSize.rim*tubeSize.vertical,0);
     react[k]={body:tubeBody,pivot,size:tubeSize,fill:f,...labels};
@@ -488,7 +490,7 @@ function makeRoom(renderer){
     const led=ring(.111,.008,flat(0xddefff),0,.069,0,g);led.visible=false;
     const font=k==='control'?'#c8e3de':'#e2c9f0';
     box(.09,.022,.032,darkSteel,x,.097,.115,dock);
-    const labels=tags(dock,x,.12,.120,.183,k==='control'?'CTL':'B+',k==='control'?'01':'02',font);
+    const labels=tags(dock,x,.12,.120,.183,k==='control'?'CTL':'B+',k==='control'?'01':'02',font,k==='control'?'S2':'S3');
     hitbox('vials:'+k,.42,.48,.41,x,.275,.02,dock);
     anchors['vials:'+k].point.set(x,.089+vialSize.rim*vialSize.vertical,0);
     vials[k]={body:g,size:vialSize,fill:f,ring:led,...labels};
@@ -568,6 +570,12 @@ function makeRoom(renderer){
       sg.fillStyle='#e4d0f4';sg.font='bold 31px monospace';
       sg.fillText('C1_E1  /  '+(index<0?'ARCHIVE':'STAGE '+(index+1)),24,54);
       sg.fillStyle='#d6ece2';sg.font='bold 46px monospace';
+      if(scanning){
+        sg.fillText('IR RECORD',24,139);
+        sg.font='28px monospace';sg.fillText(lessonDisplay.age.toFixed(4)+' min',24,194);
+        sg.fillStyle='#bb9ed8';sg.fillRect(26,218,586*progress,4);
+        smap.needsUpdate=true;return;
+      }
       if(readings.length)sg.fillText(readings[0][1].toFixed(4)+' mM',24,139);
       else sg.fillText(predictions?predictions.map(v=>v.toFixed(2)).join(' / '):'Select feed',24,139,586);
       sg.font='28px monospace';
@@ -659,9 +667,10 @@ function makeRoom(renderer){
   anchors.pipette.point.y=.62;
   // Keep the room in batches; reserve separate draws for movable or transparent objects.
   // Keep the entire reference assembly together when a lesson hides its bottle.
-  const animated=new Set([auxiliary.group,storage.doors,storage.guides,storage.supplies,...Object.values(parts),wiring.leads,...Object.values(pieces).map(p=>p.group),kit,stirrer,paper,scoop,jet,shield,stationery,faucet,stream,balanceScreen,pipette,drop,notes,parkPen,discardDeck,referenceBottle]);
+  const animated=new Set([eastInfill,auxiliary.group,storage.doors,storage.guides,storage.supplies,...Object.values(parts),wiring.leads,...Object.values(pieces).map(p=>p.group),kit,stirrer,paper,scoop,jet,shield,stationery,faucet,stream,balanceScreen,pipette,drop,notes,parkPen,discardDeck,referenceBottle]);
   for(const part of [...Object.values(react),...Object.values(vials)]){
     animated.add(part.body);animated.add(part.freeLabel);animated.add(part.lessonLabel);if(part.aLabel)animated.add(part.aLabel);
+    if(part.replayLabel)animated.add(part.replayLabel);
   }
   const moving=o=>{for(let p=o;p;p=p.parent)if(animated.has(p))return true;return false;};
   world.updateMatrixWorld(true);
@@ -735,6 +744,7 @@ function makeRoom(renderer){
   }};
   const walkControls=attachWalkControls(viewport,(direction,seconds)=>{
     if(!walkActive())return;
+    if(store.inside())return store.walk(direction,seconds);
     window.afterHours.leaveEyeLevel();
     pickup.cancel();placement.forget();
     if(!walkPosition){
@@ -742,6 +752,7 @@ function makeRoom(renderer){
       entryTime=performance.now();
     }
     walkPosition=stepInLab(walkPosition??walkStart,gaze,direction,seconds);
+    if(current.free)store.cross(walkPosition,gaze,direction);
     window.afterHours?.setWalking(true);
     frames();
   });
@@ -1174,10 +1185,14 @@ function makeRoom(renderer){
     }
     return true;
   });
+  let spectroscopy;
+  const kineticsKit=[...Object.values(parts),notes,pipette,drop,wiring.leads,feedStrip];
   function frame(now){
     scheduled=false;if(crashed)return;
     observer.restore();
-    const calendarShot=current.view==='calendar'?schedule.camera(aspect):null;
+    const vis=current.view==='vis';
+    if(vis&&!spectroscopy)spectroscopy=buildVis(scenery,pipette,stage);
+    const calendarShot=vis?spectroscopy.pose(aspect):current.view==='calendar'?schedule.camera(stage.clientWidth,stage.clientHeight):null;
     const [eye,originalCenter]=presets[current.view]??presets.room;
     const desired=calendarShot?.eye??eye.clone(), center=calendarShot?.target??originalCenter.clone();
     const atPaper=current.view==='desk'&&current.deskOpen;
@@ -1192,7 +1207,7 @@ function makeRoom(renderer){
       const shift=small?.048:.327;
       center.z+=shift;desired.z+=shift;
     }
-    if(small&&!atPaper&&current.view!=='service'&&current.view!=='scan'&&current.view!=='calendar'){
+    if(small&&!vis&&!atPaper&&current.view!=='service'&&current.view!=='scan'&&current.view!=='calendar'){
       const extra=current.view==='room'?1.14:current.view==='prep'?1.38:1.11;
       desired.sub(center).multiplyScalar(extra).add(center);
       if(current.view==='room')desired.y=standingY;
@@ -1266,7 +1281,8 @@ function makeRoom(renderer){
     const sweepProgress=progress===null?1:T.MathUtils.clamp((progress-.13)/.70,0,1);
     const scanning=progress!==null&&progress<1;
     const mix=j?.action==='mix'&&t<1&&!reduced.matches;
-    referenceBottle.visible=current.lessonDisplay?.mode==='pipette'&&!['branch','stress'].includes(current.lessonDisplay?.rig);
+    const archive=current.lessonDisplay?.rig==='archive'?current.lessonDisplay:null;
+    referenceBottle.visible=current.lessonDisplay?.mode==='pipette'&&!archive&&!['branch','stress'].includes(current.lessonDisplay?.rig);
     const atService=current.view==='service'&&!(current.free&&exploring());
     pipette.visible=!((current.view==='calendar'||atService||scanning)&&current.tool?.held);
     const movingKit=placement.update(now);
@@ -1285,15 +1301,17 @@ function makeRoom(renderer){
     pipettePose(now,t);
     const read=current.eyeLevel;
     const bending=observer.apply(read,current.glass?.vessels[read]?.slot,pieces[read],specs[read],gap,reduced.matches||!current.free);
-    dockLabel.visible=!current.free;freeDockLabel.visible=!!current.free;
+    dockLabel.visible=!current.free&&!archive;freeDockLabel.visible=!!current.free||!!archive;
     for(const k of ['control','spike']){
       react[k].freeLabel.visible=vials[k].freeLabel.visible=!!current.free;
       const sampled=!!current.tubes[k],stopped=!!current.tubes[k]?.quenched;
       const inUse=k==='control'||!['branch','design'].includes(current.lessonDisplay?.rig)||current.lessonDisplay.paired;
-      react[k].body.visible=inUse;vials[k].body.visible=inUse;
+      react[k].body.visible=inUse&&(!archive||k==='control');vials[k].body.visible=inUse;
+      if(react[k].replayLabel)react[k].replayLabel.visible=!!archive;
+      vials[k].replayLabel.visible=!!archive;
       const aSpike=k==='spike'&&current.lessonDisplay?.rig==='stress'&&current.lessonDisplay.stock==='A';
       if(k==='spike')react[k].aLabel.visible=vials[k].aLabel.visible=aSpike;
-      react[k].lessonLabel.visible=vials[k].lessonLabel.visible=inUse&&!current.free&&!aSpike;
+      react[k].lessonLabel.visible=vials[k].lessonLabel.visible=inUse&&!current.free&&!aSpike&&!archive;
       react[k].pivot.rotation.z=mix&&(!j.keys||j.keys.includes(k))?Math.sin(t*Math.PI*3)*.115*(1-t):0;
       const b=current.bases?.[k],v=b?b.A+b.B+b.solvent:0;
       const change=j?.action==='transfer'&&j.key===k&&t<.56&&!reduced.matches;
@@ -1324,7 +1342,7 @@ function makeRoom(renderer){
         const power=Math.sin(Math.PI*sweepProgress);
         head.bandMat.opacity=.48+.42*power;head.fogMat.opacity=.16+.22*power;
       }
-      head.barMat.color.setHex(scanning?head.color:0x51495e);
+      head.barMat.color.setHex(scanning&&(!archive||archive.key===k)?head.color:0x51495e);
       head.seat.visible=!!current.free;
       if(current.free){
         const selected=current.free.channel&&placement.ready('probe')&&current.free.key===k;
@@ -1340,9 +1358,8 @@ function makeRoom(renderer){
     dialLamp.scale.setScalar(scanning?1+.25*Math.sin(progress*3*Math.PI)**2:1);
     showProbe(current.read,scanning?progress:null,current.course,current.lessonDisplay,current.free,current.scan?.keys);
     const calendarMarking=schedule.draw(current.course,now,!reduced.matches);
-    const archive=current.lessonDisplay?.rig==='archive'?current.lessonDisplay:null;
     feedStrip.visible=!!archive;
-    if(archive)feedLamps.forEach((lamp,i)=>{lamp.material=i===archive.count?lilac:i<archive.count?steel:darkSteel;});
+    if(archive)feedLamps.forEach((lamp,i)=>{lamp.material=archive.readings.length&&archive.index===2?steel:i===archive.index?lilac:i<archive.index?steel:darkSteel;});
     const clock=current.lessonDisplay?Math.round(current.lessonDisplay.age*100):current.clock;
     showTimer(isTick?Math.round(T.MathUtils.lerp(j.from,j.to,t*t*(3-2*t))):clock,isTick?t:1,isTick?j.to-j.from:0,current.lessonDisplay&&!archive?'a.u.':'min',archive);
     parkPen.visible=!sheet.hasAttribute('data-inking');
@@ -1353,12 +1370,21 @@ function makeRoom(renderer){
     paperLeaves.forEach((leaf,i)=>{leaf.visible=i<olderLeaves;});
     looseSheet.position.y=olderLeaves*.007+.006;
     if(archived)paintArchive(sheet.dataset.archivePreview);
-    positionMarkers();positionCalendar();positionPaper(atPaper,cameraMoving);
+    if(!vis)positionMarkers();
+    positionCalendar();positionPaper(atPaper,cameraMoving);
     guideFrame(now,!reduced.matches&&t<1);
     // The projected sheet already shows the newest archived page in the close-up.
     looseSheet.visible=archived>0&&!(atPaper&&!archiveSheet.hidden&&archiveSheet.hasAttribute('data-anchored'));
+    const masked=vis?kineticsKit.filter(o=>o.visible):null;
+    if(masked)for(const o of masked)o.visible=false;
+    if(spectroscopy){
+      if(spectroscopy.group.visible!==vis)renderer.shadowMap.needsUpdate=true;
+      spectroscopy.group.visible=vis;
+      if(vis&&spectroscopy.draw(camera,now,current.bookOpen))frames();
+    }
     const start=performance.now();
-    try{renderer.render(world,camera);}catch(e){crashed=true;updateWalkNav();renderer.domElement.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The 3D view could not start. The controls still work.';by('look-help').hidden=true;window.afterHours?.graphicsFallback();return;}
+    try{renderer.render(world,store.frame(now,!!current.free));}catch(e){store.reset(false);crashed=true;updateWalkNav();renderer.domElement.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The 3D view could not start. The controls still work.';by('look-help').hidden=true;window.afterHours?.graphicsFallback();return;}
+    if(masked)for(const o of masked)o.visible=true;
     if(performance.now()-start>95)slowFrames++;
     if(slowFrames>=2&&!lowered){lowered=true;resize();}
     if(bending||movingKit||glassAnimating||(entering||cameraMoving||t<1||scanning||calendarMarking)&&!reduced.matches)frames();
@@ -1497,7 +1523,7 @@ function makeRoom(renderer){
     const active=current.markerIds??[],w=stage.clientWidth,h=stage.clientHeight,placed=[];
     const closeToScale=exploring()&&camera.position.distanceTo(instrument.getWorldPosition(V(0,0,0)))<2.85;
     // Keep floating equipment labels off the glass and its touch margin.
-    const glassAreas=[];
+    const glassAreas=current.free?store.areas({left:0,top:0,width:w,height:h}):[];
     if(current.free)for(const [id,v] of Object.entries(current.glass.vessels)){
       if(v.slot!=='table')continue;
       const bounds=projectedGlass(pieces[id],camera,{left:0,top:0,width:w,height:h},specs[id].r);
@@ -1657,8 +1683,8 @@ function makeRoom(renderer){
     if(current.view!=='calendar'||by('wall-days').hidden)return;
     const w=stage.clientWidth,h=stage.clientHeight;
     for(const cell of schedule.cells){
-      const button=by('wall-days').querySelector('[data-day="'+cell.id+'"]');
-      if(!button)continue;
+      const button=by('wall-days').querySelector(cell.selector);
+      if(!button||button.hidden)continue;
       const a=cell.topLeft.clone().project(camera),b=cell.bottomRight.clone().project(camera);
       const left=(a.x+1)*w/2,right=(b.x+1)*w/2,top=(1-a.y)*h/2,bottom=(1-b.y)*h/2;
       const cx=(left+right)/2,cy=(top+bottom)/2;
@@ -1666,7 +1692,7 @@ function makeRoom(renderer){
       button.style.visibility=visible?'visible':'hidden';
       if(!visible)continue;
       button.style.left=cx+'px';button.style.top=cy+'px';
-      button.style.width=Math.max(16,right-left-3)+'px';button.style.height=Math.max(16,bottom-top-3)+'px';
+      button.style.width=Math.max(cell.min,right-left-1)+'px';button.style.height=Math.max(cell.min,bottom-top-1)+'px';
     }
   }
   viewEl.addEventListener('webglcontextlost',e=>{e.preventDefault();crashed=true;updateWalkNav();viewEl.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The graphics device paused. Reload to reopen 3D, or continue with the controls.';window.afterHours?.graphicsFallback();});
@@ -1701,7 +1727,7 @@ function makeRoom(renderer){
     return null;
   }
   function canGrab(){
-    if(!current.free||!walkActive()||current.scan||current.tool?.held||Glassware.held(current.glass))return false;
+    if(store.busy()||!current.free||!walkActive()||current.scan||current.tool?.held||Glassware.held(current.glass))return false;
     const now=performance.now(),m=current.motion,j=current.job;
     if(m&&now<m.start+m.duration)return false;
     return reduced.matches||!j||now>=j.at+({lower:420,mix:670,discard:940,transfer:1000,depositSample:980}[j.action]??0);
@@ -1720,7 +1746,7 @@ function makeRoom(renderer){
   }
   function clearForGlass(id,p){
     const r=Glassware.footprint(id);
-    return placement.fitsGlass(p,r)&&Glassware.clearSpot(current.glass,id,p)&&clearLeads(p,r,wiring.leads);
+    return store.clear(p,r)&&placement.fitsGlass(p,r)&&Glassware.clearSpot(current.glass,id,p)&&clearLeads(p,r,wiring.leads);
   }
   const slideFoot=slideTarget(camera,viewEl,world,clearForGlass);
   const tablePick=glassPicker(camera,viewEl,world,pieces,specs);
@@ -1786,7 +1812,7 @@ function makeRoom(renderer){
       }
     },
     stage,parts,camera,frames,renderer,reduced,canGrab:()=>!current.eyeLevel&&!glassInput.active()&&canGrab(),
-    occupied:()=>current.free?Glassware.onTable(current.glass):[],
+    occupied:()=>current.free?Glassware.onTable(current.glass).concat(store.occupied()):[],
     locked:id=>id==='magnet'&&current.free&&!!(current.glass.magnet.on||Glassware.at(current.glass,'plate')),
     pick:e=>{
       const part=pointedPart(e);
@@ -1809,11 +1835,34 @@ function makeRoom(renderer){
     },
     restore:by('restore-layout'),open:part=>window.afterHours?.hit(part)
   });
+  const store=mountStockroom(scenery,eastInfill,{
+    camera,canvas:viewEl,viewport,frames,reduced,firstContact,pair:Glassware.pickupPair(),
+    clearTable:(p,r)=>placement.fitsGlass(p,r)&&clearLeads(p,r,wiring.leads)&&
+      Glassware.onTable(current.glass).every(v=>Math.hypot(v.x-p.x,v.z-p.z)>=v.r+r),
+    resume(position,yaw,pitch){
+      // Preserve the world gaze and the ongoing pointer or key contact.
+      // The normal room camera expresses its turn relative to the preset.
+      const angle=orbit+Math.atan2(gaze.z,gaze.x)-yaw;
+      orbit=Math.atan2(Math.sin(angle),Math.cos(angle));
+      tilt=limitTilt(pitch-basePitch,basePitch);
+      entryY=standingY;looking=true;
+      walkPosition=position.clone();
+      gaze.set(Math.cos(yaw),0,Math.sin(yaw));
+      window.afterHours.setWalking(true);
+    },
+    ready:()=>walkActive()&&!!current.free&&!current.eyeLevel&&!current.tool?.held&&
+      !Glassware.held(current.glass)&&!current.scan&&!placement.holding()&&!placement.active()&&
+      !glassInput.active()&&(!current.motion||performance.now()>=current.motion.start+current.motion.duration),
+    stop(){walkControls.stop();cancelLook();pickup.cancel();placement.forget();}
+  });
   placement.sync(current);
   window.afterHours.bindEquipment(placement.available);
+  window.addEventListener('blur',store.clearPair);
+  document.addEventListener('visibilitychange',store.clearPair);
   window.addEventListener('blur',pickup.cancel);
   document.addEventListener('visibilitychange',pickup.cancel);
   document.addEventListener('pointerdown',e=>{
+    if(e.target!==viewEl||panStart||glassInput.active()||placement.active())store.clearPair();
     if(e.target!==viewEl&&!e.target.closest('[data-part]'))placement.forget();
     if(e.target===pickButton)return;
     if(e.target!==viewEl||panStart||placement.active()||glassInput.active())pickup.cancel();
@@ -1856,7 +1905,9 @@ function makeRoom(renderer){
     if(placement.owns(e)){pickup.cancel();return false;}
     if(current.view==='calendar'||current.deskOpen||current.bookOpen)return false;
     if(current.free&&current.glass.cloth==='hand'&&walkActive())wipePoint=surfaceForCloth(e);
-    panStart={x:e.clientX,y:e.clientY,orbit,wiping:!!wipePoint};
+    const bottle=current.free&&store.bottleAt(e);
+    if(!bottle)store.clearPair();
+    panStart={x:e.clientX,y:e.clientY,orbit,wiping:!!wipePoint,bottle,at:e.timeStamp};
     if(wipePoint)frames();
     dragging=false;
   },e=>{
@@ -1867,20 +1918,25 @@ function makeRoom(renderer){
     }
     const dx=e.clientX-panStart.x,dy=e.clientY-panStart.y;
     if(!dragging&&(walkable()?withinTap(dx,dy):Math.abs(dx)<=6))return;
-    pickup.cancel();dragging=true;
+    pickup.cancel();store.clearPair();dragging=true;
+    if(store.inside()){
+      store.look(dx,dy);panStart.x=e.clientX;panStart.y=e.clientY;return;
+    }
     if(walkable()){
       lookAround(dx,dy);
       // Consume even the distance past a limit so reversing responds at once.
       panStart.x=e.clientX;panStart.y=e.clientY;
-    }else orbit=T.MathUtils.clamp(panStart.orbit+dx/230,-.34,.34);
+    }else orbit=T.MathUtils.clamp(panStart.orbit-dx/230,-.34,.34);
     frames();
   },e=>{
     if(panStart.wiping){
       wipePoint=null;panStart=null;pickup.cancel();frames();return;
     }
     const click=e&&!dragging&&withinTap(e.clientX-panStart.x,e.clientY-panStart.y);
+    const press=panStart;
     panStart=null;dragging=false;
-    if(!click||scoopInput.active()||placement.active()||glassInput.active()){pickup.cancel();return;}
+    if(!click||scoopInput.active()||placement.active()||glassInput.active()){pickup.cancel();store.clearPair();return;}
+    if(current.free&&store.tap(e,press)){pickup.cancel();return;}
     let part=pointedPart(e);
     if(current.eyeLevel&&part!=='glass:'+current.eyeLevel)return;
     if(placement.holding()){
@@ -1944,7 +2000,7 @@ function makeRoom(renderer){
     else if(part)window.afterHours?.hit(part);
   });
   viewEl.addEventListener('keydown',e=>{
-    if(e.key!=='Home'||!walkActive())return;
+    if(e.key!=='Home'||!walkActive()||store.inside())return;
     e.preventDefault();
     scoopInput.cancel();glassInput.cancel();placement.cancel();
     window.afterHours.leaveEyeLevel();
@@ -2035,7 +2091,7 @@ function makeRoom(renderer){
     hovered=next;viewEl.style.cursor=next?'pointer':'';frames();
   }
   viewEl.addEventListener('pointermove',e=>{
-    if(current.free&&!panStart&&!glassInput.active()&&e.pointerType==='mouse'){
+    if(current.free&&!store.busy()&&!panStart&&!glassInput.active()&&e.pointerType==='mouse'){
       const part=pointedPart(e);
       highlight(part?.startsWith('glass:')?part:'');
     }
@@ -2046,6 +2102,8 @@ function makeRoom(renderer){
       e.detail.tool?.held||e.detail.scan||Glassware.held(e.detail.glass))glassInput.cancel();
     if(e.detail.cameraReset!==current.cameraReset)placement.cancel();
     if(!e.detail.free||e.detail.glass!==current.glass||e.detail.glass.scoop!=='hand'||e.detail.motion!==current.motion)scoopInput.cancel();
+    if(current.free&&(!e.detail.free||e.detail.cameraReset!==current.cameraReset||e.detail.bookOpen))
+      store.reset(!!e.detail.free&&e.detail.cameraReset!==current.cameraReset);
     current=e.detail;
     placement.sync(current);
     if(hovered&&!current.markerIds?.includes(hovered))highlight('');

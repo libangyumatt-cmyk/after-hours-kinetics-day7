@@ -95,52 +95,104 @@ const BonusBench=(()=>{
   }
 
   function archive(src){
-    // Order comes from C1_E1. Times are relative to each interval's first
-    // valid observation; there is no inferred global clock or invented dose.
+    // One C1_E1 run. Reenact only the last fit and first held-out endpoints.
+    // The 50 µL transfers are bench props. They never enter the published fit.
     const feeds=['Initial amine','More amine','Phenol','Large amine dose'];
-    const opened=[];
-    let index=-1,cursor=0;
-    const entry=()=>src.stages[index],seen=()=>opened.includes(index);
-    const end=()=>entry()?.points.length-1;
+    const fit=src.fit_stages.at(-1)-1,test=src.held_out_stages[0]-1;
+    const sample=50,vials={},samples=[];
+    let index=fit,cursor=0,stage='seek',frozen=null,remaining=1000,progress=0;
+    const entry=()=>src.stages[index],end=()=>entry().points.length-1;
+    const slot=()=>index===fit?'control':'spike';
     const held=s=>src.held_out_stages.includes(s.stage);
-    const ready=()=>src.held_out_stages.every(n=>opened.some(i=>src.stages[i].stage===n));
-    const stage=()=>ready()?'complete':!entry()||seen()?'feed':cursor===end()?'retrieve':'seek';
-    const info=()=>({stage:stage(),volume:0,index,cursor,count:opened.length,started:!!entry()});
-    const targets=()=>[stage()==='retrieve'?'probe':ready()?'book':'timer'];
-    function act(action){
-      const match=/^feed-([1-4])$/.exec(action);
-      if(match&&Number(match[1])===opened.length+1&&stage()==='feed'){
-        index=opened.length;cursor=0;return 'C1_E1 · '+feeds[index]+'. Move to the interval end.';
+    const ready=()=>stage==='complete';
+    const preview=()=>stage==='sampled'||stage==='revealing';
+    const opened=()=>preview()?[]:src.stages.flatMap((s,i)=>ready()||i<fit||samples.includes(i)?[i]:[]);
+    function info(){
+      return {stage,index,cursor,volume:stage==='sample'?sample:0,inVial:stage==='read',key:slot(),
+        started:true,count:samples.length,frozen:!!frozen};
+    }
+    function targets(tool){
+      if(stage==='sample')return [!tool.held?'pipette':tool.load?'vials:'+slot():'rack:control'];
+      return [stage==='seek'?'timer':stage==='read'?'probe':'book'];
+    }
+    function seek(i){
+      if(stage!=='seek'||!Number.isInteger(i)||i<0||i>end())return false;
+      cursor=i;return true;
+    }
+    function transfer(part,tool){
+      const fail=note=>({note});
+      if(stage!=='sample'||!tool.held||!targets(tool).includes(part))return fail('Use the C1_E1 tube and vial S'+entry().stage+'.');
+      const load=tool.load;
+      if(!load){
+        if(tool.volume!==sample)return fail('Set 50 μL.');
+        if(remaining<sample)return fail('Reactor empty. Reset the replay.');
+        remaining-=sample;
+        tool.load={kind:'sample',role:'archive',key:'control',volume:sample,index};
+        return {job:'aspirateSample',data:tool.load,note:'C1_E1 · 50 μL drawn for S'+entry().stage+'.'};
       }
-      if(action==='retrieve'&&stage()==='retrieve'){
-        opened.push(index);
-        return 'C1_E1 · stage '+entry().stage+' · '+entry().last[1].toFixed(4)+' mM at '+entry().last[0].toFixed(4)+' min.';
+      if(load.role!=='archive'||load.index!==index||load.volume!==sample||load.key!=='control')
+        return fail('Wrong sample. Empty the tip into waste.');
+      vials[slot()]=true;
+      tool.load=null;stage='read';
+      return {job:'depositSample',data:{...load,key:slot()},note:'S'+entry().stage+' · 50 μL in vial.'};
+    }
+    function act(action){
+      if(action==='align'&&stage==='seek'&&cursor===end()){
+        stage='sample';
+        return 'S'+entry().stage+' · '+entry().last[0].toFixed(4)+' min. Transfer 50 μL to vial S'+entry().stage+'.';
+      }
+      if(action==='read'&&stage==='read'){
+        samples.push(index);
+        stage=index===fit?'review':'sampled';
+        return 'S'+entry().stage+' · replayed IR record · '+entry().last[1].toFixed(4)+' mM at '+entry().last[0].toFixed(4)+' min.'+
+          (preview()?' Open Results to reveal the archive.':'');
+      }
+      if(action==='reveal'&&stage==='sampled'){
+        stage='revealing';
+        return 'Recorded data requested for all four intervals.';
+      }
+      if(action==='freeze'&&stage==='review'){
+        // Both curves were fitted offline from S1–2. Snapshot only their
+        // predictions, before unlocking any held-out observations.
+        frozen=src.stages.map(s=>s.points.map(([t,,a,b])=>[t,a,b]));
+        index=test;cursor=0;stage='seek';
+        return 'S1–2 fit locked. Advance the phenol interval on the timer.';
       }
       return '';
     }
-    function seek(i){
-      if(!['seek','retrieve'].includes(stage())||!Number.isInteger(i)||i<0||i>end())return false;
-      cursor=i;return true;
-    }
     function display(){
-      const s=entry(), point=s&&(cursor===end()?s.last:s.points[cursor]);
-      return {mode:'archive',rig:'archive',index,count:opened.length,age:point?(cursor===end()?s.last[0]:point[0]):0,
-        readings:seen()?[['STAGE '+s.stage,s.last[1]]]:[],predictions:point?.slice(2)};
+      const s=entry(),point=cursor===end()?s.last:s.points[cursor];
+      return {mode:'pipette',rig:'archive',index,age:point[0],key:slot(),volumes:{control:remaining,spike:0},
+        vials:{...vials},readings:samples.includes(index)?[['STAGE '+s.stage,s.last[1]]]:[],
+        predictions:frozen?frozen[index][cursor].slice(1):point.slice(2)};
+    }
+    // One pass through the four feeds. Each source interval has its own
+    // zero and duration. Never pass a future observation to the chart.
+    function advance(fraction){
+      if(stage!=='revealing'||!Number.isFinite(fraction)||fraction<=progress)return false;
+      progress=Math.min(fraction,1);
+      if(progress===1)stage='complete';
+      return true;
     }
     function chart(i){
       const s=src.stages[i];
-      if(!s||i>opened.length)return;
+      if(!s||held(s)&&!frozen)return;
+      const manual=samples.includes(i),visible=opened().includes(i);
+      const limit=(progress*src.stages.length-i)*s.points.at(-1)[0];
+      const points=visible?s.points:!preview()?[]:s.points.filter(([t],j)=>
+        (manual&&j===s.points.length-1)||(stage==='revealing'&&t<=limit));
       return {title:'SNAr · Stage '+s.stage,picker:(held(s)?'Held-out':'Fit')+' stage '+s.stage,x:'Time in stage (min)',y:'Aryl ether (mM)',
-        labels:['Linear','Linear + quadratic'],series:[2,3].map(j=>s.points.map(p=>[p[0],p[j]])),
-        observed:opened.includes(i)||!held(s)?s.points.map(p=>p.slice(0,2)):[],
-        note:'Published C1_E1 concentrations. Parameters fitted on stages 1–2 only. No refitting.'};
+        labels:['Linear','Linear + quadratic'],
+        series:[0,1].map(j=>frozen?frozen[i].map(p=>[p[0],p[j+1]]):s.points.map(p=>[p[0],p[j+2]])),
+        observed:points.map(p=>p.slice(0,2)),replayed:manual,
+        note:'C1_E1 · in-situ IR calibrated against HPLC. '+(manual?'Endpoint replayed on the bench. ':'Archive trace. ')+'Fit on stages 1–2 only.'};
     }
-    const figures=()=>opened.filter(i=>held(src.stages[i])).map(chart);
-    const summary=()=>['Reviewed the four successive feed intervals of vessel C1_E1.',
-      'One vessel cannot establish a unique mechanism or independent replication. Neither law includes phenol inhibition in stage 3. At higher amine concentration in stage 4 the quadratic term separates the curves.',
-      ...opened.filter(i=>held(src.stages[i])).map(i=>'Stage '+(i+1)+' RMSE (mM) · I / II: '+src.stages[i].rmse_mM.map(x=>x.toFixed(2)).join(' / '))];
-    return {act,seek,info,display,targets,figures,ready,summary,chart,choices:[],
-      evidence:()=>({feeds,opened,entry:entry(),held:entry()&&held(entry()),end:end(),cursor})};
+    const figures=()=>ready()?src.held_out_stages.map(n=>chart(n-1)):[];
+    const summary=()=>!ready()?[]:['Replayed S2 and S3 of vessel C1_E1. S1 and S4 came from the archive. All readings are published IR data.',
+      src.held_out_stages.map(n=>'Stage '+n+' RMSE (mM) · I / II: '+src.stages[n-1].rmse_mM.map(x=>x.toFixed(2)).join(' / ')).join('. '),
+      'Neither law includes phenol inhibition in stage 3. Higher amine levels separate the curves in stage 4. One vessel cannot establish a unique mechanism.'];
+    return {act,seek,advance,transfer,info,display,targets,figures,ready,summary,chart,choices:[],
+      evidence:()=>({feeds,opened:opened(),samples:[...samples],entry:entry(),held:held(entry()),end:end(),cursor})};
   }
   return {stress,archive};
 })();

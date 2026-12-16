@@ -99,9 +99,11 @@ const NotebookFigures=(()=>{
       'fill="none" stroke="currentColor" stroke-width="2.25" points="'+trace.map(([t,c])=>x(t).toFixed(2)+','+y(c).toFixed(2)).join(' ')+'"/>').join('');
     const dots=p.observed.map(([t,c])=>'<circle class="review-dot" cx="'+x(t)+'" cy="'+y(c)+'" r="3.5" fill="currentColor" stroke="#efe4d5" stroke-width=".9"><title>'+
       readable(t)+', '+readable(c)+'</title></circle>').join('');
+    const endpoint=p.replayed&&p.observed.at(-1);
+    const replayMark=endpoint?'<circle cx="'+x(endpoint[0])+'" cy="'+y(endpoint[1])+'" r="7" fill="none" stroke="currentColor" stroke-width="2"><title>Replayed endpoint</title></circle>':'';
     const art=diagram(149,mark(41,16,esc(p.y),'start',13)+grid+rule('M41 26v80h206')+
       timeTicks.map(t=>rule('M'+x(t)+' 106v4')+mark(x(t),125,readable(t),'middle',11)).join('')+
-      curves+dots+mark(144,145,esc(p.x),'middle',13));
+      curves+dots+replayMark+mark(144,145,esc(p.x),'middle',13));
     return make(p.title,p.note,art,legend);
   }
   return {get,review,daySevenConcentration};

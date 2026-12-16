@@ -9,7 +9,8 @@ export function limitTilt(tilt,basePitch){
   return clamp(tilt,-65*Math.PI/180-basePitch,55*Math.PI/180-basePitch);
 }
 export function turnHead(orbit,tilt,basePitch,dx,dy){
-  const yaw=orbit+dx/pixelsPerRadian;
+  // Three.js positive rotation around Y turns the camera left.
+  const yaw=orbit-dx/pixelsPerRadian;
   return {
     orbit:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
     tilt:limitTilt(tilt-dy/pixelsPerRadian,basePitch)
@@ -22,7 +23,8 @@ export const bench={right:3.725,front:1.61,back:-1.09,cutX:1.2,cutZ:-.44};
 const frontStop=bench.front+.15, serviceStop=6.59;
 // The shelf projects to z=-2.14, the sill to -2.425. A common stop keeps
 // the whole window aisle clear for sideways movement in either direction.
-const windowStop=-1.8,westStop=-4.48,eastStop=4.48;
+export const eastStop=4.48;
+const windowStop=-1.8,westStop=-4.48;
 // Padded footprints [left, right, back, front]. The worktop slabs overlap
 // at their joint. The west cabinets end at z=2.616 and the hood at x=1.91.
 const obstacles=[

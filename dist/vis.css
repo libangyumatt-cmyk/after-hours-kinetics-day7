@@ -1,0 +1,25 @@
+.vis-active :is(#markers,#look-help,#guide-invite,#cue-bearing),.vis-active #held-book>.open-book:not(#vis-book){display:none!important}
+.vis-active #book-in-view{display:flex;align-items:center;min-height:44px;margin-left:auto}
+.vis-active .viewport-bottom{justify-content:flex-end}
+.vis-active .viewport-top,.vis-active .viewport-bottom{z-index:5}
+#vis-zone{position:absolute;inset:0;z-index:3;touch-action:manipulation}
+#vis-guide{position:absolute;bottom:13px;left:14px;max-width:min(425px,calc(100% - 118px));font:500 .84rem/1.32 var(--sans,system-ui);color:#f6eefe;text-shadow:0 1px 4px #09070c;background:#231f30de;border-left:2px solid #d5bee6;border-radius:3px 8px 8px 3px;padding:9px 11px;pointer-events:none}
+#vis-depth{display:flex;align-items:center;gap:8px;pointer-events:auto}
+#vis-depth input{flex:1;min-width:0;accent-color:#d8badf;height:40px;padding:0;touch-action:none}
+#vis-markers button{position:absolute;transform:translate(-50%,-50%);min-height:44px;min-width:44px;padding:4px 9px;border:1px solid #d4bfdc;color:#f6eff8;background:#2e243deb;box-shadow:0 2px 9px #14102173;font-weight:550;font-size:.8rem;white-space:nowrap}
+.no-3d #vis-markers{position:absolute;inset:22% 6px auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.no-3d #vis-markers button{position:static;visibility:visible!important;transform:none}
+.vis-active .no-3d .fallback span{display:none}
+#vis-markers button:hover,#vis-markers button:focus-visible{background:#634c74;outline:2px solid #fdf1e5}
+#vis-book .book-tabs button{padding-inline:3px;min-height:42px}
+#vis-book figure{margin:12px auto;color:#4c385c;max-width:399px}
+#vis-book figcaption{font:600 1.05rem Georgia}
+#vis-book svg{display:block;width:100%;font:600 11px system-ui;fill:#403443}
+#vis-book p{margin:8px 0;line-height:1.43}
+#vis-margin{margin:auto 0;color:#59405d;font:italic 1rem Georgia}
+#vis-page button{background:#60466e;color:#fff3e6;margin-right:6px;margin-block:4px;min-height:44px}
+#vis-page label{color:#4c3657;display:block;font-size:.85rem;margin:8px 0}
+#vis-page textarea{display:block;width:100%;margin-top:5px}
+.vis-responses label{display:flex!important;align-items:center;justify-content:space-between;gap:4px}
+.vis-responses :is(select,input){border:1px solid #967f95;color:#34273d;background:#f5eadc;width:95px;min-height:40px;padding:4px;font:inherit}
+@media(max-width:520px){#vis-guide{font-size:.78rem;padding:6px 8px;left:9px}#vis-book .book-tabs button{font-size:.73rem}#vis-markers button{font-size:.74rem;padding:3px 7px}}

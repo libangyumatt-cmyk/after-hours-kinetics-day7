@@ -312,7 +312,7 @@ export function buildServiceRoom(h){
   return {service,pieces,stream,screen,sink,instrument,cabinet,accessories,backWork};
 }
 
-export function mountWallNotes(h,calendarMounted=false){
+export function mountWallNotes(h,calendarMounted=false,infill){
   const {world,box,plane,tex,std,flat}=h;
   const mat=std(0x454254,.16,.75);
   function print(w,height,x,y,style){
@@ -362,6 +362,9 @@ export function mountWallNotes(h,calendarMounted=false){
     g.fillStyle='#d5b5a1';g.fillRect(200,158,8,8);
   });
   plane(1.123,.687,new T.MeshBasicMaterial({map:roomPlan}),-1.58,2.12,.072,jamb);
-  for(const [x,w] of [[-4.62,4.42],[2.55,3.72]])box(w,.057,.04,mat,x,1.45,.033,jamb,false);
+  // The removable section of the rail follows the stockroom infill.
+  if(infill)box(.04,.057,1.43,mat,4.955,1.45,1.175,infill,false);
+  const frontRail=infill?[-5.335,2.99]:[-4.62,4.42];
+  for(const [x,w] of [frontRail,[2.55,3.72]])box(w,.057,.04,mat,x,1.45,.033,jamb,false);
   return jamb;
 }

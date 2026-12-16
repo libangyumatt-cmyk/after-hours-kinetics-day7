@@ -36,7 +36,8 @@ const GuidedCues=(()=>{
     if(day>=8){
       if(!x.bonus||!p)return null;
       if(p.volume&&tool.held&&!tool.load&&tool.volume!==p.volume)return target('dial');
-      if(p.stage==='review')return target('check','book');
+      if(day===9&&p.stage==='revealing')return null;
+      if(p.stage==='review'||(day===9&&p.stage==='sampled'))return target('check','book');
       if(p.stage==='complete')return target('results','book');
       return target('use',...x.bonus);
     }

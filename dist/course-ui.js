@@ -7,14 +7,19 @@
   const $=window.afterHours;
   const frame=by('terminal-frame');
   let active=C.entry(location.search).day;
+  const wall=by('wall-days'),binding=CalendarInk.binding(active.id),pages=CalendarInk.pages;
+  const vis=CalendarInk.vis,dates=[...C.days,vis];
+  let visPage=false;
+  const complete=d=>d.id===vis.id?VisLab.completed():!!records[d.id];
+  let atWall=false,settleTimer;
   let records={};try{records=C.load(localStorage.getItem(KEY));}catch{}
   const guide=LabQuickStart.bind({atCalendar:C.entry(location.search).view==='calendar',hasCompleted:Object.keys(records).length>0});
   let launch='', loaded=0, terminalOpen=false, didLoad=false, newRun=0,preRunNote='';
   let replayUnlocked=BenchReplay.eligible(active.id,Object.keys(records).map(Number));
   const physical=()=>active.id<=9;
   const toolView=()=>[2,3,4,6].includes(active.id)?'rack':'probe';
-  const dayName=id=>'Day '+String(id).padStart(2,'0');
-  const snapshot=()=>({replayUnlocked,day:active.id,short:active.short,goal:active.goal,done:Object.keys(records).map(Number),ink:ink.pending(),physical:physical(),terminalOpen,stamp:newRun});
+  const dayName=id=>id===vis.id?'M2LA 01':'Day '+String(id).padStart(2,'0');
+  const snapshot=()=>({calendar:binding.state(),replayUnlocked,day:active.id,short:active.short,goal:active.goal,wallDay:visPage?vis.id:active.id,done:dates.filter(complete).map(d=>d.id),ink:ink.pending(),physical:physical(),terminalOpen,stamp:newRun});
   const singleLeaf=matchMedia('(max-width: 520px)'), bookFigure=by('book-figure');
   let reviewing=false, selectedReview=0, page='intro';
   function placeFigure(tab){
@@ -33,8 +38,10 @@
     drawFigure();
   };
   by('book-review-choice').onchange=e=>{selectedReview=Number(e.target.value);drawFigure();};
+  // Prior work stays reviewable before starting over, never alongside a live blind check.
+  const hidePrior=()=>active.id===9&&loaded===9&&!LessonBench.submitted();
   function drawFigure(){
-    const reviews=records[active.id]?.review??[];
+    const reviews=hidePrior()?[]:records[active.id]?.review??[];
     const selected=reviewing?reviews[selectedReview]:null;
     const f=selected?NotebookFigures.review(selected):NotebookFigures.get(active.id);
     bookFigure.dataset.day=String(active.id);
@@ -89,10 +96,10 @@
       memo[active.id]?'Prediction noted.':'Optional. It won’t change the model or readings.';
     by('day-start').textContent=loaded===active.id?'Continue experiment':'Start experiment';
     const review=by('day-review');
-    review.hidden=!record;
+    review.hidden=!record||hidePrior();
     review.replaceChildren();
     const last=[];
-    if(record){
+    if(record&&!hidePrior()){
       const title=document.createElement('h3');title.textContent='Last completed run';
       last.push(...(record.summary.length?record.summary:['This experiment was completed.']).map(line=>{
         const p=document.createElement('p');p.textContent=line;return p;
@@ -109,20 +116,53 @@
     syncCalendar();
   }
   function syncCalendar(){
+    const {index,turn}=binding.state();
+    const leaf=pages[index];
+    by('calendar-progress').textContent=leaf.days.filter(id=>complete(dates.find(d=>d.id===id))).length+'/'+leaf.days.length+' complete';
+    by('day-strip-title').textContent=index===1?'Fall 2026 · CHEM M2LA':dayName(active.id)+' · '+active.title+(records[active.id]?' · Completed':'');
+    const header=wall.querySelector('.wall-heading'),label=pages[index].title+(CalendarInk.paged?' · '+(index+1)+' / '+pages.length:'');
+    if(header.textContent!==label)header.textContent=label;
+    wall.toggleAttribute('data-turning',!!turn);
+    for(const b of wall.querySelectorAll('[data-leaf]')){
+      b.setAttribute('aria-pressed',String(+b.dataset.leaf===index));
+    }
+    for(const b of wall.querySelectorAll('[data-turn]')){
+      b.setAttribute('aria-disabled',String(!pages[index+Number(b.dataset.turn)]));
+    }
     for(const button of by('wall-days').querySelectorAll('[data-day]')){
-      const d=C.get(button.dataset.day), completed=!!records[d.id];
+      const d=dates.find(d=>d.id===+button.dataset.day), completed=complete(d);
+      button.hidden=!pages[index].days.includes(d.id);
+      button.disabled=!!turn;
       const status=completed?', completed, open to review':', not completed';
       button.setAttribute('aria-label',dayName(d.id)+': '+d.title+status);
       button.title=dayName(d.id)+' · '+d.title+(completed?' (completed)':'');
       button.classList.toggle('done',completed);
-      button.setAttribute('aria-pressed',String(active.id===d.id));
+      button.setAttribute('aria-pressed',String((visPage?vis.id:active.id)===d.id));
     }
   }
+  function flip(index){
+    const animate=!reduced.matches&&!by('stage').classList.contains('no-3d');
+    if(!atWall||!binding.flip(index,performance.now(),animate))return;
+    if(document.activeElement?.hasAttribute('data-day'))wall.querySelector('[data-leaf="'+index+'"]').focus({preventScroll:true});
+    LabSound.turnPage();
+    syncCalendar();
+    if(animate)settleTimer=setTimeout(()=>{
+      binding.settle();syncCalendar();$.refreshCourse();
+    },CalendarInk.turnMs);
+    $.refreshCourse();
+  }
   function calendarView(visible){
-    if(visible)for(const [id,start] of ink.pending())if(start===null)LabSound.mark(id,reduced.matches?0:.255);
-    ink.view(visible,performance.now(),reduced.matches);
+    if(visible!==atWall){
+      atWall=visible;
+      clearTimeout(settleTimer);
+      binding.enter(visPage?vis.id:active.id);
+      syncCalendar();
+    }
+    const {index,turn}=binding.state(),ids=turn?[]:pages[index].days;
+    if(visible)for(const [id,start] of ink.pending())if(start===null&&ids.includes(id))LabSound.mark(id,reduced.matches?0:.255);
+    ink.view(visible,performance.now(),reduced.matches,ids);
     const live=new Set(ink.pending().filter(([,started])=>started!==null).map(([id])=>id));
-    for(const b of by('wall-days').children)b.toggleAttribute('data-marking',live.has(Number(b.dataset.day)));
+    for(const b of wall.querySelectorAll('[data-day]'))b.toggleAttribute('data-marking',live.has(Number(b.dataset.day)));
   }
   function cancelTerminal(dispose=false){
     terminalOpen=false;
@@ -135,7 +175,12 @@
     cancelTerminal(false);$.courseView('calendar');
   }
   function choose(id){
+    if(id===vis.id){
+      guide.dismissInvite();cancelTerminal(true);visPage=true;
+      VisLab.enter();$.courseView('vis');$.courseBook('intro');return;
+    }
     const d=C.get(id);if(!d)return;
+    visPage=false;
     guide.dismissInvite();
     cancelTerminal(true);
     by('filed-calendar').hidden=by('terminal-calendar').hidden=true;
@@ -183,16 +228,33 @@
   function startBonus(){
     if(active.id<=7||loaded===active.id)return;
     loaded=active.id;preRunNote=memo[active.id]?.trim()??'';
+    if(active.id===9)reviewing=false;
     applyNotebook();
   }
-  window.labCourse={startBonus,beginRun(){if(active.id>7){loaded=0;preRunNote='';applyNotebook();}replayUnlocked=BenchReplay.eligible(active.id,Object.keys(records).map(Number));},snapshot,handleHit,choose,calendar,calendarView,openTerminal,closeTerminal:()=>{cancelTerminal(false);$.refreshCourse();},finish,physical,overview,placeFigure,
+  window.labCourse={finishVis(){ink.queue(vis.id);syncCalendar();},startBonus,beginRun(){if(active.id>7){loaded=0;preRunNote='';applyNotebook();}replayUnlocked=BenchReplay.eligible(active.id,Object.keys(records).map(Number));},snapshot,handleHit,choose,calendar,calendarView,openTerminal,closeTerminal:()=>{cancelTerminal(false);$.refreshCourse();},finish,physical,overview,placeFigure,
     savedMeasurements:()=>records[active.id]?.measurements??[],
     savedReview:()=>records[active.id]?.review??[]};
-  for(const d of C.days){
-    const b=document.createElement('button');b.type='button';b.className='wall-day';b.dataset.day=String(d.id);
-    b.innerHTML='<span class="fallback-day-number">'+String(d.id).padStart(2,'0')+'</span><span class="fallback-day-text">'+d.short+'</span>'+CalendarInk.svg();
-    b.onclick=()=>choose(d.id);by('wall-days').append(b);
+  const heading=document.createElement('span');
+  heading.className='wall-heading';heading.setAttribute('role','status');wall.append(heading);
+  function control(type,value,label,short,run){
+    const b=document.createElement('button');b.type='button';b.className='wall-control';
+    b.dataset[type]=value;b.title=label;b.setAttribute('aria-label',label);
+    const text=document.createElement('span');text.textContent=short;b.append(text);
+    b.onclick=run;wall.append(b);
   }
+  wall.toggleAttribute('data-paged',CalendarInk.paged);
+  if(CalendarInk.paged)pages.forEach((p,i)=>control('leaf',i,p.title,p.tab,()=>flip(i)));
+  for(const d of dates){
+    const b=document.createElement('button');b.type='button';b.className='wall-day';b.dataset.day=String(d.id);
+    b.innerHTML='<span class="fallback-day-number">'+String(d===vis?1:d.id).padStart(2,'0')+'</span><span class="fallback-day-text">'+d.short+'</span>'+CalendarInk.svg();
+    b.onclick=()=>{if(!b.hidden&&!b.disabled)choose(d.id);};wall.append(b);
+  }
+  if(CalendarInk.paged)for(const dir of [-1,1])control('turn',dir,dir<0?'Previous page':'Next page',dir<0?'←':'→',()=>flip(binding.state().index+dir));
+  if(CalendarInk.paged)by('stage').addEventListener('keydown',e=>{
+    if(!atWall||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();
+    if(!e.repeat)flip(binding.state().index+(e.key==='ArrowLeft'?-1:1));
+  });
   window.addEventListener('message',event=>{
     const data=event.data;
     if(event.origin!==location.origin||event.source!==frame.contentWindow||data?.source!=='after-hours-terminal'||data.launch!==launch||data.day!==active.id)return;

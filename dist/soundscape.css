@@ -12,7 +12,7 @@
 body:has(#lab-settings[open]){overflow:hidden}
 #lab-settings{
   --ink:#30253c;--faded:#604f64;--accent:#604874;
-  width:min(660px,94vw);max-width:none;height:min(468px,90dvh);max-height:90dvh;
+  width:min(660px,94vw);max-width:none;height:min(592px,90dvh);max-height:90dvh;
   border:1px solid #ac95b7;border-radius:12px;padding:7px 7px 12px;
   background:#51405d;color:var(--ink);color-scheme:light;overflow:hidden;
   box-shadow:0 5px #332537,0 18px 60px #09070baa;
@@ -42,11 +42,15 @@ body:has(#lab-settings[open]){overflow:hidden}
 #lab-sound[aria-pressed=true]{background:var(--accent);color:#f9efff}
 #volume-value{font:600 .87rem var(--mono);color:var(--accent)}
 #lab-volume{accent-color:var(--accent);cursor:pointer;display:block;width:100%;margin:0;padding:0;height:44px;background:transparent;border:none}
-#lab-lighting{border:0;margin:0 0 8px;padding:0;min-width:0;display:flex;gap:4px;flex-wrap:wrap}
-#lab-lighting legend{padding:0;margin-bottom:6px}
-#lab-lighting label{cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;flex:1;min-height:44px;padding:4px;border-radius:6px;border:1px solid #bda9b0;background:#f5ede066;font-size:.87rem}
-#lab-lighting label:has(:checked){background:#dacbdf;border-color:#9b7a9e}
-#lab-lighting input{margin:0;width:16px;height:16px;accent-color:var(--accent)}
+:is(#lab-lighting,#cabinet-layout){border:0;margin:0 0 8px;padding:0;min-width:0;display:flex;gap:4px;flex-wrap:wrap}
+:is(#lab-lighting,#cabinet-layout) legend{padding:0;margin-bottom:6px}
+:is(#lab-lighting,#cabinet-layout) label{cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;flex:1;min-height:44px;padding:4px;border-radius:6px;border:1px solid #bda9b0;background:#f5ede066;font-size:.87rem}
+:is(#lab-lighting,#cabinet-layout) label:has(:checked){background:#dacbdf;border-color:#9b7a9e}
+:is(#lab-lighting,#cabinet-layout) input{margin:0;width:16px;height:16px;accent-color:var(--accent)}
+#cabinet-layout{margin-top:19px}
+#cabinet-layout label{flex-basis:155px}
+#cabinet-layout legend{font-weight:600}
+.settings-page #cabinet-note{margin:0}
 #lab-settings :focus-visible{outline:2px solid #694184;outline-offset:1px}
 @media(max-width:610px){
   #lab-lighting label{flex-direction:column;padding:6px 2px;gap:4px;font-size:.8rem}

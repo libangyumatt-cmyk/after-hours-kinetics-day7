@@ -224,8 +224,8 @@ test('room look uses the same angular scale on both axes, including diagonals',(
     for(const d of [-100,-24,24,100]){
       const yaw=turnHead(0,0,slope,d,0);
       const pitch=turnHead(0,0,slope,0,d);
-      assert.ok(Math.abs(yaw.orbit-d/320)<1e-12);
-      assert.ok(Math.abs(yaw.orbit+pitch.tilt)<1e-12);
+      assert.ok(Math.abs(yaw.orbit+d/320)<1e-12);
+      assert.ok(Math.abs(yaw.orbit-pitch.tilt)<1e-12);
       assert.equal(yaw.tilt,0);
       assert.equal(pitch.orbit,0);
       const diagonal=turnHead(0,0,slope,d,d);
@@ -239,7 +239,7 @@ test('room look uses the same angular scale on both axes, including diagonals',(
 test('head limits are absolute, release at rest and reverse immediately from a stop',()=>{
   for(const slope of [-.53,-.12,0]){
     for(const sign of [-1,1]){
-      const edge=turnHead(3,0,slope,100,sign*1000);
+      const edge=turnHead(3,0,slope,-100,sign*1000);
       const elevation=(slope+edge.tilt)*180/Math.PI;
       assert.ok(Math.abs(elevation-(sign>0?-65:55))<1e-10);
       assert.ok(edge.orbit<0&&edge.orbit>=-Math.PI);

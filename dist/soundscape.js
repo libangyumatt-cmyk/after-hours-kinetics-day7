@@ -41,6 +41,24 @@ const LabSound=(()=>{
     }
     return out;
   }
+  // A thin leaf flexes, then settles. Two soft, band-limited rustles
+  // share one short envelope and a single voice on the effects bus.
+  function turnBuffer(ctx){
+    const hz=24000,buffer=ctx.createBuffer(1,Math.round(hz*.37),hz);
+    const data=buffer.getChannelData(0);
+    let seed=317,slow=0,fast=0,air=0;
+    for(let i=0;i<data.length;i++){
+      const u=i/(data.length-1);
+      seed=seed*16807%2147483647;
+      fast+=.41*(seed/2147483647-.5-fast);
+      slow+=.115*(fast-slow);
+      air+=.38*(fast-slow-air);
+      const lift=Math.exp(-Math.pow((u-.34)*6,2));
+      const settle=Math.exp(-Math.pow((u-.73)*12,2));
+      data[i]=.12*air*(lift+.78*settle)*Math.sin(Math.PI*u);
+    }
+    return buffer;
+  }
   function stirLoop(ctx){
     const hz=24000,src=ctx.createBuffer(1,3*hz,hz),data=src.getChannelData(0);
     const rad=2*Math.PI/hz;
@@ -75,7 +93,7 @@ const LabSound=(()=>{
     }
     return loop;
   }
-  if(typeof document==='undefined')return {mixFor,softLoop,stirLoop,cues,effects,ambient,voiceFor,equipment};
+  if(typeof document==='undefined')return {mixFor,softLoop,stirLoop,turnBuffer,cues,effects,ambient,voiceFor,equipment};
   const btn=document.getElementById('lab-sound'), live=document.getElementById('lab-sound-status');
   const slider=document.getElementById('lab-volume'),readout=document.getElementById('volume-value');
   const volumeKey='after-hours/volume/v1';
@@ -307,6 +325,11 @@ const LabSound=(()=>{
     };
     source.start(when);return true;
   }
+  function turnPage(){
+    if(free||current!=='calendar'||!audible()||!volume)return false;
+    if(!files.has('turn-page'))files.set('turn-page',turnBuffer(ctx));
+    return play('turn-page');
+  }
   function mark(id,delay){
     if(heardDates.has(id))return;
     if(play('calendar',delay))heardDates.add(id);
@@ -362,6 +385,6 @@ const LabSound=(()=>{
       try{graph();if(ctx.state==='running')enable();}catch{ctx=null;}
     }else status('off');
   }else{slider.disabled=btn.disabled=true;status('unavailable');}
-  return {play,mark,stopContact};
+  return {play,turnPage,mark,stopContact};
 })();
 if(typeof module!=='undefined')module.exports=LabSound;

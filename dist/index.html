@@ -4,17 +4,18 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101015"><meta name="description" content="Work at a 3D night-shift kinetics bench. Prepare two tubes, collect samples, and interpret your own measurements.">
 <title>After Hours · Kinetics Lab</title>
-<link rel="stylesheet" href="lab.css?v=92">
+<link rel="stylesheet" href="lab.css?v=119">
 <link rel="stylesheet" href="quick-start.css?v=2">
 <link rel="stylesheet" href="free-bench.css?v=111">
-<link rel="stylesheet" href="soundscape.css?v=93">
-<link rel="stylesheet" href="bonus.css?v=114">
+<link rel="stylesheet" href="soundscape.css?v=127">
+<link rel="stylesheet" href="bonus.css?v=116">
 <link rel="stylesheet" href="guided-cues.css?v=113">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171620'/%3E%3Cpath d='M7 7h8m-7 0v14a3 3 0 0 0 6 0V7m4 0h8m-7 0v14a3 3 0 0 0 6 0V7' fill='none' stroke='%23d3c5ea' stroke-width='1.6'/%3E%3C/svg%3E">
-<script src="kinetics.js" defer></script><script src="bench-core.js?v=6" defer></script><script src="run.js?v=13" defer></script><script src="book-review.js?v=1" defer></script><script src="course-core.js?v=114" defer></script><script src="day-one.js?v=2" defer></script><script src="terminal/prediction-core.js?v=30" defer></script><script src="terminal/design-core.js" defer></script><script src="terminal/sequence-core.js?v=2" defer></script><script src="terminal/branch-core.js" defer></script><script src="bench-prediction.js?v=30" defer></script><script src="bench-design.js?v=50" defer></script><script src="bench-sequence.js?v=29" defer></script><script src="bench-branch.js?v=49" defer></script><script src="bench-manual-sequence.js" defer></script><script src="bench-day-four.js?v=112" defer></script><script src="desk-sheets.js?v=33" defer></script><script src="desk-folio.js?v=43" defer></script><script src="ink-motion.js?v=36" defer></script><script src="leaf-curl.js?v=3" defer></script><script src="soundscape.js?v=109" defer></script><script src="guided-cues.js?v=114" defer></script><script src="terminal/posterior-ui.js?v=114" defer></script><script src="terminal/stress-core.js?v=114" defer></script><script src="terminal/snar-data.js?v=114" defer></script><script src="bench-bonus.js?v=114" defer></script><script src="bonus-ui.js?v=114" defer></script><script src="bench-lessons.js?v=114" defer></script><script src="notebook-figures.js?v=114" defer></script><script src="bench-replay.js?v=74" defer></script><script src="glassware.js?v=108" defer></script><script src="free-bench.js?v=111" defer></script><script src="free-ui.js?v=111" defer></script><script src="lab.js?v=114" defer></script><script src="calendar-ink.js?v=1" defer></script><script src="quick-start.js?v=1" defer></script><script src="course-ui.js?v=114" defer></script>
+<script src="kinetics.js" defer></script><script src="bench-core.js?v=6" defer></script><script src="run.js?v=13" defer></script><script src="book-review.js?v=1" defer></script><script src="course-core.js?v=116" defer></script><script src="day-one.js?v=2" defer></script><script src="terminal/prediction-core.js?v=30" defer></script><script src="terminal/design-core.js" defer></script><script src="terminal/sequence-core.js?v=2" defer></script><script src="terminal/branch-core.js" defer></script><script src="bench-prediction.js?v=30" defer></script><script src="bench-design.js?v=50" defer></script><script src="bench-sequence.js?v=29" defer></script><script src="bench-branch.js?v=49" defer></script><script src="bench-manual-sequence.js" defer></script><script src="bench-day-four.js?v=112" defer></script><script src="desk-sheets.js?v=33" defer></script><script src="desk-folio.js?v=43" defer></script><script src="ink-motion.js?v=36" defer></script><script src="leaf-curl.js?v=3" defer></script><script src="soundscape.js?v=117" defer></script><script src="guided-cues.js?v=116" defer></script><script src="terminal/posterior-ui.js?v=114" defer></script><script src="terminal/stress-core.js?v=114" defer></script><script src="terminal/snar-data.js?v=114" defer></script><script src="bench-bonus.js?v=116" defer></script><script src="bonus-ui.js?v=116" defer></script><script src="bench-lessons.js?v=116" defer></script><script src="notebook-figures.js?v=115" defer></script><script src="bench-replay.js?v=74" defer></script><script src="glassware.js?v=108" defer></script><script src="free-bench.js?v=111" defer></script><script src="free-ui.js?v=111" defer></script><link rel="stylesheet" href="vis.css?v=130"><script src="vis-core.js?v=130" defer></script><script src="vis-ui.js?v=130" defer></script><script src="lab.js?v=130" defer></script><script src="calendar-ink.js?v=130" defer></script><script src="quick-start.js?v=1" defer></script><script src="course-ui.js?v=130" defer></script>
 <script src="paper-projection.js?v=36" defer></script>
 <script src="settings.js?v=92" defer></script>
-<script src="scene.js?v=114" type="module"></script>
+<link rel="stylesheet" href="stockroom.css?v=128">
+<script src="scene.js?v=130" type="module"></script>
 </head>
 <body>
 <main class="shell">
@@ -35,6 +36,20 @@
         </nav>
         <div id="stage" class="stage">
           <div id="fallback" class="fallback"><div><span>CONTROL / B+</span><p id="renderer-note">Opening the 3D laboratory…</p></div></div>
+          <button type="button" id="reagent-door" aria-label="Open reagent cabinet" title="Open the reagent stockroom" hidden>Reagents</button>
+          <div id="aisle-tools" hidden>
+            <button id="aisle-exit" type="button" aria-label="Back to lab" aria-keyshortcuts="Escape">← Lab</button>
+            <button id="aisle-find" type="button" aria-controls="aisle-index" aria-expanded="false">Find</button>
+            <div id="aisle-index" hidden>
+              <input type="search" id="aisle-query" placeholder="Bottle or category" autocomplete="off" aria-label="Locate a reagent or shelf">
+              <div id="aisle-results"></div>
+            </div>
+          </div>
+          <div id="aisle-item" hidden>
+            <span id="aisle-name" role="status"></span>
+            <button id="aisle-take" type="button">Take</button>
+            <button id="aisle-return" type="button" title="Return bottle to its shelf">Return</button>
+          </div>
           <output id="equipment-status" hidden></output>
           <div id="glass-tools" role="group" aria-label="Measure liquid" hidden>
             <button id="read-level" type="button" aria-pressed="false">Eye level</button>
@@ -55,7 +70,14 @@
           <div id="markers" aria-label="Bench objects"></div>
           <span id="cue-bearing" hidden aria-hidden="true"></span>
           <div id="probe-modes" role="menu" aria-label="Probe mode" hidden></div>
-          <div id="wall-days" aria-label="Experiment calendar" hidden></div>
+          <div id="vis-zone" hidden>
+            <div id="vis-markers"></div>
+            <div id="vis-guide">
+              <output id="vis-status" aria-live="polite"></output>
+              <label id="vis-depth" hidden>Depth <input id="vis-amount" type="range" min="30" max="70" value="48" aria-label="Scoop depth"><span></span></label>
+            </div>
+          </div>
+          <div id="wall-days" role="group" aria-label="Experiment calendar" hidden></div>
           <section id="desk-under-sheet" class="desk-sheet" aria-hidden="true" inert hidden>
             <header class="desk-header"><div><p id="desk-under-serial"></p><h2 id="desk-under-title"></h2></div><div class="folio-tools"><button id="desk-under-ledger" type="button" tabindex="-1" hidden>Table</button></div></header>
             <div id="desk-under-body" class="desk-body"></div>
@@ -105,6 +127,19 @@
           <button type="button" id="dose-volume" hidden>Set 150 μL</button><button type="button" id="sample-volume" hidden>Set 50 μL</button><button type="button" id="set-pipette">Set down</button>
         </div>
         <div id="held-book" class="held-book" hidden>
+          <article class="open-book" id="vis-book" aria-label="VIS lab notebook" hidden>
+            <section class="book-leaf book-left">
+              <p class="eyebrow">CHEM M2LA / FALL 2026</p><h2>Field notes</h2>
+              <p class="book-subtitle">Intro to VIS Spectroscopy</p>
+              <div id="vis-margin"></div>
+              <p class="book-folio">ROOM 03 · SIMULATION</p>
+            </section>
+            <div class="book-leaf book-right">
+              <header class="book-edge">M2LA / 01<button id="vis-close">Put down</button></header>
+              <nav class="book-tabs" id="vis-tabs" aria-label="VIS notebook pages"></nav>
+              <div class="book-pages" id="vis-page"></div>
+            </div>
+          </article>
           <article class="open-book" aria-labelledby="notes-title">
             <section class="book-leaf book-left">
               <p class="eyebrow">WORKBENCH 01 / FIELD RECORD</p>
@@ -306,6 +341,13 @@
           <label><input type="radio" name="lighting" value="daylight">Daylight</label>
         </fieldset>
         <p>Dusk warms the bench. Daylight turns off the ceiling lights and lets the sun in.</p>
+        <fieldset id="cabinet-layout" aria-describedby="cabinet-note" disabled>
+          <legend>Reagent cabinet layout</legend>
+          <label><input type="radio" name="cabinet-layout" value="2" checked>Two rows per side</label>
+          <label><input type="radio" name="cabinet-layout" value="4">Four rows per side</label>
+          <label><input type="radio" name="cabinet-layout" value="8">Eight rows per side</label>
+        </fieldset>
+        <p id="cabinet-note" role="status">All three layouts hold the same 64 bottles.</p>
       </section>
       <section role="tabpanel" aria-labelledby="help-tab" id="settings-help" tabindex="0" hidden>
         <h3>Controls</h3>
@@ -314,6 +356,8 @@
         <p>Tap once to use a device. Drag to slide it along the bench. Put both the vial rack and probe on the bench to take readings.</p>
         <h4>Weigh and add a solid</h4>
         <p>Put paper on the pan and tap Tare. Tap Unit or the balance display to cycle through g, mg and kg without changing the tare. Take the scoop to lift the jar. Slide the spoon left into the opening, or set the slider and tap the jar. Drag the loaded spoon down to return 0.1 g. Lift and dip again to return more. With the scoop controls focused, press the minus key for one stroke. Tap the paper to deposit. Rest the scoop, lift the paper and tap a glass on a worktop or the pan. Read the exact mass on the balance. The upper corner records the amount added to the glass.</p>
+        <h4>Reagent stockroom</h4>
+        <p>In Lab mode, turn right toward Reagents beside the hood. Walk down the centre aisle. Tap a header to look closer, or use Find. Tap a sealed bottle to carry it. Walk back through the doorway. Tap a clear worktop to set a bottle down, then double-tap it to pick it up. The cabinet tray takes a single tap. Use Return to reshelve.</p>
         <h4>Dissolve powder</h4>
         <p>Set a glass on the clear front edge of the balance bench. Add water and powder in either order. Take the glass rod, then tap the glass to stir. Concentration is the mass of dissolved demo powder per liter of liquid. Tap the holder to return the rod. To dilute, carry the glass to the sink and tap <strong>Under spout</strong> before running the water. Unstirred grains stay behind when pouring. Drain first to discard dry grains in Solids.</p>
         <p>Hold a beaker and slide it onto the stir plate, or carry it there. Add the bar, tap the rpm to change speed, then start. Tap the beaker to lift it or hold and slide it back to the worktop. Removing the beaker stops the motor and returns the bar. Drag the empty stirrer to move it, or double-tap to carry it to the other bench or a shelf.</p>
@@ -344,7 +388,7 @@
     <ol class="guide-route">
       <li>
         <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="6" y="8" width="28" height="25" rx="3"/><path d="M6 15h28M13 5v7m14-7v7"/><rect x="11" y="20" width="7" height="7" rx="1" class="guide-mark"/><path d="M23 21h5m-5 6h5"/></svg>
-        <div><h3>Pick a day on the wall calendar</h3><p>In Guided, each date is a different question. Start with Day 1, or open any date. The board beside the calendar gives its goal; the notebook’s <strong>Experiment</strong> page explains why it matters and what to predict.</p></div>
+        <div><h3>Pick a day on the wall calendar</h3><p>In Guided, each date is a different question. Use the left tabs to switch collections, then open any date. The board beside the calendar gives its goal; the notebook’s <strong>Experiment</strong> page explains why it matters and what to predict.</p></div>
       </li>
       <li>
         <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="8" width="32" height="24" rx="3"/><rect x="8" y="22" width="15" height="6" rx="1" class="guide-mark"/><path d="M12 25h7"/></svg>
