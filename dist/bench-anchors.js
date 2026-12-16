@@ -33,5 +33,9 @@ export function connectReader(probe,dock,material){
   }
   const line=wire(power,()=>supply.clone(),[[2.64,1.09,-.31],[3.05,1.08,-.19]],15,.018);
   const signal=wire(rack,reader,[[.97,1.093,.37],[1.01,1.082,.16],[1.05,1.083,.026]],19,.011);
-  return {leads,update(){line();signal();}};
+  return {leads,update(powered=true,connected=true){
+    leads.visible=powered;
+    leads.children[1].visible=connected;
+    if(powered){line();if(connected)signal();}
+  }};
 }

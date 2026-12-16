@@ -7,7 +7,7 @@ const LabSound=(()=>{
   const otherVoicing={level:1,attack:.009};
   const wasteVoicing={level:.75,attack:.021};
   const penLevel=.53;
-  const equipment=['glass-rest','tap-open','tap-close','pour','tare','scoop','grains','paper-rest'];
+  const equipment=['glass-rest','tap-open','tap-close','pour','tare','scoop','grains','paper-rest','kit-move','kit-shelf'];
   const contactVoicing={level:.42,attack:.012};
   const voiceFor=id=>id==='drop-in-glass'?dropVoicing:id==='waste-liquid'?wasteVoicing:
     equipment.includes(id)?contactVoicing:otherVoicing;
@@ -41,7 +41,41 @@ const LabSound=(()=>{
     }
     return out;
   }
-  if(typeof document==='undefined')return {mixFor,softLoop,cues,effects,ambient,voiceFor,equipment};
+  function stirLoop(ctx){
+    const hz=24000,src=ctx.createBuffer(1,3*hz,hz),data=src.getChannelData(0);
+    const rad=2*Math.PI/hz;
+    function band(freq,width){
+      const r=Math.exp(-width*rad/2),a=2*r*Math.cos(freq*rad),b=r*r;
+      let last=0,prior=0;
+      return input=>{
+        const next=input+a*last-b*prior;
+        prior=last;last=next;return next;
+      };
+    }
+    // A narrow, damped bearing sound under the rotor.
+    const low=band(218,55),high=band(450,97);
+    let seed=97;
+    for(let i=0;i<data.length;i++){
+      const n=(seed=seed*16807%2147483647)/2147483647-.5;
+      data[i]=(low(n)+high(n))*.00022;
+    }
+    // Crossfade the grain first. Fit whole turns to the resulting loop
+    // so the hum and its harmonics keep their phase across the seam.
+    const loop=softLoop(ctx,src),out=loop.getChannelData(0);
+    const turns=Math.round(7.5*out.length/hz); // nominal 450 rpm
+    for(let i=0;i<out.length;i++){
+      const t=2*Math.PI*i/out.length;
+      const turn=turns*t+.033*Math.sin(3*t)+.012*Math.sin(7*t);
+      const phase=16*turn+.065*Math.sin(turn)+2.2;
+      // Low motor hum plus casing resonances around 240–480 Hz that
+      // remain present on small speakers. One gentle pulse per turn.
+      const hum=.026*Math.sin(phase)+.019*Math.sin(2*phase+.48);
+      const shell=.012*Math.sin(3*phase-.82)+.006*Math.sin(4*phase+.31);
+      out[i]=(out[i]+hum+shell)*(1+.115*Math.sin(turn)+.034*Math.cos(2*turn));
+    }
+    return loop;
+  }
+  if(typeof document==='undefined')return {mixFor,softLoop,stirLoop,cues,effects,ambient,voiceFor,equipment};
   const btn=document.getElementById('lab-sound'), live=document.getElementById('lab-sound-status');
   const slider=document.getElementById('lab-volume'),readout=document.getElementById('volume-value');
   const volumeKey='after-hours/volume/v1';
@@ -59,14 +93,14 @@ const LabSound=(()=>{
   slider.addEventListener('input',()=>{
     volume=Number(slider.value);
     showVolume();
-    // Scale the shared output, leaving the native mix and active loops alone.
-    applyVolume();
+    // Scale the shared output. A silent motor can release its voice.
+    applyVolume();syncMachines();
     try{localStorage.setItem(volumeKey,String(volume));}catch{}
   });
   const AudioCtor=window.AudioContext??window.webkitAudioContext;
   let ctx,master,windowGain,fxGain,dropTone,loopNodes=[],loader,requested=false,serial=0;
   let current='calendar',lastJob=null,phase='off';
-  let running=false,away=false,flow=null,retire=null;
+  let running=false,away=false,rpm=0,motorBuffer;
   let free=false,reset,contact=null;
   let penContact=false,penVoice=null,penCursor=0;
   const files=new Map(),voices=new Set(), heardDates=new Set(), lastPlayed=new Map();
@@ -95,7 +129,7 @@ const LabSound=(()=>{
     if(!ctx)return;
     applyVolume();
     if(!audible())stopContact();
-    syncPen();syncFlow();
+    syncPen();syncMachines();
   }
   function soften({frequency,q,db}){
     const filter=ctx.createBiquadFilter();
@@ -165,33 +199,49 @@ const LabSound=(()=>{
     setTimeout(()=>{if(version===serial&&!requested&&ctx.state==='running')ctx.suspend().catch(()=>{});},220);
   }
   const audible=()=>requested&&ctx&&!document.hidden&&ctx.state==='running'&&['on','partial'].includes(phase);
-  function stopFlow(){
-    clearTimeout(retire);retire=null;
-    if(!flow)return;
-    flow.source.stop(ctx.currentTime);
-    flow.source.disconnect();flow.edge.disconnect();flow=null;
-  }
-  function syncFlow(){
-    const buffer=files.get('tap-flow');
-    if(!ctx||!buffer)return;
-    if(away||document.hidden||ctx.state!=='running'){stopFlow();return;}
-    if(!running||!audible()){
-      if(flow&&retire===null){
-        flow.edge.gain.setTargetAtTime(0,ctx.currentTime,.024);
-        retire=setTimeout(stopFlow,160);
+  // A separate, reversible envelope per machine. The shared output
+  // still owns mute and volume, and repeated scene draws are idempotent.
+  function machineLoop(getBuffer,attack){
+    let voice=null,retire=null;
+    function stop(){
+      clearTimeout(retire);retire=null;
+      if(!voice)return;
+      voice.source.stop(ctx.currentTime);
+      voice.source.disconnect();voice.edge.disconnect();voice=null;
+    }
+    return rate=>{
+      if(!ctx||away||document.hidden||ctx.state!=='running'){stop();return;}
+      if(!rate||!audible()){
+        if(voice&&retire===null){
+          voice.edge.gain.setTargetAtTime(0,ctx.currentTime,.024);
+          retire=setTimeout(stop,160);
+        }
+        return;
       }
-      return;
-    }
-    // Reverse a pending fade on the same voice during a rapid reopen.
-    if(flow&&retire===null)return;
-    if(!flow){
-      const source=ctx.createBufferSource(),edge=ctx.createGain();
-      source.buffer=buffer;source.loop=true;edge.gain.value=0;
-      source.connect(edge);edge.connect(fxGain);
-      flow={source,edge};source.start(ctx.currentTime);
-    }
-    clearTimeout(retire);retire=null;
-    flow.edge.gain.setTargetAtTime(.42,ctx.currentTime,.060);
+      if(!voice){
+        const buffer=getBuffer();
+        if(!buffer)return;
+        const source=ctx.createBufferSource(),edge=ctx.createGain();
+        source.buffer=buffer;source.loop=true;edge.gain.value=0;
+        if(rate!==1)source.playbackRate.value=rate;
+        source.connect(edge);edge.connect(fxGain);
+        voice={source,edge,rate};source.start(ctx.currentTime);
+      }else{
+        if(rate!==voice.rate){
+          voice.rate=rate;
+          voice.source.playbackRate.setTargetAtTime(rate,ctx.currentTime,.085);
+        }
+        if(retire===null)return;
+      }
+      clearTimeout(retire);retire=null;
+      voice.edge.gain.setTargetAtTime(.42,ctx.currentTime,attack);
+    };
+  }
+  const flow=machineLoop(()=>files.get('tap-flow'),.060);
+  const motor=machineLoop(()=>motorBuffer??=stirLoop(ctx),.055);
+  function syncMachines(){
+    flow(running?1:0);
+    motor(volume&&rpm?1+(rpm-450)/2500:0);
   }
   function syncPen(){
     const buffer=files.get('desk-pen');
@@ -264,7 +314,10 @@ const LabSound=(()=>{
   window.addEventListener('after-hours',({detail})=>{
     free=!!detail.free;
     running=free&&!!detail.glass?.running;
-    syncFlow();
+    const m=detail.glass?.magnet;
+    rpm=free&&m?.on&&m.bar&&!m.paused&&
+      Object.values(detail.glass.vessels).some(v=>v.slot==='plate'&&v.ml>0)?m.rpm:0;
+    syncMachines();
     if(!free||current!==detail.view||reset!==detail.cameraReset||detail.bookOpen)stopContact();
     reset=detail.cameraReset;
     if(current!==detail.view){current=detail.view;applyMix();}
@@ -277,8 +330,8 @@ const LabSound=(()=>{
   });
   window.addEventListener('desk-ink-contact',({detail})=>{penContact=detail===true;syncPen();});
   document.addEventListener('visibilitychange',gate);
-  window.addEventListener('pagehide',()=>{away=true;stopFlow();stopContact();});
-  window.addEventListener('pageshow',()=>{away=false;syncFlow();});
+  window.addEventListener('pagehide',()=>{away=true;syncMachines();stopContact();});
+  window.addEventListener('pageshow',()=>{away=false;syncMachines();});
   document.getElementById('quick-start').addEventListener('click',()=>stopContact());
   const preference='after-hours/sound/v1';
   function unlock(event){

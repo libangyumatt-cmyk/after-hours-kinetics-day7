@@ -1,0 +1,37 @@
+/* A single breath of light, then a quiet edge. Never add an input layer. */
+#cue-bearing {
+  position:absolute; z-index:2; pointer-events:none; width:19px; height:19px;
+  border-radius:50%; background:#272235bc; box-shadow:0 0 9px #d6bbf34d;
+}
+#cue-bearing::after {
+  content:""; display:block; position:absolute; top:6px; left:5px;
+  width:6px; height:6px; border:solid #ffeacc; border-width:2px 2px 0 0;
+  transform:rotate(45deg);
+}
+#viewport[data-guidance]:not([data-cue-busy]) {
+  --guide-edge:#ffedcb; --guide-halo:#dfc2ffad;
+}
+#held-book, #desk-sheet {
+  --guide-edge:#835f8c; --guide-halo:#9e659e69;
+}
+body:not(:has(dialog[open])) #viewport[data-guidance]:not([data-cue-busy])
+:is([data-next],#desk-sheet:not([data-inking]) [data-ink-next]:not([aria-busy])) {
+  box-shadow:0 0 0 2.5px var(--guide-edge),0 0 12px var(--guide-halo);
+  animation:guide-edge 1.45s ease-out 1;
+}
+body:not(:has(dialog[open])) #viewport[data-guidance]:not([data-cue-busy]) .marker[data-next] {
+  background:#493b53; color:#fff2d9; border-color:#fff1da;
+}
+#viewport[data-guidance] [data-ink-next] {border-radius:5px}
+#viewport[data-guidance] [data-page-grip][data-ink-next] {position:relative}
+#viewport[data-guidance] [data-page-grip][data-ink-next]::before {
+  content:""; position:absolute; left:5px; top:45%; width:6px; height:6px;
+  border:solid #835f8c; border-width:0 0 2px 2px; transform:rotate(45deg); pointer-events:none;
+}
+@keyframes guide-edge {
+  from {box-shadow:0 0 0 1px transparent}
+  35% {box-shadow:0 0 0 3.5px var(--guide-edge),0 0 20px 6px var(--guide-halo)}
+}
+@media (prefers-reduced-motion:reduce) {
+  #viewport[data-guidance] :is([data-next],[data-ink-next]) {animation:none!important}
+}

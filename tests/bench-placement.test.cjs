@@ -11,7 +11,7 @@ test('the whole padded timer must clear equipment, all edges and the hood cutout
   const {fits}=await placement;
   for(const [x,z] of [
     [-2.99,.88],[-2.37,0],[-2.06,-.59],[-1.36,.145],[-.77,.31],[.55,.63],[1.84,.22],
-    [-.77,.87],[.55,1.12],[2.95,.6],[-3.7,-.65],[3.4,1.24],[.1,1.48],[0,-.92],[.88,-.74]
+    [-.77,.87],[.55,1.12],[2.90,.6],[-3.7,-.65],[3.4,1.24],[.1,1.48],[0,-.92],[.88,-.74]
   ])assert.equal(fits('timer',{x,z}),false,JSON.stringify({x,z}));
   for(const p of [null,{},undefined,{x:'0',z:1.23},{x:0,z:Infinity},{x:NaN,z:0}])assert.equal(fits('timer',p),false);
 });
@@ -23,7 +23,7 @@ test('missing, invalid, stale or inaccessible preferences use the original locat
   assert.deepEqual(readTimerPosition({get localStorage(){throw Error('blocked');}}),timerHome);
 });
 
-async function fixture(t,occupied){
+async function fixture(t,occupied,withStorage=false,locked){
   const {mountBench,homes:{timer:timerHome}}=await placement;
   const T=await import('../dist/vendor/three.module.min.js');
   const timer=new T.Group(),camera=new T.PerspectiveCamera(55,390/844,.07,75);
@@ -32,7 +32,7 @@ async function fixture(t,occupied){
   for(const [key,p] of Object.entries((await placement).homes)){
     if(key==='timer')continue;
     const group=new T.Group();
-    group.position.set(p.x,1.063,p.z);
+    group.position.set(p.x,key==='magnet'?1.059:1.063,p.z);
     scene.add(group);parts[key]=group;
   }
   const baseY=1.071;
@@ -48,14 +48,22 @@ async function fixture(t,occupied){
   station.closest=()=>true;
   marker.dataset={part:'timer'};station.querySelector=()=>null;
   const stage={querySelectorAll:()=>[marker],classList:{add(){},remove(){}},querySelector:k=>k==='#station'?station:k==='#bench-placement'?hint:marker};
-  const state={reads:0,writes:0,taps:0,enabled:true,stored:null};
+  const reduced={matches:true};
+  const state={sounds:[],swings:[],reads:0,writes:0,taps:0,enabled:true,stored:null};
   const localStorage={getItem(){state.reads++;return state.stored;},
     setItem(k,v){state.stored=JSON.parse(v);state.writes++;},removeItem(){}};
   global.window=Object.assign(node(),{localStorage});
   global.document=node();
   t.after(()=>{delete global.document;delete global.window;});
-  const ctl=mountBench({stage,parts,restore,camera,occupied,frames(){},renderer:{domElement:canvas,shadowMap:{}},
-    reduced:{matches:true},canGrab:()=>state.enabled,pick:e=>e.empty?null:(e.part??'timer'),open:part=>{state.taps++;state.part=part;}});
+  const storage=withStorage?{cases:new T.Group(),bar:{},message:{},cancel:node(),
+    swing(slot,n){state.swings.push([slot,n]);},sound(id){state.sounds.push(id);},
+    show(){},changed(){},look(){state.looked=true;}}:undefined;
+  if(storage){
+    storage.cases.position.set(-4.956,0,4.62);storage.cases.rotation.y=Math.PI/2;
+    parts.probe.scale.set(.85,.92,.69);
+  }
+  const ctl=mountBench({stage,parts,restore,storage,camera,occupied,locked,frames(){},renderer:{domElement:canvas,shadowMap:{}},
+    reduced,canGrab:()=>state.enabled,pick:e=>e.empty?null:(e.part??'timer'),open:part=>{state.taps++;state.part=part;}});
   const send=(el,type,props)=>el.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),props));
   // Use an off-centre grip above the projected foot throughout the gesture.
   function pointer(type,x=timerHome.x,z=timerHome.z,extra={},el=canvas){
@@ -70,7 +78,7 @@ async function fixture(t,occupied){
   }
   const landed=()=>{assert.equal(timer.position.y,baseY);assert.ok(face.castShadow);assert.ok(!ctl.active()&&hint.hidden);};
   const free=Object.freeze({free:{},clock:125}),guided={selected:'timer'};
-  return {ctl,parts,restore,state,canvas,marker,station,hint,timer,send,pointer,at,landed,free,guided,camera};
+  return {ctl,reduced,parts,restore,state,canvas,marker,station,hint,timer,send,pointer,at,landed,free,guided,camera,storage};
 }
 
 test('a touch drag follows continuous off-centre coordinates, saving only on release',async t=>{
@@ -236,4 +244,269 @@ test('equipment drag and restore cannot cover an occupied glassware position',as
   glass.length=0;
   send(restore,'click',{});
   at();assert.equal(state.writes,2);
+});
+
+function tap(f,part,id,extra={},el=f.canvas){
+  const press={part,pointerId:id,...extra};
+  f.pointer('pointerdown',0,0,press,el);
+  f.pointer('pointerup',.003,.004,press,el);
+  f.pointer('lostpointercapture',0,0,press,el);
+}
+test('all eight assemblies travel from bench to different bays and back without firing a single press',async t=>{
+  const f=await fixture(t,undefined,true),{homes,readLayout,fitsGlass}=await placement;
+  const {ctl,parts,state,storage}=f;
+  const actions=['rack:mix','stock:A','pipette','waste','probe','timer','vials:control','magnet'];
+  ctl.sync(f.free);
+  const scales=Object.fromEntries(Object.entries(parts).map(([k,g])=>[k,g.scale.clone()]));
+  for(const [index,part] of actions.entries()){
+    const slot=[0,3,1,2,6,7,8,5][index];
+    const id=part.split(':')[0];
+    tap(f,part,10);tap(f,part,14);
+    assert.equal(ctl.holding(),id);
+    assert.ok(!ctl.available(part)&&!ctl.available('glass:pan')&&!ctl.ready(id));
+    assert.equal(state.writes,index);
+    ctl.place({point:{x:0,y:0,z:0},distance:1},{slot,distance:3});
+    assert.equal(ctl.holding(),id,'occluded shelf');
+    if(slot)ctl.place(null,{slot:0,distance:3});
+    assert.equal(ctl.holding(),id,'occupied shelf');
+    ctl.place(null,{slot,distance:4});
+    assert.equal(ctl.inSlot(slot),id);
+    assert.equal(ctl.holding(),undefined);
+    assert.equal(parts[id].rotation.y,Math.PI/2);
+    const ratio=parts[id].scale.clone().divide(scales[id]);
+    assert.ok(ratio.x>0&&ratio.x<1&&Math.abs(ratio.x-ratio.y)<1e-8&&Math.abs(ratio.z-ratio.x)<1e-8);
+    const {bayCentre}=await import('../dist/aisle-furniture.js');
+    const {x,y}=bayCentre(slot);
+    const origin=storage.cases.worldToLocal(parts[id].position.clone());
+    const [left,right,back,front,height]={
+      rack:[-.38,.38,-.21,.30,.50],stock:[-.62,.78,-.34,.34,.54],
+      pipette:[-.20,.2,-.165,.165,.78],waste:[-.28,.28,-.28,.28,.49],
+      probe:[-.66,.67,-.39,.47,.58],timer:[-.42,.42,-.30,.30,.43],vials:[-.38,.38,-.19,.26,.36],magnet:[-.23,.23,-.24,.24,.15]
+    }[id];
+    assert.ok(origin.x+left*ratio.x>x-.255&&origin.x+right*ratio.x<x+.255);
+    assert.ok(origin.z+back*ratio.x>.076&&origin.z+front*ratio.x<.504);
+    assert.ok(origin.y>=y&&origin.y+height*ratio.x<y+.425);
+    assert.ok(!ctl.available(part)&&ctl.available('glass:tap'));
+    assert.deepEqual(readLayout({localStorage:{getItem:()=>JSON.stringify(state.stored)}})[id],{slot});
+    assert.ok(fitsGlass({...homes[id],y:id==='magnet'?1.02:1.059},.08,state.stored));
+  }
+  assert.ok(storage.bar.hidden);
+  ctl.sync(f.guided);
+  for(const [id,p] of Object.entries(homes)){
+    assert.ok(ctl.ready(id));assert.equal(parts[id].position.x,p.x);assert.ok(parts[id].scale.equals(scales[id]));
+  }
+  ctl.sync(f.free);
+  for(const [index,part] of actions.entries()){
+    const slot=[0,3,1,2,6,7,8,5][index];
+    const id=part.split(':')[0];
+    assert.equal(ctl.inSlot(slot),id);
+    tap(f,id,55,{pointerType:index%2?'touch':'mouse'});
+    assert.equal(ctl.holding(),id);
+    const point={...homes[id],y:id==='magnet'?1.02:1.059};
+    ctl.place({point,distance:7});assert.equal(ctl.holding(),id);
+    ctl.place({point,distance:3});
+    assert.ok(ctl.ready(id)&&ctl.available(part));
+    assert.ok(parts[id].scale.equals(scales[id]));
+    assert.equal(parts[id].position.x,point.x);
+  }
+  assert.deepEqual(state.stored,homes);
+  assert.equal(state.taps,0);
+});
+test('mixed labels, margin presses, drag takeover, busy hands and interruption',async t=>{
+  const f=await fixture(t,undefined,true),{ctl,pointer,send,state}=f;
+  ctl.sync(f.free);
+  state.enabled=false;tap(f,'timer',1);tap(f,'timer',2);assert.ok(!ctl.holding());
+  state.enabled=true;
+  tap(f,'timer',1,{},f.marker);tap(f,'timer',2);
+  assert.equal(ctl.holding(),'timer');
+  send(window,'keydown',{key:'Escape'});f.landed();
+  tap(f,'timer',3);tap(f,'probe',4);assert.ok(!ctl.holding());
+  pointer('pointerdown',0,0,{part:'probe'});pointer('pointercancel');
+  tap(f,'probe',5);assert.ok(!ctl.holding());
+  ctl.sync(f.guided);ctl.sync(f.free);
+  const edge={part:'rack:control',margin:true};
+  tap(f,edge,6);tap(f,'rack:mix',7);assert.equal(ctl.holding(),'rack');
+  ctl.sync(f.guided);ctl.sync(f.free);
+  assert.ok(!ctl.holding()&&ctl.ready('rack'));
+  tap(f,'timer',8);
+  pointer('pointerdown');pointer('pointermove',.3,-.25);pointer('pointerup',.3,-.25);
+  f.at(.3,-.25);
+  pointer('pointerdown',0,0,{part:edge});pointer('pointerup',.3,-.25);
+  assert.ok(state.looked);
+  tap(f,'timer',9);
+  await new Promise(resolve=>setTimeout(resolve,425));
+  assert.equal(state.taps,1);assert.equal(state.part,'timer');
+});
+test('invalid or repeated slot numbers never hide a second item, and the smaller reader frees real space',async()=>{
+  const {homes,readLayout,fits,shelfFits}=await placement;
+  const data={timer:{slot:0},probe:{slot:0},vials:{slot:9},stock:{slot:-1},rack:{slot:2.1},waste:{slot:'2'}};
+  const layout=readLayout({localStorage:{getItem:()=>JSON.stringify(data)}});
+  assert.deepEqual(layout,{...homes,timer:{slot:0}});
+  assert.ok(shelfFits(8,layout)&&!shelfFits(0,layout));
+  assert.ok(fits('timer',{x:2.95,z:.6}));
+});
+test('the west wall bay plane and cables follow real transforms',async()=>{
+  const {bayCentre,shelfAt}=await import('../dist/aisle-furniture.js');
+  const {connectReader}=await import('../dist/bench-anchors.js');
+  const T=await import('../dist/vendor/three.module.min.js');
+  const group=new T.Group();
+  group.rotation.y=Math.PI/2;group.position.set(-4.956,0,4.62);group.updateMatrixWorld();
+  for(const slot of [0,1,2,3,5,6,7,8]){
+    const {x,y}=bayCentre(slot);
+    const origin=group.localToWorld(new T.Vector3(x,y+.35,4));
+    assert.equal(shelfAt(new T.Ray(origin,new T.Vector3(-1,0,0)),group).slot,slot);
+    assert.equal(shelfAt(new T.Ray(origin,new T.Vector3(1,0,0)),group),null);
+  }
+  assert.equal(shelfAt(new T.Ray(new T.Vector3(0,2.2,4.62),new T.Vector3(-1,0,0)),group),null);
+  const a=new T.Group(),b=new T.Group(),c=connectReader(a,b,new T.MeshBasicMaterial());
+  c.update(false,true);assert.ok(!c.leads.visible);
+  c.update(true,false);assert.ok(c.leads.visible&&!c.leads.children[1].visible);
+  b.position.x=2;c.update(true,true);
+  assert.ok(c.leads.children[1].visible);
+  assert.ok(Math.abs(c.leads.children[1].geometry.parameters.path.points[0].x-2.32)<1e-8);
+});
+
+test('all v94 slot combinations survive the smaller cupboards, including the previous middle slot',async()=>{
+  const {readLayout,homes}=await placement;
+  const read=data=>readLayout({localStorage:{getItem:()=>JSON.stringify(data)}});
+  for(let bits=0;bits<512;bits++){
+    const slots=Array.from({length:9},(_,i)=>i).filter(slot=>bits&(1<<slot));
+    if(slots.length>7)continue;
+    const data=Object.fromEntries(slots.map((slot,i)=>[Object.keys(homes)[i],{slot}]));
+    const layout=read(data);
+    const result=Object.keys(data).map(id=>layout[id].slot);
+    assert.equal(new Set(result).size,slots.length);
+    result.forEach((slot,i)=>{
+      assert.ok(Number.isInteger(slot)&&slot>=0&&slot<9&&slot!==4);
+      if(slots[i]!==4)assert.equal(slot,slots[i]);
+    });
+    assert.deepEqual(read(layout),layout);
+  }
+});
+test('a shelf drag, interrupted touch and occupied hands cannot take or swap instruments',async t=>{
+  const f=await fixture(t,undefined,true),{ctl,state,pointer}=f;
+  ctl.sync(f.free);
+  tap(f,'timer',1);tap(f,'timer',2);ctl.place(null,{slot:7,distance:4});
+  pointer('pointerdown',0,0,{part:'timer'});
+  pointer('pointermove',.50,-.3);
+  pointer('pointerup',0,0);
+  assert.ok(state.looked&&!ctl.holding());
+  pointer('pointerdown',0,0,{part:'timer'});pointer('pointercancel');
+  state.enabled=false;tap(f,'timer',4);assert.ok(!ctl.holding());
+  state.enabled=true;
+  tap(f,'probe',5);tap(f,'probe',6);tap(f,'timer',7);
+  assert.equal(ctl.holding(),'probe');assert.equal(ctl.inSlot(7),'timer');
+  f.send(window,'keydown',{key:'Escape'});
+  tap(f,'timer',8);assert.equal(ctl.holding(),'timer');assert.equal(state.taps,0);
+});
+
+test('placement opens one hinged door, seats once and closes, then reverses on a single tap',async t=>{
+  const f=await fixture(t,undefined,true),{ctl,parts,state,free,reduced}=f;
+  reduced.matches=false;ctl.sync(free);
+  tap(f,'probe',1);tap(f,'probe',2);
+  assert.deepEqual(state.sounds,['kit-move']);
+  ctl.place(null,{slot:5,distance:8});
+  assert.equal(state.swings.length,0);assert.equal(state.writes,0);
+  ctl.place(null,{slot:5,distance:4});
+  const start=performance.now(),group=parts.probe;
+  assert.equal(state.writes,1);assert.equal(ctl.inSlot(5),'probe');
+  assert.ok(ctl.update(start+120));assert.ok(state.swings.at(-1)[1]>0&&state.swings.at(-1)[1]<1);
+  ctl.update(start+410);assert.deepEqual(state.swings.at(-1),[5,1]);
+  const before=group.position.clone(),size=group.scale.clone();
+  ctl.update(start+600);assert.equal(state.sounds.length,1);
+  ctl.update(start+665);assert.deepEqual(state.sounds,['kit-move','kit-shelf']);
+  assert.ok(group.position.x<before.x-.95&&group.position.y<before.y);
+  assert.equal(group.position.z,before.z);assert.ok(group.scale.equals(size));
+  ctl.update(start+790);assert.ok(state.swings.at(-1)[1]<1);
+  assert.equal(ctl.update(start+905),false);
+  assert.deepEqual(state.swings.at(-1),[5,0]);assert.equal(state.writes,1);
+  tap(f,'probe',3);
+  assert.equal(ctl.holding(),'probe');
+  const again=performance.now();
+  ctl.update(again+140);assert.ok(state.swings.at(-1)[1]>.99);
+  ctl.update(again+300);ctl.update(again+610);
+  assert.deepEqual(state.swings.at(-1),[5,0]);
+  assert.deepEqual(state.sounds,['kit-move','kit-shelf','kit-move']);
+  assert.equal(state.writes,1);
+  ctl.place({point:{x:1.84,y:1.059,z:.22},distance:4});
+  assert.equal(state.writes,2);assert.ok(ctl.ready('probe'));
+  assert.deepEqual(group.scale.toArray(),[.85,.92,.69]);
+});
+test('cabinet cancellation, stored occupancy, reduced motion and replay stay silent after settlement',async t=>{
+  const f=await fixture(t,undefined,true),{ctl,state,free,reduced}=f;
+  ctl.sync(free);tap(f,'timer',1);tap(f,'timer',2);ctl.place(null,{slot:0,distance:3});
+  assert.deepEqual(state.sounds,['kit-move','kit-shelf']);assert.equal(state.swings.length,0);
+  reduced.matches=false;tap(f,'rack',3);tap(f,'rack',4);
+  ctl.place(null,{slot:0,distance:3});assert.equal(ctl.holding(),'rack');
+  assert.equal(state.swings.length,0);assert.equal(state.sounds.length,3);
+  ctl.place(null,{slot:1,distance:3});ctl.update(performance.now()+250);
+  ctl.sync(f.guided);assert.deepEqual(state.swings.at(-1),[1,0]);
+  ctl.sync(free);assert.equal(ctl.inSlot(1),'rack');
+  ctl.update(performance.now()+5000);assert.equal(state.sounds.length,3);
+  tap(f,'rack',5);ctl.update(performance.now()+45);ctl.cancel();
+  assert.equal(ctl.holding(),'rack');assert.deepEqual(state.swings.at(-1),[1,0]);
+  ctl.update(performance.now()+1000);assert.equal(state.sounds.length,3);
+});
+test('stirrer carries between surfaces, tracks bounds and rejects grabs under a loaded beaker',async t=>{
+  let seated=true;
+  const f=await fixture(t,undefined,true,id=>seated&&id==='magnet');
+  const {ctl,state,free,parts,restore,send}=f;
+  const {readLayout,homes,fitsGlass,fits}=await placement;
+  const home={...homes.magnet,y:1.02},main={x:.36,y:1.059,z:1.33};
+  ctl.sync(free);
+  const twice=()=>{tap(f,'glass:plate',1);tap(f,'glass:plate',2);};
+  twice();
+  assert.equal(ctl.holding(),undefined);
+  assert.deepEqual(state.sounds,[]);
+  assert.equal(parts.magnet.position.y,1.02);
+  assert.ok(!fitsGlass(home,.12));
+  assert.ok(!fits('magnet',{x:-1.2,z:7.5}));
+  assert.ok(!fits('magnet',{x:-1.24,z:7.05},homes,[{x:-1.12,z:7.05,r:.12}]));
+  seated=false;twice();
+  assert.equal(ctl.holding(),'magnet');
+  ctl.place({point:main,distance:3});
+  assert.equal(parts.magnet.position.y,1.059);
+  assert.ok(ctl.fitsGlass(home,.12)&&!ctl.fitsGlass(main,.12));
+  assert.deepEqual(readLayout({localStorage:{getItem:()=>JSON.stringify(state.stored)}}).magnet,{x:.36,z:1.33});
+  seated=true;
+  window.setTimeout=()=>{};
+  send(restore,'click');
+  assert.equal(restore.textContent,'Move the glassware first');
+  assert.equal(parts.magnet.position.x,.36);
+  seated=false;
+  twice();
+  ctl.place({point:home,distance:3});
+  assert.equal(parts.magnet.position.y,1.02);
+  assert.equal(parts.magnet.rotation.y,Math.PI);
+  assert.deepEqual(state.sounds,['kit-move','kit-move','kit-move','kit-move']);
+});
+test('no sound while dragging or rolling back, one contact on an actual move',async t=>{
+  const f=await fixture(t,undefined,true),{ctl,state,free,pointer}=f;
+  ctl.sync(free);
+  pointer('pointerdown');pointer('pointermove',.2,-.23);pointer('pointercancel');
+  pointer('pointerdown');pointer('pointermove',10,9);pointer('pointerup',10,9);
+  pointer('pointerdown');pointer('pointermove',.1,-.23);pointer('pointerup');
+  assert.equal(state.sounds.length,0);
+  pointer('pointerdown');pointer('pointermove',.12,-.24);pointer('pointermove',.24,-.24);
+  assert.equal(state.sounds.length,0);pointer('pointerup',.24,-.24);
+  ctl.update(10000);assert.deepEqual(state.sounds,['kit-move']);
+});
+test('cabinet leaves turn outwards on their outside stile, carrying frame, glass and handle',async()=>{
+  const {buildAisleFurniture,shelfSlots,bayCentre}=await import('../dist/aisle-furniture.js');
+  const T=await import('../dist/vendor/three.module.min.js');
+  const node=()=>new T.Group();
+  const mount=(x,y,z,parent)=>{const g=node();g.position.set(x,y,z);parent.add(g);return g;};
+  const {doors,swing}=buildAisleFurniture({world:node(),std:()=>{},flat:()=>{},tex:()=>null,
+    label(){},tube(){},ring(){},rod(){},plane:(w,h,m,...p)=>mount(...p),box:(w,h,d,m,...p)=>mount(...p)});
+  for(const slot of shelfSlots){
+    const {x}=bayCentre(slot),i=shelfSlots.indexOf(slot)%4,door=doors.children[i];
+    const hinge=door.position.clone(),handle=door.children.at(-1);
+    assert.ok(Math.abs(hinge.x-x-(i%2?1:-1)*.298)<1e-7);
+    assert.equal(door.children.length,6);
+    swing(slot,1);door.updateMatrix();
+    assert.equal(doors.children.filter(d=>d.rotation.y!==0).length,1);
+    assert.ok(handle.position.clone().applyMatrix4(door.matrix).z>1);
+    assert.ok(door.position.equals(hinge));
+    swing(slot,0);assert.equal(Math.abs(door.rotation.y),0);
+  }
 });

@@ -118,6 +118,83 @@ test('foot projection respects occlusion in scenes with sprites and ignores the 
   wall.visible=true;
   assert.equal(pick(e,state),null);
   assert.equal(target.at('cylinder',p,e),null);
+  // A paper transfer can open the sash, but cannot target a vessel
+  // behind an unrelated object or lift glass via the slide gesture.
+  state.vessels.cylinder.slot='pan';
+  const sash=new T.Group();world.add(sash);
+  const pane=wall.clone();pane.position.z=1.56;sash.add(pane);
+  world.updateMatrixWorld(true);
+  assert.equal(pick(e,state,sash),null);
+  wall.visible=false;
+  assert.equal(pick(e,state),null);
+  assert.equal(pick(e,state,sash),'cylinder');
+  state.vessels.cylinder.slot='cabinet';
+  assert.equal(pick(e,state,sash),null);
+});
+
+test('live stirrer geometry receives long presses, cancels and releases back to a clear counter',async t=>{
+  const T=await import('../dist/vendor/three.module.min.js');
+  const {bindGlass,slideTarget,glassPicker}=await input;
+  const {fitsGlass,homes}=await import('../dist/bench-placement.js');
+  global.window=new EventTarget();global.document=new EventTarget();
+  t.after(()=>{delete global.window;delete global.document;});
+  for(const [width,height] of [[390,510],[390,844],[1376,700]]){
+    const world=new T.Scene(),camera=new T.PerspectiveCamera(58,width/height,.01,40);
+    camera.position.set(-1.37,1.805,3.87);camera.lookAt(-1.37,1.12,7.07);camera.updateMatrixWorld();
+    const canvas=Object.assign(new EventTarget(),{
+      getBoundingClientRect:()=>({left:0,top:0,width,height}),
+      setPointerCapture(){},hasPointerCapture:()=>false
+    });
+    const box=(x,y,z,w,h,d)=>{
+      const obj=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshBasicMaterial());
+      obj.position.set(x,y,z);world.add(obj);return obj;
+    };
+    box(-1.17,.97,7.455,1.65,.1,1.37);
+    const p=new T.Vector3(-1.04,1.02,7.11),s=G.create(),v=s.vessels.beaker;
+    G.move(s,'beaker','hand');G.place(s,'beaker',p);v.ml=26.55;
+    const magnet={x:-1.54,z:7.09};
+    const plate=box(magnet.x,1.08,magnet.z,.42,.12,.42);
+    plate.userData.assembly='magnet';
+    const body=box(0,.13,0,.26,.26,.26);
+    const cup=new T.Group();cup.userData.vessel='beaker';cup.add(body);world.add(cup);
+    const foot=slideTarget(camera,canvas,world,(_,q)=>fitsGlass(q,G.footprint('beaker'),{...homes,magnet}));
+    const pick=glassPicker(camera,canvas,world,{beaker:{group:cup,height:.26}},G.specs);
+    const touch=(type,time,point)=>{
+      const q=point.clone().project(camera);
+      const e=new Event(type);
+      Object.defineProperty(e,'timeStamp',{value:time});
+      canvas.dispatchEvent(Object.assign(e,{button:0,pointerId:8,pointerType:width===390?'touch':'mouse',
+        clientX:(1+q.x)*width/2,clientY:(1-q.y)*height/2}));
+    };
+    let target,origin,begun=0,contacts=0,picks=0;
+    bindGlass(canvas,{pair:G.pickupPair(),enabled:()=>true,canUse:()=>true,pick:e=>pick(e,s),
+      select(){picks++;},immediate:()=>v.slot==='plate',look(){assert.fail('unexpected turn');},
+      begin(id,e){begun++;origin=cup.position.clone().setY(1.02);foot.begin(origin,e);},
+      move(id,e){target=foot.overPlate(id,e)?{slot:'plate'}:foot.at(id,origin,e,v.slot==='plate');},
+      end(id,valid){if(valid&&G.slide(s,id,target))contacts++;}
+    });
+    const deck=new T.Vector3(magnet.x,1.14,magnet.z);
+    function drag(from,to,cancel=false){
+      cup.position.copy(from);world.updateMatrixWorld(true);
+      touch('pointerdown',0,body.getWorldPosition(new T.Vector3()));
+      touch('pointermove',390,to);
+      touch(cancel?'pointercancel':'pointerup',520,to);
+    }
+    drag(p,deck,true);assert.equal(v.slot,'table');assert.equal(contacts,0);
+    drag(p,deck);assert.equal(v.slot,'plate');
+    drag(deck,p,true);assert.equal(v.slot,'plate');assert.equal(contacts,1);
+    drag(deck,p);assert.equal(v.slot,'table');assert.equal(contacts,2);
+    assert.ok(p.distanceTo(v.point)<1e-5);
+    assert.equal(begun,4);assert.equal(picks,0);assert.equal(v.ml,26.55);
+    const cover=box(-1.37,1.35,5.5,1.7,1,.05);
+    world.updateMatrixWorld(true);
+    drag(p,deck);assert.equal(begun,4);assert.equal(contacts,2);
+    cover.visible=false;
+    cup.position.copy(deck);v.slot='plate';world.updateMatrixWorld(true);
+    for(const [type,time] of [['pointerdown',700],['pointerup',785]])
+      touch(type,time,body.getWorldPosition(new T.Vector3()));
+    assert.equal(picks,1);
+  }
 });
 
 test('a stationary hold offers pickup without arming a second tap, and a drag never offers it',async t=>{
@@ -145,4 +222,76 @@ test('selected glass accepts a fresh double tap after a pause with no extra pick
   tap(1,0);assert.deepEqual(offered,['beaker']);
   tap(12,855);assert.deepEqual(picked,[]);
   tap(19,1055);assert.deepEqual(picked,['beaker']);
+});
+
+test('scoop loads on release and returns one pinch per intentional downward stroke',async t=>{
+  const {bindScoop}=await input;
+  global.window=new EventTarget();global.document=new EventTarget();
+  t.after(()=>{delete global.window;delete global.document;});
+  const surface=()=>Object.assign(new EventTarget(),{
+    setPointerCapture(id){this.owner=id;},hasPointerCapture(id){return this.owner===id;},
+    releasePointerCapture(){this.owner=null;}
+  });
+  const canvas=surface(),marker=surface(),loads=[],seen=[];
+  const track=[];
+  let active=true,dose=0,shakes=0;
+  const inputScoop=bindScoop(canvas,marker,{
+    enabled:()=>active,pick:e=>e.clientX===50,heldDose:()=>dose,shake:()=>{shakes++;dose=+(dose-.1).toFixed(1);},stroke:y=>track.push(y),
+    load:q=>loads.push(q),preview:q=>seen.push(q)
+  });
+  const send=(type,depth,id=1,el=canvas,x=50,y=75)=>el.dispatchEvent(Object.assign(new Event(type),{
+    pointerType:el===canvas?'touch':'mouse',button:0,pointerId:id,clientX:x-depth,clientY:y
+  }));
+  send('pointerdown',0,1,canvas,99);assert.equal(inputScoop.active(),false);
+  send('pointerdown',0);send('pointermove',30);
+  assert.deepEqual(seen,[.3536]);assert.deepEqual(loads,[]);
+  send('pointerdown',0,2,marker);send('pointerup',100,2,marker);
+  send('pointermove',400,2);send('pointerup',400,2);
+  assert.ok(inputScoop.active());assert.equal(seen.at(-1),.3536);
+  send('pointermove',60);send('pointermove',61);
+  assert.deepEqual(seen.slice(-2),[.8409,.8585]);
+  send('pointermove',120);send('pointerup',114);send('lostpointercapture',114);
+  assert.deepEqual(loads,[1.8758]);assert.equal(seen.at(-1),null);
+  send('pointerdown',0,3,marker);send('pointerup',7,3,marker);
+  send('pointerdown',0);send('pointerup',240);
+  send('pointerdown',0);send('pointerup',1);
+  send('pointerdown',0);send('pointerup',-40);
+  send('pointerdown',0);send('pointerup',1,1,canvas,50,120);
+  assert.deepEqual(loads,[1.8758,.0573,2,undefined]);
+  for(dose of [0,.4]){
+    const move=(type,d)=>send(type,dose?0:d,1,canvas,50,dose?75+d:75);
+    for(const cancel of ['pointercancel','lostpointercapture','blur','Escape','mode','retract']){
+      move('pointerdown',0);move('pointermove',dose?18:36);
+      if(cancel==='blur')window.dispatchEvent(new Event('blur'));
+      else if(cancel==='Escape')window.dispatchEvent(Object.assign(new Event('keydown'),{key:'Escape'}));
+      else if(cancel==='mode')active=false;
+      else if(cancel==='retract')move('pointerup',0);
+      else move(cancel,36);
+      move('pointerup',36);active=true;
+      assert.equal(inputScoop.active(),false);assert.equal(seen.at(-1),null);
+      assert.equal(loads.length,4);assert.equal(shakes,0);
+    }
+  }
+  for(const [dx,dy] of [[0,0],[0,10],[35,28],[25,80],[0,-57]]){
+    send('pointerdown',0);send('pointermove',dx,1,canvas,50,75+dy);
+    if(dy<0||dx)send('pointermove',0,1,canvas,50,120);
+    send('pointerup',dx,1,canvas,50,75+dy);
+  }
+  assert.equal(shakes,0);
+  const move=y=>send('pointermove',0,1,canvas,50,75+y);
+  send('pointerdown',0);
+  send('pointermove',0,2,canvas,50,120);
+  for(let i=1;i<=21;i++)move(i);
+  assert.deepEqual(track.slice(-4),[18,19,20,21]);
+  assert.equal(shakes,0);
+  move(22);assert.equal(shakes,1);
+  for(let i=23;i<=80;i++)move(i);
+  assert.equal(shakes,1);
+  move(65);move(75);assert.equal(shakes,1);
+  move(0);move(24);assert.equal(shakes,2);
+  send('lostpointercapture',0);send('pointerup',0);
+  assert.equal(shakes,2);assert.equal(track.at(-1),null);
+  send('pointerdown',0);move(30);move(0);move(30);move(0);move(30);
+  send('pointerup',0);send('lostpointercapture',0);
+  assert.equal(shakes,4);assert.equal(dose,0);assert.equal(loads.length,4);
 });

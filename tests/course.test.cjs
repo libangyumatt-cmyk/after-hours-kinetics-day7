@@ -6,8 +6,8 @@ const C=require('../dist/course-core.js');
 
 test('only the current Guided experiment offers camera shortcuts, never a focused overlay or Lab',()=>{
   const bench=['room','prep','rack','vials','probe'];
-  const desk=['room','desk'], bonus=['room','terminal'];
-  const expected={1:bench,2:desk,3:bench,4:bench,5:desk,6:bench,7:bench,8:bonus,9:bonus};
+  const desk=['room','desk'];
+  const expected={1:bench,2:desk,3:bench,4:bench,5:desk,6:bench,7:bench,8:bench,9:['room','rack','probe']};
   for(const {id} of C.days){
     assert.deepEqual(C.cameraViews(id),expected[id],'Day '+id);
     assert.deepEqual(C.cameraViews(id,{free:true}),[]);

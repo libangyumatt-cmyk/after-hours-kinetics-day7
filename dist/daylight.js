@@ -5,6 +5,26 @@ import {bench} from './lab-walk.js?v=83';
 export const lightingModes=['original','dusk','daylight'];
 export const lightingMode=value=>lightingModes.includes(value)?value:'original';
 
+// Daylight uses the existing rear fill as a broad pool of reflected window
+// light. Keep its radius short of the bench so its sun patches stay intact.
+export function setDaylightFill(windowLight,rear,day){
+  // Longer falloff with nearly the same irradiance at the centre of the mixer.
+  windowLight.color.setHex(day?0xffedd1:0xbaacdf);
+  windowLight.distance=day?11.5:8;
+  windowLight.intensity=day?25:11;
+  if(day){
+    rear.position.set(-.48,2.37,5.65);
+    rear.color.setHex(0xffe4bf);
+    rear.intensity=28;
+    rear.distance=4;
+  }else{
+    rear.position.set(.62,2.91,6.90);
+    rear.color.setHex(0xffdbbc);
+    rear.intensity=10;
+    rear.distance=5.6;
+  }
+}
+
 // Slope per metre into the room. The panes, air and patch of sunlight
 // on the actual worktop share one projection, even from the side aisle.
 const start=frame.z+.18,run=.87,fall=.80,deskY=1.059;

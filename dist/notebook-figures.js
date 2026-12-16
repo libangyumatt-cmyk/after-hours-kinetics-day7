@@ -76,16 +76,16 @@ const NotebookFigures=(()=>{
     return {min,max,ticks};
   }
   function drawBands(p){
-    const all=[...p.bands.flat(),p.actual], {min,max,ticks}=scale(Math.min(...all),Math.max(...all));
+    const all=[...p.bands.flat(),p.actual].filter(Number.isFinite), {min,max,ticks}=scale(Math.min(...all),Math.max(...all));
     const x=t=>38+208*(t-min)/(max-min);
     return diagram(126,ticks.map(t=>rule('M'+x(t)+' 29v54')+mark(x(t),101,readable(t),'middle',11)).join('')+
       p.bands.map(([lo,hi],i)=>'<path '+(i?'class="ink-alt" stroke-dasharray="6 5" ':'')+'d="M'+x(lo)+' '+(43+29*i)+'H'+x(hi)+'" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>').join('')+
-      '<path class="review-dot" d="M'+x(p.actual)+' 25v59" fill="none" stroke="currentColor" stroke-width="2"/>'+
-      mark(Math.max(57,Math.min(x(p.actual),217)),17,'Measured','middle',12)+mark(142,122,esc(p.x),'middle',13));
+      (Number.isFinite(p.actual)?'<path class="review-dot" d="M'+x(p.actual)+' 25v59" fill="none" stroke="currentColor" stroke-width="2"/>'+
+      mark(Math.max(57,Math.min(x(p.actual),217)),17,'Measured','middle',12):'')+mark(142,122,esc(p.x),'middle',13));
   }
   function review(p){
     if(!p)return null;
-    const legend=p.observed?.length?[...p.labels,'Measured']:p.bands?[...p.labels,'Measured']:p.labels;
+    const legend=p.observed?.length?[...p.labels,'Measured']:p.bands&&Number.isFinite(p.actual)?[...p.labels,'Measured']:p.labels;
     if(p.bands)return make(p.title,p.note,drawBands(p),legend);
     const positions=[...p.series.flat(),...p.observed], a=positions.map(pt=>pt[0]), b=positions.map(pt=>pt[1]);
     const first=Math.min(...a), last=Math.max(...a), duration=Math.max(last-first,1e-6);

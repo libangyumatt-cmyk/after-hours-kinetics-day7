@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js';
 
 // A single pouring vessel can be in motion. Cut each horizontal ring of
 // its interior by the same world-level water plane, then join the rings.
-export function pouringWater(material){
+export function pouringWater(material,model){
   const slices=32,sides=28;
   const geometry=new T.BufferGeometry();
   const positions=new T.BufferAttribute(new Float32Array((slices+3)*sides*3),3);
@@ -17,25 +17,24 @@ export function pouringWater(material){
   geometry.setIndex(indices);
   const mesh=new T.Mesh(geometry,material.clone());
   mesh.material.side=T.DoubleSide;
-  mesh.frustumCulled=false;
+  mesh.frustumCulled=false;mesh.renderOrder=2;
   function show(group,spec,ml){
     if(mesh.parent!==group)group.add(mesh);
     mesh.visible=true;
     const {height,shape,r,capacity}=spec;
-    const bottom=shape==='flask'?.041:.034;
-    const sin=Math.sin(group.rotation.z),cos=Math.cos(group.rotation.z);
+    const bottom=spec.profile?.[0].y??.034;
+    const sin=Math.max(1e-8,Math.sin(group.rotation.z)),cos=Math.cos(group.rotation.z);
     const rings=[];
     let volume=0;
     for(let i=0;i<=slices;i++){
       const y=bottom+(height-bottom)*i/slices;
-      let radius=r-(shape==='beaker'?.016:.009);
-      if(shape==='flask')radius=r*T.MathUtils.clamp(.82-.49*(y-.08)/(.63*height-.08),.255,.82);
+      const radius=model.radiusAt(spec,y);
       rings.push({y,radius});
       volume+=Math.PI*radius*radius;
     }
     // Circular segment area is monotone in the plane height.
     const angle=(level,{y,radius})=>Math.acos(T.MathUtils.clamp((y*cos-level)/(radius*sin),-1,1));
-    const desired=volume*ml/capacity;
+    const desired=volume*ml/(spec.profile?spec.nominal*spec.profile.at(-1).total/spec.profile.at(-3).total:capacity);
     let low=-height-r,high=height+r;
     for(let step=0;step<14;step++){
       const level=(low+high)/2;

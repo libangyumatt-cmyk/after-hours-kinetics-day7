@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {saltJar} from './scoop-rig.js?v=102';
 
 // Local +Z faces the aisle. The movable pieces retain service-local coordinates.
 export function buildServiceRoom(h){
@@ -114,6 +115,21 @@ export function buildServiceRoom(h){
   box(.005,.018,.145,darkSteel,1.58,1.078,.48,stationery,false).rotation.y=.32;
 
   const kit=part(0),paper=part(0),scoop=part(0);
+  // A clear, flush leaf along the front of the weighing station.
+  // Its 1.46 m front edge leaves clearance to the existing walking stop.
+  box(1.65,.068,.46,std(0x595764,.14,.58),1.17,counterY-.034,1.23,kit,false);
+  box(1.65,.012,.014,silver,1.17,counterY-.05,1.458,kit,false);
+  for(const x of [.51,1.83])box(.052,.105,.31,charcoal,x,.9,1.115,kit,false);
+  const stirrer=part(0),rodHome=V(1.917,1.044,.38);
+  stirrer.position.copy(rodHome);
+  tube(.073,.026,steel,rodHome.x,1.033,rodHome.z,kit,false);
+  tube(.05,.123,charcoal,rodHome.x,1.095,rodHome.z,kit,false);
+  ring(.047,.004,silver,rodHome.x,1.157,rodHome.z,kit);
+  const clearRod=flat(0xb0d0dd,{transparent:true,opacity:.66,depthWrite:false});
+  tube(.012,.67,clearRod,0,.335,0,stirrer,false,16);
+  tube(.0025,.664,flat(0xe2edf2),.005,.335,.01,stirrer,false,8);
+  for(const y of [.01,.668])put(new T.SphereGeometry(.012,12,8),clearRod,0,y,0,stirrer,false);
+  ring(.012,.0025,lilac,0,.59,0,stirrer);
   const paperHome=V(.605,1.064,.61),scoopHome=V(1.70,1.057,.76);
   box(.316,.038,.25,charcoal,.605,1.04,.61,kit,false);
   box(.29,.009,.224,bone,.605,1.06,.61,kit,false);
@@ -123,15 +139,12 @@ export function buildServiceRoom(h){
   }
   const crystals=flat(0xf1e6da);
   const heap=tube(.036,.055,crystals,0,.035,0,paper,false,13,.087);
-  tube(.122,.155,porcelain,1.70,1.10,.37,kit,false);
-  ring(.119,.008,silver,1.70,1.18,.37,kit);
-  tube(.109,.011,crystals,1.70,1.179,.37,kit,false);
-  label(.18,.066,'SALT','DEMO','#edddee','#504453',1.70,1.112,.493,kit);
+  const salt=saltJar(h,kit,crystals,porcelain);
   box(.393,.019,.135,charcoal,1.70,1.033,.76,kit,false);
   box(.244,.017,.035,silver,.055,0,0,scoop,false);
   box(.129,.029,.049,lilac,.117,0,0,scoop,false);
-  tube(.053,.024,silver,-.109,0,0,scoop,false,22,.041).scale.x=1.4;
-  const dose=tube(.023,.032,crystals,-.109,.027,0,scoop,false,12,.049);
+  tube(.041,.021,silver,-.109,0,0,scoop,false,22,.031).scale.x=1.17;
+  const dose=tube(.017,.032,crystals,-.109,.027,0,scoop,false,12,.036);
   const jet=tube(.012,1,flat(0xb5dae7,{transparent:true,opacity:.83}),0,0,0,service,false,14);
   const bin=V(.61,1.021,.256);
   const binBody=std(0x706778,.24,.48);
@@ -146,8 +159,8 @@ export function buildServiceRoom(h){
     box(.009,.011,.009,crystals,Math.cos(i*2.4)*radius,0,Math.sin(i*2.4)*radius,grains,false);
   }
   grains.visible=false;
-  const accessories={bin,grains,guardDoor,stationery,shield,faucet,kit,paper,scoop,heap,dose,paperHome,scoopHome,jet};
-  for(const item of [kit,paper,scoop,jet])item.visible=false;
+  const accessories={...salt,stirrer,rodHome,bin,grains,guardDoor,stationery,shield,faucet,kit,paper,scoop,heap,dose,paperHome,scoopHome,jet};
+  for(const item of [kit,paper,scoop,stirrer,jet])item.visible=false;
 
   const cabinet=part(3.14,0,.12);
   cabinet.name='Glassware cabinet';
@@ -189,6 +202,45 @@ export function buildServiceRoom(h){
     ring(r*.313,.006,glassRim,x,y+h,z,g);
     ring(r*.83,.003,glassRim,x,y+.075,z,g);
   }
+  // Print the scale directly around the cylinder. Fine outlines keep
+  // the ticks readable against both liquid and empty glass.
+  function graduated(spec,g){
+    const {r,height,division,nominal}=spec;
+    tube(r*1.9,.025,gray,0,.012,0,g,false,10);
+    hollow([[0,.025],[r,.025],[r,height],[r-.007,height],[r-.007,.034],[0,.034]],0,0,0,g);
+    ring(r,.004,glassRim,0,height,0,g);
+    const canvas=document.createElement('canvas');
+    canvas.width=512;canvas.height=2048;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#282439';ctx.strokeStyle='#f0ecf7';
+    ctx.font='bold 54px monospace';ctx.textBaseline='middle';ctx.lineWidth=7;
+    for(let ml=division;ml<=nominal;ml+=division){
+      const y=canvas.height*(1-Glassware.levelAt(spec,ml)/height);
+      const major=ml%(division*5)===0;
+      const w=major?246:ml%(division*2)===0?140:98,h=major?8:5;
+      ctx.fillStyle='#eeeaf5';ctx.fillRect(22,y-h/2-1.6,w+3,h+3.2);
+      ctx.fillStyle='#282439';ctx.fillRect(23,y-h/2,w,h);
+      if(major){
+        ctx.strokeText(ml,291,y);
+        ctx.fillText(ml,291,y);
+      }
+    }
+    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+    const scale=flat(0xffffff,{map,transparent:true,depthWrite:false});
+    put(new T.CylinderGeometry(r+.0006,r+.0006,height,24,1,true,-.79,1.58),scale,0,height/2,0,g,false).renderOrder=4;
+  }
+  function volumetric(spec,g){
+    const {r,height:h,profile,mark}=spec,neck=profile.at(-1).radius;
+    const wall=profile.map(({radius,y})=>[radius+.006,y]);
+    hollow([[0,.013],[r*.44,.013],...wall,...wall.slice().reverse().map(([x,y])=>[x-.005,y]),[0,.032]],0,0,0,g);
+    ring(neck+.005,.004,glassRim,0,h,0,g);
+    ring(neck+.006,.00115,flat(0x962747,{transparent:true,depthWrite:false}),0,mark,0,g).renderOrder=4;
+    const plug=new T.Group();g.add(plug);plug.visible=false;
+    tube(neck*.91,.024,glassRim,0,-.007,0,plug,false,22,neck*.74);
+    tube(neck*1.33,.016,lilac,0,.011,0,plug,false,24);
+    box(neck*1.95,.026,.017,silver,0,.029,0,plug,false);
+    return plug;
+  }
   const pieces={};
   const waterMat=flat(0x85b8c5,{transparent:true,opacity:.78,depthWrite:false});
   for(const [id,spec] of Object.entries(Glassware.specs)){
@@ -196,13 +248,22 @@ export function buildServiceRoom(h){
     const home=V(cabinet.position.x+x,y,cabinet.position.z+z);
     const group=part(...home.toArray());
     const build={beaker,cylinder,flask}[shape];
-    build(0,0,0,r,height,group);
-    const radius=r-(shape==='beaker'?.016:.009);
-    const water=tube(radius,1,waterMat,0,0,0,group,false,32);
+    let original,calibrated,plug;
+    if(shape==='beaker')build(0,0,0,r,height,group);
+    else{
+      original=new T.Group();calibrated=new T.Group();group.add(original,calibrated);
+      build(0,0,0,r,spec.shelfHeight??height,original);
+      if(shape==='flask')plug=volumetric(spec,calibrated);
+      else graduated(spec,calibrated);
+    }
+    const water=tube(Glassware.radiusAt(spec,0),1,waterMat,0,0,0,group,false,32);
     water.visible=false;
     const halo=ring(r+.012,.005,softLit,0,.01,0,group);
     halo.visible=false;
-    pieces[id]={group,home,height,water,halo};
+    // Undissolved grains stay in the base until stirred.
+    const bed=tube(.50,1,crystals,0,0,0,group,false,15,1);
+    bed.visible=false;
+    pieces[id]={group,home,height,water,halo,bed,original,calibrated,plug,level:0};
   }
 
   // Two coats with modeled sleeves, collar facets and stitched pocket panels.
@@ -244,11 +305,11 @@ export function buildServiceRoom(h){
     box(w+.1,.119,.19,charcoal,x,3.178,.112,service,false);
     box(w,.048,.127,mat,x,3.137,.174,service,false);
   }
-  const backWork=new T.PointLight(0xffdbbc,10,5.6,2);backWork.position.set(.62,2.91,6.90);world.add(backWork);
+  const backWork=new T.PointLight();world.add(backWork);
   const cabinetLight=new T.PointLight(0xc2b4df,8,4.9,2);cabinetLight.position.set(-2.82,3.34,7.14);world.add(cabinetLight);
   const stream=tube(.018,1,flat(0xb0d8dc,{transparent:true,opacity:.72}),0,0,.407,sink,false,16);
   stream.visible=false;
-  return {service,pieces,stream,screen,sink,instrument,cabinet,accessories};
+  return {service,pieces,stream,screen,sink,instrument,cabinet,accessories,backWork};
 }
 
 export function mountWallNotes(h,calendarMounted=false){

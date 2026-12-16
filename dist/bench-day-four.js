@@ -14,7 +14,8 @@ function createPipetteSequence(seed){
   const display=()=>({...base.display(),
     age:age(),
     volume:prep.A+prep.solvent+(dosed?doseVolume:0)-removed,vial:inVial,mode:'pipette'});
-  const info=()=>({started,measured:base.ready(),atDose:atDose(),dosed,selected,inVial,reference:isReference(),volume:expectedVolume(),prepMissing:prepMissing()});
+  const info=()=>({started,measured:base.ready(),
+    canAcquire:base.allowed(null)||base.allowed(age())||base.allowed((ticks+1)/100),atDose:atDose(),dosed,selected,inVial,reference:isReference(),volume:expectedVolume(),prepMissing:prepMissing()});
   const button=(action,label)=>'<button type="button" data-exp="'+action+'">'+label+'</button>';
   const choose=(part,label)=>'<button type="button" data-bench-go="'+part+'">'+label+'</button>';
   const timer=limit=>'<p class="instrument-digits">'+clockText()+' <small>a.u.</small></p>'+

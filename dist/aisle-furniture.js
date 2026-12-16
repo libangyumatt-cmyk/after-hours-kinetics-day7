@@ -1,5 +1,27 @@
 import * as T from './vendor/three.module.min.js';
 
+// Keep the old perimeter IDs so stored layouts need only rehome the
+// centre bay (4). Each glazed door covers one lower and one upper place.
+export const shelfSlots=[0,3,1,2,6,7,5,8];
+export function bayCentre(slot){
+  const i=shelfSlots.indexOf(slot);
+  if(i<0)return null;
+  return {x:(i%4<2?-1.304:1.304)+(i%2?.302:-.302),y:i<4?1.739:2.222};
+}
+// The glass door provides a large target for a small instrument. Test
+// just in front of the handles, leaving the gap over the desk untouched.
+export function shelfAt(ray,cases){
+  const local=ray.clone().applyMatrix4(cases.matrixWorld.clone().invert());
+  if(local.direction.z>=0||local.origin.z<.571)return null;
+  const distance=(.571-local.origin.z)/local.direction.z;
+  const p=local.at(distance,new T.Vector3());
+  for(const slot of shelfSlots){
+    const {x,y}=bayCentre(slot);
+    if(Math.abs(x-p.x)<.293&&p.y>=y-.045&&p.y<y+.438)return {slot,distance};
+  }
+  return null;
+}
+
 // Static furniture for the west wall and the open aisle. No bench hit targets.
 export function buildAisleFurniture(h){
   const {world,box,tube,rod,ring,plane,tex,label,std,flat,steel,silver,darkSteel,charcoal,black}=h;
@@ -35,28 +57,33 @@ export function buildAisleFurniture(h){
   for(const x of [-.637,.637])box(.071,.655,.678,frame,x,.407,.374,cases,false);
   label(.60,.129,'SUPPLIES','WEST WALL / 03','#dfd3eb','#453d50',-.8,1.365,.166,cases);
 
+  const supplies=new T.Group(),doors=new T.Group();cases.add(supplies,doors);
   // Upper wall storage: each glazed door has a visible frame, shelf and labeled cases.
   for(const x of [-1.304,1.304]){
     box(1.230,.996,.061,frame,x,2.21,.045,cases,false);
     for(const side of [-.604,.604])box(.057,1.022,.463,frame,x+side,2.210,.282,cases,false);
     for(const y of [1.710,2.193,2.720])box(1.239,.058,.464,y===2.193?inset:frame,x,y,.274,cases,false);
     for(const dx of [-.302,.302]){
-      const d=x+dx;
-      for(const side of [-.278,.278])box(.041,.980,.038,lower,d+side,2.217,.522,cases,false);
-      for(const y of [1.747,2.689])box(.571,.045,.041,lower,d,y,.522,cases,false);
-      plane(.513,.884,glaze,d,2.217,.504,cases);
-      box(.021,.140,.031,steel,d+(dx<0?.211:-.211),2.194,.554,cases,false);
+      // The local +Z axis faces into the room. Hang each leaf from its
+      // outer stile and keep the handle, frame and glass on the same pivot.
+      const door=new T.Group(),side=Math.sign(dx),d=-side*.298;
+      door.position.set(x+dx-d,0,.522);
+      doors.add(door);
+      for(const edgeX of [-.278,.278])box(.041,.980,.038,lower,d+edgeX,2.217,0,door,false);
+      for(const y of [1.747,2.689])box(.571,.045,.041,lower,d,y,0,door,false);
+      plane(.513,.884,glaze,d,2.217,-.018,door);
+      box(.021,.140,.031,steel,d-side*.211,2.194,.032,door,false);
     }
     for(let i=0;i<3;i++){
       const xx=x-.374+i*.357;
-      box(.28,.230,.25,i!==1?inset:lower,xx,1.859,.286,cases,false);
-      box(.285,.024,.255,edge,xx,1.979,.289,cases,false);
-      box(.143,.036,.006,trim,xx,1.888,.416,cases,false);
+      box(.28,.230,.25,i!==1?inset:lower,xx,1.859,.286,supplies,false);
+      box(.285,.024,.255,edge,xx,1.979,.289,supplies,false);
+      box(.143,.036,.006,trim,xx,1.888,.416,supplies,false);
     }
     for(let i=0;i<2;i++){
       const xx=x-.274+i*.511;
-      box(.373,.174,.257,i===0?lower:inset,xx,2.314,.274,cases,false);
-      box(.14,.038,.008,trim,xx+.031,2.338,.407,cases,false);
+      box(.373,.174,.257,i===0?lower:inset,xx,2.314,.274,supplies,false);
+      box(.14,.038,.008,trim,xx+.031,2.338,.407,supplies,false);
     }
     box(.61,.026,.073,flat(0xbcb5cd),x,1.679,.364,cases,false);
   }
@@ -67,6 +94,15 @@ export function buildAisleFurniture(h){
   box(.217,.068,.027,steel,.03,2.380,.148,cases,false);
   box(.377,.442,.020,upper,.03,2.134,.122,cases,false);
   for(let i=0;i<4;i++)box(.258,.006,.006,frame,.030,2.241-i*.071,.135,cases,false);
+  // Reuse the same doors, lighting and fittings in both modes.
+  // Only the contents differ. Show a small locator while carrying.
+  const guides=new T.Group();cases.add(guides);
+  const available=flat(0xc2e4dc);
+  const lips=shelfSlots.map(slot=>{
+    const {x,y}=bayCentre(slot);
+    return box(.22,.018,.006,available,x,y-.018,.547,guides,false);
+  });
+  guides.visible=false;
   const lamp=new T.PointLight(0xcdbde4,9,5.0,2);lamp.position.set(-3.84,2.86,4.47);world.add(lamp);
 
   const shadow=tex(96,96,(g,w,h)=>{
@@ -93,6 +129,13 @@ export function buildAisleFurniture(h){
   stool('Bench stool, near the probe',1.25,1.79,.09,seatPlum);
   stool('Balance stool',-1.17,6.76,-.21,seatDark);
   stool('Storage counter stool',-3.67,4.53,.11,seatPlum);
-  return cases;
+  function swing(slot,amount){
+    const i=shelfSlots.indexOf(slot)%4;
+    doors.children[i].rotation.y=(i%2?1:-1)*amount*1.69;
+  }
+  return {cases,guides,supplies,doors,swing,show(free,holding,occupied){
+    supplies.visible=!free;
+    guides.visible=!!(free&&holding);
+    if(guides.visible)lips.forEach((lip,i)=>{lip.visible=!occupied(shelfSlots[i]);});
+  }};
 }
-

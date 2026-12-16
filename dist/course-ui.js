@@ -11,7 +11,7 @@
   const guide=LabQuickStart.bind({atCalendar:C.entry(location.search).view==='calendar',hasCompleted:Object.keys(records).length>0});
   let launch='', loaded=0, terminalOpen=false, didLoad=false, newRun=0,preRunNote='';
   let replayUnlocked=BenchReplay.eligible(active.id,Object.keys(records).map(Number));
-  const physical=()=>active.id<=7;
+  const physical=()=>active.id<=9;
   const toolView=()=>[2,3,4,6].includes(active.id)?'rack':'probe';
   const dayName=id=>'Day '+String(id).padStart(2,'0');
   const snapshot=()=>({replayUnlocked,day:active.id,short:active.short,goal:active.goal,done:Object.keys(records).map(Number),ink:ink.pending(),physical:physical(),terminalOpen,stamp:newRun});
@@ -67,7 +67,7 @@
     by('physical-intro').hidden=!twin;
     by('day-one-intro').hidden=by('day-one-calc').hidden=by('day-one-conclusion').hidden=!first;
     by('twin-calc').hidden=by('twin-conclusion').hidden=!twin;
-    by('terminal-plan').hidden=physical();
+    by('terminal-plan').hidden=active.id<=7;
     by('original-lesson').hidden=!twin;
     by('physical-log').hidden=!physical();
     by('terminal-log').hidden=physical();
@@ -180,7 +180,12 @@
     if(['probe','timer','rack:mix','rack:control','rack:spike'].includes(part))openTerminal();
     return true;
   }
-  window.labCourse={beginRun(){replayUnlocked=BenchReplay.eligible(active.id,Object.keys(records).map(Number));},snapshot,handleHit,choose,calendar,calendarView,openTerminal,closeTerminal:()=>{cancelTerminal(false);$.refreshCourse();},finish,physical,overview,placeFigure,
+  function startBonus(){
+    if(active.id<=7||loaded===active.id)return;
+    loaded=active.id;preRunNote=memo[active.id]?.trim()??'';
+    applyNotebook();
+  }
+  window.labCourse={startBonus,beginRun(){if(active.id>7){loaded=0;preRunNote='';applyNotebook();}replayUnlocked=BenchReplay.eligible(active.id,Object.keys(records).map(Number));},snapshot,handleHit,choose,calendar,calendarView,openTerminal,closeTerminal:()=>{cancelTerminal(false);$.refreshCourse();},finish,physical,overview,placeFigure,
     savedMeasurements:()=>records[active.id]?.measurements??[],
     savedReview:()=>records[active.id]?.review??[]};
   for(const d of C.days){
@@ -199,7 +204,8 @@
   by('wall-calendar').onclick=calendar;
   by('filed-calendar').querySelector('.filed-symbol').insertAdjacentHTML('beforeend',CalendarInk.svg());
   by('filed-calendar').onclick=by('terminal-calendar').onclick=calendar;
-  by('strip-terminal').onclick=by('day-start').onclick=by('day-worksheet').onclick=by('log-terminal').onclick=openTerminal;
+  by('day-start').onclick=()=>{startBonus();$.closeCourseBook();};
+  by('strip-terminal').onclick=by('day-worksheet').onclick=by('log-terminal').onclick=openTerminal;
   by('terminal-close').onclick=()=>{cancelTerminal(false);$.refreshCourse();by('strip-terminal').focus({preventScroll:true});};
   by('terminal-notebook').onclick=()=>{cancelTerminal(false);$.courseBook('intro');};
   by('terminal-prediction').addEventListener('input',event=>{memo[active.id]=event.target.value;by('day-save-state').textContent=event.target.value?'Prediction noted for this session.':'Optional. It won’t change the model or readings.';});

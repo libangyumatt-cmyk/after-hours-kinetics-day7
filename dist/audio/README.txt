@@ -12,3 +12,5 @@ scoop, grains and paper-rest use small clusters of filtered impulses and soft pa
 All eight share one interruptible voice at 0.42 through the 0.59 effects bus.
 
 tap-flow.mp3 is a separate original 9 s mono texture of filtered turbulent noise and randomly spaced, rising, damped bubble tones. One crossfaded loop runs only with the Lab tap open, at 0.42 through the 0.59 effects bus.
+
+kit-move.mp3 and kit-shelf.mp3 are short original 44.1 kHz mono contacts for portable Lab equipment. The first combines a pair of damped, filtered handling impulses. The second adds low shelf resonance at the moment the device settles. Both share the interruptible equipment voice and the master volume. The hinges themselves are silent.

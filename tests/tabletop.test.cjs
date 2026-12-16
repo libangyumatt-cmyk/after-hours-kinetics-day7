@@ -102,3 +102,16 @@ test('first visible contact respects occlusion and ignores hidden meshes and act
   const cable=new T.BufferGeometry().setFromPoints([new T.Vector3(.21,1.08,1.23)]);
   assert.ok(!clearLeads(hit.point,.16,{children:[{geometry:cable}]}));
 });
+
+test('front leaf on the weighing bench holds every vessel, with edge, rod and neighbour clearance',async()=>{
+  const {fitsGlass}=await placement;
+  const p={x:-.76,y:1.02,z:7.035};
+  for(const id of Object.keys(G.specs)){
+    assert.ok(fitsGlass(p,G.footprint(id)),id);
+    assert.ok(!fitsGlass({...p,z:6.815},G.footprint(id)));
+    assert.ok(!fitsGlass({...p,x:-1.914,z:7.86},G.footprint(id)));
+  }
+  const s=G.create();G.move(s,'beaker','hand');G.place(s,'beaker',p);
+  assert.ok(!G.clearSpot(s,'flask',{...p,x:-.92}));
+  assert.ok(G.clearSpot(s,'flask',{...p,x:-1.25}));
+});

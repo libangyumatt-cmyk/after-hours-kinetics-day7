@@ -2,7 +2,8 @@
 const LessonBench=(()=>{
   const by=id=>document.getElementById(id);
   const names={rack:'Tube rack',timer:'Timer',probe:'Concentration probe'};
-  const factories={2:createPredictionBench,3:()=>createDesignBench(),4:()=>createPipetteSequence(),5:createSequenceBench,6:()=>createBranchBench()};
+  const factories={2:createPredictionBench,3:()=>createDesignBench(),4:()=>createPipetteSequence(),5:createSequenceBench,6:()=>createBranchBench(),
+    8:()=>BonusBench.stress(StressLab),9:()=>BonusBench.archive(SnarPilotData)};
   let day,lesson,message='',submitted=false,history=[],result=[],showSavedMeasurements=false;
   let deskDraft={},folioIndex=0,folioBack=false,inkLedger=new Set(),lastPaper='',folioToken=0,folioMoving=false;
   let sheetStarts=[null],savedSheets=[],layout=null,parked=null,leafFlight=null,ticketFlip=null;
@@ -24,7 +25,8 @@ const LessonBench=(()=>{
   const designDay=()=>day===3;
   const branchDay=()=>day===6;
   const plannedDay=()=>branchDay()||designDay();
-  const pipetteInfo=()=>lesson&&(pipetteDay()||plannedDay())?{...lesson.info(),submitted}:null;
+  const bonusDay=()=>day===8||day===9;
+  const pipetteInfo=()=>lesson&&(pipetteDay()||plannedDay()||bonusDay())?{...lesson.info(),submitted}:null;
   const fluidParts=['pipette','stock:A','stock:B','stock:solvent','stock:ref','rack:control','vials:control','rack:spike','vials:spike','waste'];
   function designHit(part){
     const p=lesson.info();
@@ -46,7 +48,35 @@ const LessonBench=(()=>{
     }
     return true;
   }
+  function bonusHit(part){
+    const api=window.afterHours,p=lesson.info();
+    if(submitted){api.courseBook('results');return true;}
+    if(day===8&&part==='dial:increment')return false;
+    window.labCourse.startBonus();
+    if(day===8){
+      if(p.volume&&fluidParts.includes(part))api.lessonTool(part);
+      else if(p.stage==='mix'&&part==='rack:mix')api.designInstrument('rack',()=>act('mix'));
+      else if(p.stage==='time'&&part==='timer')api.lessonStation('timer');
+      else if(p.stage==='read'&&part==='probe')api.lessonScan(()=>{act('read');api.courseBook('results');});
+      else if(p.stage==='review'||p.stage==='complete')api.courseBook('results');
+    }else if(part==='timer')api.lessonStation('timer');
+    else if(part==='probe'&&p.stage==='retrieve'){
+      api.designInstrument('probe',()=>{
+        act('retrieve');
+        if(lesson.ready()){
+          result=lesson.summary();submitted=true;
+          window.labCourse.finish(day,result,lesson.figures());
+        }
+        api.courseBook('results');
+      });
+    }else if(part.startsWith('feed:')&&p.stage==='feed')openFeed(part.replace(':','-'));
+    return true;
+  }
+  function openFeed(action){
+    if(act(action))window.afterHours.lessonStation('timer');
+  }
   function hit(part){
+    if(bonusDay())return bonusHit(part);
     if(plannedDay())return designHit(part);
     if(pipetteDay()&&fluidParts.includes(part)&&!part.endsWith(':spike')){
       if(!submitted||part==='waste')window.afterHours.lessonTool(part);
@@ -59,6 +89,7 @@ const LessonBench=(()=>{
   }
   const go=(key,label=names[key])=>'<button type="button" data-bench-go="'+key+'">'+label+'</button>';
   function station(part){
+    if(bonusDay())return day===8?BonusUI.timePanel(lesson):BonusUI.archivePanel(lesson);
     const measurements=part==='probe'&&pipetteDay()&&lesson.measurements().length;
     return '<div class="station-head"><h2>'+names[part]+'</h2><button data-op="dismiss">Close</button></div>'+
       (submitted?'Run complete. Review the conclusion in your notebook.':lesson.panel(part))+
@@ -69,6 +100,12 @@ const LessonBench=(()=>{
     by('phase-title').textContent=LabCourseCore.get(day).short;
     by('phase-copy').textContent=LabCourseCore.get(day).goal;
     const p=pipetteInfo();
+    if(bonusDay()){
+      by('phase-copy').textContent=submitted?'Filed. Review the results in your notebook.':BonusUI.instruction(day,lesson);
+      by('shortcuts').innerHTML=(lesson.targets({}).includes('timer')?go('timer',day===9?'Feed timer':'Timer'):'')+
+        '<button data-bench-book="results">Results</button>';
+      return;
+    }
     let rig='';
     if(p&&pipetteDay()&&!p.submitted){
       if(!p.started&&p.prepMissing.length)rig=go('pipette','Pick up pipette')+p.prepMissing.map(key=>go('stock:'+key,key==='A'?'A stock':'Solvent')).join('')+go('rack:control','Reaction tube');
@@ -135,7 +172,7 @@ const LessonBench=(()=>{
     by('shortcuts').innerHTML=Object.keys(names).map(key=>go(key)).join('')+rig+'<button data-bench-book>Notebook</button>';
   }
   function transfer(part,tool){
-    if(!pipetteInfo()||submitted)return null;
+    if(!pipetteInfo()||submitted||day===9)return null;
     const change=lesson.transfer(part,tool);
     if(change?.note&&change.job)history.push(change.note);
     return change;
@@ -163,7 +200,8 @@ const LessonBench=(()=>{
         }
       }else history.push(message);
     }
-    window.afterHours.lessonRefresh(before,display()?.age??0,beforeStart===false&&pipetteInfo()?.started,plannedDay()?message:'');
+    window.afterHours.lessonRefresh(before,display()?.age??0,day!==9&&beforeStart===false&&pipetteInfo()?.started,plannedDay()||bonusDay()?message:'');
+    return message;
   }
   function drawMeasurements(){
     if(!pipetteDay())return;
@@ -192,7 +230,11 @@ const LessonBench=(()=>{
   }
   function notebook(){
     for(const name of ['plan','results'])document.querySelector('[data-tab="'+name+'"]').hidden=!plannedDay();
-    if(plannedDay()){
+    if(bonusDay()){
+      document.querySelector('[data-tab="results"]').hidden=false;
+      const page=by('page-results'),html=day===8?BonusUI.checkReport(lesson):BonusUI.archiveReport(lesson);
+      if(page._content!==html){page._content=html;page.innerHTML=html;}
+    }else if(plannedDay()){
       const plan=by('page-plan'), html=lesson.planPage();
       if(plan._content!==html){plan._content=html;plan.innerHTML=html;}
       const results=by('page-results'), readings=lesson.resultsPage(window.labCourse?.savedReview()[0],window.labCourse?.savedMeasurements());
@@ -204,10 +246,11 @@ const LessonBench=(()=>{
     if(!lesson)return;
     by('physical-log').hidden=true;
     const log=by('bench-log');
+    if(bonusDay())by('bench-intro').hidden=true;
     const intro=by('bench-intro-link');
     intro.textContent=plannedDay()?(branchDay()?'Open experiment plan':'Open sampling plan'):onDesk()?'Go to the calculation desk':'Go to the rack';
     intro.dataset.benchGo=plannedDay()?'plan':onDesk()?'desk':'rack';
-    log.innerHTML=(plannedDay()?'<h3>Operations log</h3>':'<h3>Experiment record</h3>')+(onDesk()?'<p>The worksheet lives on the west-wall desk. These are the entries filed from this session.</p>'+go('desk','Go to calculation desk'):lesson.panel('book'));
+    log.innerHTML=bonusDay()?'<h3>Operations log</h3><button data-bench-book="results">Results</button>':(plannedDay()?'<h3>Operations log</h3>':'<h3>Experiment record</h3>')+(onDesk()?'<p>The worksheet lives on the west-wall desk. These are the entries filed from this session.</p>'+go('desk','Go to calculation desk'):lesson.panel('book'));
     const list=document.createElement('ol');
     for(const entry of history){const li=document.createElement('li');li.textContent=entry;list.append(li);}
     log.append(list);
@@ -216,6 +259,8 @@ const LessonBench=(()=>{
     const form=by('bench-conclusion');
     const previous=form.querySelector('select')?.value;
     form.innerHTML=submitted?'<p>Conclusion recorded.</p><button data-bench-retry>Start a fresh run</button>':
+      day===9?'<p>Review all four recorded intervals first.</p>':
+      day===8&&!lesson.ready()?'<p>Test the locked predictions with the A pair first.</p>':
       onDesk()?'<p>Complete the sheet and file your conclusion at the calculation desk.</p>'+go('desk','Go to calculation desk'):
       '<h3>What do your readings support?</h3><label>Conclusion <select name="verdict"><option value="">Choose a conclusion</option>'+
       lesson.choices.map((x,i)=>'<option value="'+i+'">'+x+'</option>').join('')+'</select></label><button data-bench-submit '+(lesson.ready()?'':'disabled')+'>Submit conclusion</button>';
@@ -328,6 +373,7 @@ const LessonBench=(()=>{
     const preview=past?JSON.stringify({title:past.title,lines:past.lines}):'';
     if(sheet.dataset.archivePreview!==preview){sheet.dataset.archivePreview=preview;window.dispatchEvent(new Event('desk-pen'));}
     prepareUnderSheet(all,name,title);
+    GuidedCues.paper(sheet,submitted||folioBack||parked?null:layout);
     if(!InkMotion.isWriting())output.textContent='';
   }
   new ResizeObserver(()=>{
@@ -401,7 +447,7 @@ const LessonBench=(()=>{
     const dy=dir<0?right.top-current.top:archivePosition?archivePosition.top-current.top:8;
     const puttingAway=dir>0?snapshot():null;
     const keepFocus=document.activeElement===el||sheet.contains(document.activeElement)||document.activeElement===by('desk-archive');
-    InkMotion.stop();clearSlide();folioMoving=true;
+    InkMotion.stop();clearSlide();folioMoving=true;GuidedCues.paper(sheet,null);
     const token=++folioToken;
     const move=()=>{
       if(token!==folioToken)return;
@@ -510,7 +556,10 @@ const LessonBench=(()=>{
   });
   by('folio-ledger').onclick=()=>{folioBack=!folioBack;lastPaper='';paper();};
   for(const eventName of ['input','change'])by('desk-body').addEventListener(eventName,e=>{
-    if(onDesk()&&e.target.name)deskDraft[e.target.name]=e.target.value;
+    if(onDesk()&&e.target.name){
+      deskDraft[e.target.name]=e.target.value;
+      if(e.target.name==='verdict'&&!submitted)GuidedCues.paper(by('desk-sheet'),layout);
+    }
   });
   function turnReadingSlip(index,tap,keyboard){
     if(day!==5||ticketFlip||folioMoving||folioBack||parked||index!==lesson.desk().readings.length||index>2)return;
@@ -555,9 +604,23 @@ const LessonBench=(()=>{
     const button=event.target.closest('button');
     if(!button)return;
     const d=button.dataset;
-    if(d.benchGo==='desk')window.afterHours.openDesk();
+    if(bonusDay()&&d.bonus){
+      const action=d.bonus,api=window.afterHours;
+      if(action==='bench')api.closeCourseBook();
+      else if(action==='interpret')api.courseBook('conclusion');
+      else if(day===9&&action.startsWith('feed-'))openFeed(action);
+      else if(day===8&&action.startsWith('time-'))api.designInstrument('rack',()=>act(action));
+      else if(day===8&&['freeze','repeat'].includes(action)&&act(action)){
+        if(action==='repeat')api.closeCourseBook();
+        else api.courseBook('results');
+      }
+    }else if(day===9&&'report' in d){
+      const page=by('page-results');
+      page.innerHTML=BonusUI.archiveReport(lesson,Number(d.report));
+      if(event.detail===0)page.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+    }else if(d.benchGo==='desk')window.afterHours.openDesk();
     else if(d.benchGo)hit(d.benchGo);
-    else if('benchBook' in d)window.afterHours.courseBook(d.benchBook==='measurements'&&pipetteDay()?'measurements':plannedDay()&&['plan','results','conclusion'].includes(d.benchBook)?d.benchBook:'log');
+    else if('benchBook' in d)window.afterHours.courseBook(d.benchBook==='measurements'&&pipetteDay()?'measurements':(plannedDay()||bonusDay())&&['plan','results','conclusion'].includes(d.benchBook)?d.benchBook:'log');
     else if('designClose' in d&&plannedDay())window.afterHours.closeCourseBook();
     else if('benchMeasurementsToggle' in d&&pipetteDay()){
       showSavedMeasurements=!showSavedMeasurements;drawMeasurements();
@@ -584,5 +647,19 @@ const LessonBench=(()=>{
       }
     }
   });
-  return {act,onDesk,paper,closePaper,replayDesk,replayState:()=>lesson?.replayState?.(),active:()=>!!lesson,started:()=>!!history.length,reset,hit,station,guided,notebook,display,pipetteInfo,designDay,branchDay,plannedDay,transfer,recordWaste};
+  // Update the real timer and reader without replacing the slider mid-drag.
+  by('station').addEventListener('input',event=>{
+    const slider=event.target;
+    if(day!==9||slider.id!=='feed-time'||!lesson.seek(slider.valueAsNumber))return;
+    const text=BonusUI.clockText(lesson);
+    by('feed-output').textContent=text;slider.setAttribute('aria-valuetext',text);
+    by('feed-cursor').setAttribute('transform','translate('+BonusUI.cursorX(lesson)+' 0)');
+    window.afterHours.previewTrace();
+  });
+  by('station').addEventListener('change',event=>{
+    if(day!==9||event.target.id!=='feed-time'||lesson.info().stage!=='retrieve')return;
+    const api=window.afterHours;
+    api.designInstrument('probe',()=>api.designStatus('Aligned · tap the probe for the published trace.'));
+  });
+  return {act,bonusDay,bonusTargets:tool=>lesson.targets(tool),onDesk,submitted:()=>submitted,paper,closePaper,replayDesk,replayState:()=>lesson?.replayState?.(),active:()=>!!lesson,started:()=>!!history.length,reset,hit,station,guided,notebook,display,pipetteInfo,designDay,branchDay,plannedDay,transfer,recordWaste};
 })();

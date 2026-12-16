@@ -7,13 +7,15 @@
 <title>After Hours · Kinetics Lab</title>
 <link rel="stylesheet" href="lab.css?v=92">
 <link rel="stylesheet" href="quick-start.css?v=2">
-<link rel="stylesheet" href="free-bench.css?v=90">
+<link rel="stylesheet" href="free-bench.css?v=111">
 <link rel="stylesheet" href="soundscape.css?v=93">
+<link rel="stylesheet" href="bonus.css?v=114">
+<link rel="stylesheet" href="guided-cues.css?v=113">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171620'/%3E%3Cpath d='M7 7h8m-7 0v14a3 3 0 0 0 6 0V7m4 0h8m-7 0v14a3 3 0 0 0 6 0V7' fill='none' stroke='%23d3c5ea' stroke-width='1.6'/%3E%3C/svg%3E">
-<script src="kinetics.js" defer></script><script src="bench-core.js?v=6" defer></script><script src="run.js?v=13" defer></script><script src="book-review.js?v=1" defer></script><script src="course-core.js?v=78" defer></script><script src="day-one.js?v=2" defer></script><script src="terminal/prediction-core.js?v=30" defer></script><script src="terminal/design-core.js" defer></script><script src="terminal/sequence-core.js?v=2" defer></script><script src="terminal/branch-core.js" defer></script><script src="bench-prediction.js?v=30" defer></script><script src="bench-design.js?v=50" defer></script><script src="bench-sequence.js?v=29" defer></script><script src="bench-branch.js?v=49" defer></script><script src="bench-manual-sequence.js" defer></script><script src="bench-day-four.js?v=28" defer></script><script src="desk-sheets.js?v=33" defer></script><script src="desk-folio.js?v=43" defer></script><script src="ink-motion.js?v=36" defer></script><script src="leaf-curl.js?v=3" defer></script><script src="soundscape.js?v=92" defer></script><script src="bench-lessons.js?v=61" defer></script><script src="notebook-figures.js?v=2" defer></script><script src="bench-replay.js?v=74" defer></script><script src="glassware.js?v=91" defer></script><script src="free-bench.js?v=91" defer></script><script src="free-ui.js?v=92" defer></script><script src="lab.js?v=92" defer></script><script src="calendar-ink.js?v=1" defer></script><script src="quick-start.js?v=1" defer></script><script src="course-ui.js?v=56" defer></script>
+<script src="kinetics.js" defer></script><script src="bench-core.js?v=6" defer></script><script src="run.js?v=13" defer></script><script src="book-review.js?v=1" defer></script><script src="course-core.js?v=114" defer></script><script src="day-one.js?v=2" defer></script><script src="terminal/prediction-core.js?v=30" defer></script><script src="terminal/design-core.js" defer></script><script src="terminal/sequence-core.js?v=2" defer></script><script src="terminal/branch-core.js" defer></script><script src="bench-prediction.js?v=30" defer></script><script src="bench-design.js?v=50" defer></script><script src="bench-sequence.js?v=29" defer></script><script src="bench-branch.js?v=49" defer></script><script src="bench-manual-sequence.js" defer></script><script src="bench-day-four.js?v=112" defer></script><script src="desk-sheets.js?v=33" defer></script><script src="desk-folio.js?v=43" defer></script><script src="ink-motion.js?v=36" defer></script><script src="leaf-curl.js?v=3" defer></script><script src="soundscape.js?v=109" defer></script><script src="guided-cues.js?v=114" defer></script><script src="terminal/posterior-ui.js?v=114" defer></script><script src="terminal/stress-core.js?v=114" defer></script><script src="terminal/snar-data.js?v=114" defer></script><script src="bench-bonus.js?v=114" defer></script><script src="bonus-ui.js?v=114" defer></script><script src="bench-lessons.js?v=114" defer></script><script src="notebook-figures.js?v=114" defer></script><script src="bench-replay.js?v=74" defer></script><script src="glassware.js?v=108" defer></script><script src="free-bench.js?v=111" defer></script><script src="free-ui.js?v=111" defer></script><script src="lab.js?v=114" defer></script><script src="calendar-ink.js?v=1" defer></script><script src="quick-start.js?v=1" defer></script><script src="course-ui.js?v=114" defer></script>
 <script src="paper-projection.js?v=36" defer></script>
 <script src="settings.js?v=92" defer></script>
-<script src="scene.js?v=93" type="module"></script>
+<script src="scene.js?v=114" type="module"></script>
 </head>
 <body>
 <main class="shell">
@@ -35,12 +37,25 @@
         <div id="stage" class="stage">
           <div id="fallback" class="fallback"><div><span>CONTROL / B+</span><p id="renderer-note">Opening the 3D laboratory…</p></div></div>
           <output id="equipment-status" hidden></output>
+          <div id="glass-tools" role="group" aria-label="Measure liquid" hidden>
+            <button id="read-level" type="button" aria-pressed="false">Eye level</button>
+            <button id="fine-flow" type="button" aria-pressed="false" hidden>Slow flow</button>
+            <button id="invert-flask" type="button" hidden>Stopper &amp; invert</button>
+          </div>
+          <div id="scoop-adjust" role="group" aria-label="Salt scoop" hidden>
+            <span id="scoop-guide"></span>
+            <input id="scoop-amount" type="range" min="0.0001" max="2" step="0.0001" value="1.5" aria-label="Approximate scoop amount">
+            <output id="scoop-value" for="scoop-amount">≈ 1.5 g</output>
+          </div>
           <button type="button" id="pick-glass" hidden>Pick up</button>
           <div id="station" class="station" aria-label="Selected instrument" hidden></div>
           <p id="tool-feedback" class="tool-feedback" aria-live="polite" hidden></p>
           <div id="probe-notice" class="probe-notice" hidden role="status"><span class="probe-dots" aria-hidden="true"><i></i><i></i></span><span id="scan-label">Reading both vials</span><span id="scan-time"></span></div>
+          <div id="carried-kit" hidden><span id="carry-label" role="status"></span><button type="button" id="cancel-kit">Return</button></div>
           <div id="bench-placement" hidden role="status"></div>
           <div id="markers" aria-label="Bench objects"></div>
+          <span id="cue-bearing" hidden aria-hidden="true"></span>
+          <div id="probe-modes" role="menu" aria-label="Probe mode" hidden></div>
           <div id="wall-days" aria-label="Experiment calendar" hidden></div>
           <section id="desk-under-sheet" class="desk-sheet" aria-hidden="true" inert hidden>
             <header class="desk-header"><div><p id="desk-under-serial"></p><h2 id="desk-under-title"></h2></div><div class="folio-tools"><button id="desk-under-ledger" type="button" tabindex="-1" hidden>Table</button></div></header>
@@ -118,10 +133,10 @@
       <label class="margin-notes" for="free-observations">Your observations<textarea id="free-observations" rows="3" placeholder="Notes, questions, or a result worth repeating"></textarea></label>
       <h3>Probe readings</h3>
       <p id="free-no-readings">No readings yet.</p>
-      <table id="free-reading-table" class="prob-table" hidden><thead><tr><th scope="col">Time (min)</th><th scope="col">Sample</th><th scope="col">Channel</th><th scope="col">mM</th></tr></thead><tbody id="free-readings"></tbody></table>
+      <table id="free-reading-table" class="prob-table" hidden><thead><tr><th scope="col">Time (min)</th><th scope="col">Sample</th><th scope="col">Mode</th><th scope="col">Result</th></tr></thead><tbody id="free-readings"></tbody></table>
       <h3>Operations</h3>
       <p id="free-no-log">No operations yet.</p><ol id="free-log"></ol>
-      <details class="recipes"><summary>Simulation model</summary><p>After mixing, A ⇌ B → C. The forward and reverse steps each run at 0.48 min⁻¹; B → C runs at 0.90 min⁻¹. The probe reports the simulated concentration without added noise. Live aliquots keep reacting in the tip or vial, and quenching stops a vial until it is emptied. Transfers conserve volume and amounts.</p></details>
+      <details class="recipes"><summary>Simulation model</summary><p>After mixing, A ⇌ B → C. The forward and reverse steps each run at 0.48 min⁻¹; B → C runs at 0.90 min⁻¹. Optical signals are simulated responses to A, B and C. Each scan subtracts the measured solvent baseline for that mode. The concentration presets use stored model calibrations for A, B and C only. These assumptions do not apply to other instruments or substances. Live aliquots keep reacting in the tip or vial, and quenching stops a vial until it is emptied. Transfers conserve volume and amounts.</p></details>
     </section>
     <section id="page-intro">
       <section id="day-brief" hidden>
@@ -295,6 +310,21 @@
       </section>
       <section role="tabpanel" aria-labelledby="help-tab" id="settings-help" tabindex="0" hidden>
         <h3>Controls</h3>
+        <h4>Carry equipment · 2 taps</h4>
+        <p>On the Lab bench, tap to use a device, drag to move it or double-tap to carry it. Tap a lit shelf above the writing desk to store it. Tap a stored device once to take it out, then tap a clear spot on the bench. Return cancels the move.</p>
+        <p>Tap once to use a device. Drag to slide it along the bench. Put both the vial rack and probe on the bench to take readings.</p>
+        <h4>Weigh and add a solid</h4>
+        <p>Put paper on the pan and tap Tare. Tap Unit or the balance display to cycle through g, mg and kg without changing the tare. Take the scoop to lift the jar. Slide the spoon left into the opening, or set the slider and tap the jar. Drag the loaded spoon down to return 0.1 g. Lift and dip again to return more. With the scoop controls focused, press the minus key for one stroke. Tap the paper to deposit. Rest the scoop, lift the paper and tap a glass on a worktop or the pan. Read the exact mass on the balance. The upper corner records the amount added to the glass.</p>
+        <h4>Dissolve powder</h4>
+        <p>Set a glass on the clear front edge of the balance bench. Add water and powder in either order. Take the glass rod, then tap the glass to stir. Concentration is the mass of dissolved demo powder per liter of liquid. Tap the holder to return the rod. To dilute, carry the glass to the sink and tap <strong>Under spout</strong> before running the water. Unstirred grains stay behind when pouring. Drain first to discard dry grains in Solids.</p>
+        <p>Hold a beaker and slide it onto the stir plate, or carry it there. Add the bar, tap the rpm to change speed, then start. Tap the beaker to lift it or hold and slide it back to the worktop. Removing the beaker stops the motor and returns the bar. Drag the empty stirrer to move it, or double-tap to carry it to the other bench or a shelf.</p>
+        <h4>Rinse and wipe</h4>
+        <p>Powders and solutions leave a film on glass. Empty the glass, run fresh tap water into it and pour it out. Each rinse lifts loose residue. To clear the last film, choose Rinse &amp; dry with the empty glass in hand or under the tap. Tap the glass on the rack to retrieve it. Take the cloth beside the faucet and sweep a clear worktop. Tap the hook to return it.</p>
+        <h4>Free Lab probe</h4>
+        <p>Tap Probe or Mode to choose a measurement. Select a vial, then use Scan for the solvent blank and again for the sample. Changing mode clears the blank. Concentration channels use stored calibrations. Choose Off for vial controls.</p>
+        <h4>Measure and dilute</h4>
+        <p>Beakers give rough estimates. Hold a graduated cylinder or set it under the tap. Choose Eye level to look across the glass. Read the scale at the lowest point of the curve. Choose Back or start walking to return. Slow flow gives you finer control. Tap the faucet to stop.</p>
+        <p>Pour a dissolved sample into a volumetric flask. Add water until just below the single line. Use the pipette for the last few microliters. Match the bottom of the curve to the mark. If you overshoot, removing mixed solution also removes solute. Pick up the flask and choose Stopper &amp; invert to mix.</p>
         <h4>Pick up glassware · 3 taps</h4>
         <p>Tap a glass once to select it in Lab mode. Pause, then double-tap the same glass or choose <strong>Pick up</strong>.</p>
         <h4>Slide or pour</h4>

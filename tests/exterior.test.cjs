@@ -4,7 +4,7 @@ const T=require('../dist/vendor/three.module.min.js');
 const {standingY}=require('../dist/lab-walk.js');
 const {buildExterior,courtyardWindow:pane}=require('../dist/exterior.js');
 
-const {lightingMode,buildSunlight,projectSun}=require('../dist/daylight.js');
+const {lightingMode,buildSunlight,projectSun,setDaylightFill}=require('../dist/daylight.js');
 const {bench}=require('../dist/lab-walk.js');
 
 function withSky(fn){
@@ -99,4 +99,32 @@ test('light projects from the two panes, follows the worktop cutout and never in
   }
   assert.ok(air>1);
   assert.equal(desk,2);
+});
+
+test('Daylight reaches the rear aisle while preserving the bench and both evening presets',()=>{
+  const windowLight=new T.PointLight(),rear=new T.PointLight();
+  windowLight.position.set(-2.63,2.98,-1.7);
+  // Three's punctual-light attenuation, before material response.
+  function strength(light,x,y,z){
+    const d=light.position.distanceTo(new T.Vector3(x,y,z));
+    return light.intensity*Math.max(1-(d/light.distance)**4,0)**2/d**light.decay;
+  }
+  const oldWindow=new T.PointLight(0xffedd1,26,8,2);
+  oldWindow.position.copy(windowLight.position);
+  const mixer=[-.77,1.06,.31],aisle=[-.48,0,5.65],cabinet=[.4,.65,7.2];
+  for(let i=0;i<2;i++){
+    setDaylightFill(windowLight,rear,false);
+    assert.deepEqual(rear.position.toArray(),[.62,2.91,6.90]);
+    assert.deepEqual([rear.color.getHex(),rear.intensity,rear.distance],[0xffdbbc,10,5.6]);
+    assert.deepEqual([windowLight.color.getHex(),windowLight.intensity,windowLight.distance],[0xbaacdf,11,8]);
+    const previous=strength(rear,...cabinet);
+    setDaylightFill(windowLight,rear,true);
+    assert.ok(!windowLight.castShadow&&!rear.castShadow);
+    assert.ok(rear.position.z-rear.distance>bench.front);
+    assert.ok(Math.abs(strength(windowLight,...mixer)/strength(oldWindow,...mixer)-1)<.015);
+    assert.ok(strength(windowLight,...aisle)>strength(oldWindow,...aisle));
+    assert.ok(strength(rear,...cabinet)>previous);
+    assert.ok(strength(rear,...aisle)>strength(rear,...cabinet));
+    assert.equal(strength(rear,4.8,0,7),0);
+  }
 });

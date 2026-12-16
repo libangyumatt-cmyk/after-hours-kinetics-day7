@@ -60,8 +60,8 @@ test('stock and sample aspiration share a dry cue at their respective fill timin
   assert.notEqual(sound.cues.transfer[0],sound.cues.aspirate[0]);
 });
 
-test('the eight Lab contacts are quiet one-shots outside Guided tool jobs',()=>{
-  assert.deepEqual(sound.equipment,['glass-rest','tap-open','tap-close','pour','tare','scoop','grains','paper-rest']);
+test('the Lab contacts are quiet one-shots outside Guided tool jobs',()=>{
+  assert.deepEqual(sound.equipment,['glass-rest','tap-open','tap-close','pour','tare','scoop','grains','paper-rest','kit-move','kit-shelf']);
   for(const id of sound.equipment){
     assert.ok(sound.effects.includes(id));
     assert.ok(!sound.ambient.includes(id));
@@ -82,10 +82,12 @@ function soundHarness(saved='off',level=null){
     constructor(){super();ctx=this;this.currentTime=1;this.state='suspended';this.resumes=0;this.destination={};}
     resume(){this.resumes++;this.state='running';return Promise.resolve();}
     createGain(){return node();}
+    createBuffer(...args){return buffer(...args);}
     createBiquadFilter(){return {...node(),frequency:{},Q:{}};}
     decodeAudioData(file,ok){ok({...buffer(1,100,1000),duration:.3,file});}
     createBufferSource(){
       const source=Object.assign(node(),{
+        playbackRate:{value:1,setTargetAtTime(value,time,tau){this.target=value;this.tau=tau;}},
         start(t){this.startAt=t;sources.push(this);},stop(t){this.stopAt=t;}
       });
       return source;
@@ -173,6 +175,87 @@ test('saved mute blocks Lab playback until enabled, contacts replace pending sta
   assert.equal(sources[0].stopAt,undefined);
 });
 
+test('motor hum has phone-audible harmonics, controlled headroom and a smooth loop',()=>{
+  const buf=sound.stirLoop({createBuffer:buffer}),samples=buf.getChannelData(0);
+  const gain=.42*.59;
+  let peak=0,power=0;
+  for(const x of samples){
+    peak=Math.max(peak,Math.abs(x)*gain);
+    power+=(x*gain)**2;
+  }
+  const db=10*Math.log10(power/samples.length);
+  assert.ok(db>-46&&db<-42&&peak<.03);
+  // Check both the sample join and the change of slope around the wrap.
+  const jump=samples[0]-samples.at(-1);
+  assert.ok(Math.abs(jump)*gain<.0001);
+  for(const step of [samples[1]-samples[0],samples.at(-1)-samples.at(-2)])
+    assert.ok(Math.abs(step-jump)*gain<.00015);
+  // The lower register carries the motor, while a smaller speaker can
+  // reproduce its housing vibrations even if it rolls off below 200 Hz.
+  function strength(hz){
+    const bin=Math.round(hz*samples.length/buf.sampleRate);
+    let x=0,y=0;
+    for(let i=0;i<samples.length;i++){
+      const phase=2*Math.PI*i*bin/samples.length;
+      x+=samples[i]*Math.cos(phase);y+=samples[i]*Math.sin(phase);
+    }
+    return 2*gain*Math.hypot(x,y)/samples.length;
+  }
+  const base=16*Math.round(7.5*samples.length/buf.sampleRate)*buf.sampleRate/samples.length;
+  assert.ok(base>110&&base<140);
+  assert.ok(strength(base)>.004&&strength(2*base)>.002&&strength(3*base)>.001);
+});
+
+test('one motor tracks the actual wet, seated bar through rate changes, lift, mute, background and mode changes',async()=>{
+  const h=soundHarness(null,'45');
+  const run=(magnet={},v={slot:'plate',ml:32})=>h.scene({glass:{
+    magnet:{on:true,bar:true,rpm:450,...magnet},running:true,vessels:{beaker:v}
+  }});
+  const motors=()=>h.sources.filter(s=>s.loop&&!s.buffer.file&&!s.disconnected);
+  const ready=()=>new Promise(resolve=>setImmediate(resolve));
+  run();h.gesture('touchend');run({paused:true});await ready();
+  run({bar:false});run({},{slot:'plate',ml:0});run({},{slot:'hand',ml:12});
+  assert.equal(motors().length,0);
+  run();const original=motors()[0],edge=original.output,master=edge.output.output;
+  assert.equal(master.gain.target,.45);assert.equal(edge.gain.target,.42);
+  run({rpm:750});assert.equal(original.playbackRate.target,1.12);
+  assert.ok(original.playbackRate.tau>.05);
+  for(let i=0;i<9;i++){run({on:false});assert.equal(edge.gain.target,0);run();run();}
+  h.flush();assert.deepEqual(motors(),[original]);
+  run({paused:true});h.flush();assert.equal(motors().length,0);
+  assert.equal(h.sources[1].stopAt,undefined);
+  run({rpm:150});assert.equal(motors()[0].playbackRate.value,.88);
+  const slider=h.elements['lab-volume'];
+  slider.value='0';slider.dispatchEvent(new Event('input'));h.flush();
+  assert.equal(motors().length,0);
+  slider.value='67';slider.dispatchEvent(new Event('input'));
+  assert.equal(motors().length,1);assert.equal(master.gain.target,.67);
+  h.toggle();h.flush();assert.equal(motors().length,0);
+  h.toggle();await ready();assert.equal(motors().length,1);
+  h.document.hidden=true;h.gesture('visibilitychange');assert.equal(motors().length,0);
+  h.document.hidden=false;h.gesture('visibilitychange');assert.equal(motors().length,1);
+  h.window.dispatchEvent(new Event('pagehide'));run();assert.equal(motors().length,0);
+  h.window.dispatchEvent(new Event('pageshow'));assert.equal(motors().length,1);
+  h.scene({free:null});h.flush();assert.equal(motors().length,0);
+  run();h.scene({cameraReset:2});h.flush();assert.equal(motors().length,0);
+});
+
+test('lifting a spinning beaker and then storing the empty plate leaves no motor voice',async()=>{
+  const G=require('../dist/glassware'),glass=G.create(),h=soundHarness(null);
+  const draw=()=>h.scene({glass}),active=()=>h.sources.filter(s=>!s.buffer.file&&!s.disconnected);
+  G.move(glass,'beaker','hand');G.move(glass,'beaker','plate');
+  glass.vessels.beaker.ml=42;G.motor(glass,'bar');G.motor(glass,'motor');
+  draw();h.gesture('touchend');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(active().length,1);
+  const voice=active()[0];
+  draw();draw();assert.deepEqual(active(),[voice]);
+  G.move(glass,'beaker','hand');draw();h.flush();
+  assert.equal(active().length,0);
+  G.move(glass,'beaker','sink');draw();h.audio.play('kit-shelf');draw();
+  assert.equal(active().length,0);
+});
+
 test('running tap follows latest scene through unlock, quick toggles, mute, reset and page changes',async()=>{
   const h=soundHarness(null),open=()=>h.scene({glass:{running:true}}),close=()=>h.scene({glass:{running:false}});
   const loops=()=>h.sources.filter(s=>s.loop&&s.buffer.file.includes('tap-flow')&&!s.disconnected);
@@ -219,4 +302,27 @@ test('wind, running water and one-shots share the persisted output level indepen
   assert.equal(master.gain.target,.17);
   assert.equal(soundHarness('off','0').elements['lab-volume'].value,'0');
   for(const raw of [null,'','-8','101','NaN'])assert.equal(soundHarness('off',raw).elements['lab-volume'].value,'100');
+});
+
+test('equipment movement and shelf contact respect the master, mute, Guided and running water',async()=>{
+  const h=soundHarness(null,'28');
+  h.gesture('pointerup');h.scene({glass:{running:true}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const [wind,water]=h.sources,master=wind.output.output;
+  for(const id of ['kit-move','kit-shelf']){
+    assert.ok(h.audio.play(id));
+    const note=h.sources.at(-1);
+    assert.equal(note.buffer.file,'audio/'+id+'.mp3');
+    assert.equal(note.output.output.output,master);
+    assert.equal(master.gain.target,.28);
+    assert.ok(!note.loop&&!h.audio.play(id));
+    assert.equal(water.stopAt,undefined);
+    h.getContext().currentTime+=.4;
+  }
+  h.toggle();assert.ok(h.sources.at(-1).stopAt);
+  assert.equal(master.gain.target,0);
+  assert.ok(!h.audio.play('kit-move')&&!h.audio.play('kit-shelf'));
+  h.toggle();await new Promise(resolve=>setImmediate(resolve));
+  h.scene({free:null});
+  assert.ok(!h.audio.play('kit-move')&&!h.audio.play('kit-shelf'));
 });
