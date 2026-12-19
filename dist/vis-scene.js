@@ -220,8 +220,9 @@ export function buildVis(h,pipette,stage){
     if(step==='insert')move(cell,cellHome,seated,u,.229);
     if(step==='rinse')move(cell,seated,cellHome,u,.259);
     cell.rotation.z=step==='rinse'?Math.sin(t*Math.PI*3)*1.41*lift:0;
-    sample.visible=!!s.cell&&!(step==='rinse'&&t>.33)||step==='dispense'&&t>.55;
-    sample.material=s.blank&&step!=='rinse'?liquid:clear;
+    const contents=step==='dispense'&&t>.55?s.tool.load:s.cell;
+    sample.visible=!!contents&&!(step==='rinse'&&t>.33);
+    sample.material=contents?.dissolved>0?liquid:clear;
     const dock=V(-.185,.068,-.266),held=V(-.323,.352,.084);
     tip.position.copy(s.tool.held?held:dock);tip.rotation.z=s.tool.held?-.18:0;
     if(step==='pipette')move(tip,dock,held,u,.2);

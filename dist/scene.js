@@ -17,7 +17,7 @@ import {buildAisleFurniture,shelfAt} from './aisle-furniture.js?v=97';
 import {eastWall} from './stock-shelves.js?v=129';
 import {mountStockroom} from './stockroom.js?v=129';
 import {mountSchedule} from './wall-schedule.js?v=130';
-import {buildVis} from './vis-scene.js?v=130';
+import {buildVis} from './vis-scene.js?v=130.1';
 
 const by=id=>document.getElementById(id);
 const stage=by('stage');
