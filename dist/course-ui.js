@@ -8,9 +8,12 @@
   const frame=by('terminal-frame');
   let active=C.entry(location.search).day;
   const wall=by('wall-days'),binding=CalendarInk.binding(active.id),pages=CalendarInk.pages;
-  const vis=CalendarInk.vis,dates=[...C.days,vis];
-  let visPage=false;
-  const complete=d=>d.id===vis.id?VisLab.completed():!!records[d.id];
+  const {vis,iron,clock,chl,safety}=CalendarInk,dates=[...C.days,vis,iron,clock,chl,...safety];
+  let visPage=false,safetyReturn=false;
+  const isSafety=id=>safety.some(d=>d.id===id);
+  const joined=id=>BeyondModel.joins[id];
+  const chapter=id=>BeyondBench.status(joined(id));
+  const complete=d=>isSafety(d.id)?joined(d.id)?chapter(d.id).complete:SafetyDrills.completed(d.id):d.id===chl.id?PigmentGuideUI.completed():d.id===clock.id?ClockGuideUI.completed():d.id===iron.id?IronGuideUI.completed():d.id===vis.id?VisLab.completed():!!records[d.id];
   let atWall=false,settleTimer;
   let records={};try{records=C.load(localStorage.getItem(KEY));}catch{}
   const guide=LabQuickStart.bind({atCalendar:C.entry(location.search).view==='calendar',hasCompleted:Object.keys(records).length>0});
@@ -18,8 +21,8 @@
   let replayUnlocked=BenchReplay.eligible(active.id,Object.keys(records).map(Number));
   const physical=()=>active.id<=9;
   const toolView=()=>[2,3,4,6].includes(active.id)?'rack':'probe';
-  const dayName=id=>id===vis.id?'M2LA 01':'Day '+String(id).padStart(2,'0');
-  const snapshot=()=>({calendar:binding.state(),replayUnlocked,day:active.id,short:active.short,goal:active.goal,wallDay:visPage?vis.id:active.id,done:dates.filter(complete).map(d=>d.id),ink:ink.pending(),physical:physical(),terminalOpen,stamp:newRun});
+  const dayName=id=>isSafety(id)?'Safety '+String(safety.findIndex(d=>d.id===id)+1).padStart(2,'0'):id===chl.id?'M2LA 04':id===clock.id?'M2LA 03':id===iron.id?'M2LA 02':id===vis.id?'M2LA 01':'Day '+String(id).padStart(2,'0');
+  const snapshot=()=>({calendar:binding.state(),replayUnlocked,day:active.id,short:active.short,goal:active.goal,wallDay:visPage||active.id,done:dates.filter(complete).map(d=>d.id),ink:ink.pending(),physical:physical(),terminalOpen,stamp:newRun});
   const singleLeaf=matchMedia('(max-width: 520px)'), bookFigure=by('book-figure');
   let reviewing=false, selectedReview=0, page='intro';
   function placeFigure(tab){
@@ -118,8 +121,13 @@
   function syncCalendar(){
     const {index,turn}=binding.state();
     const leaf=pages[index];
-    by('calendar-progress').textContent=leaf.days.filter(id=>complete(dates.find(d=>d.id===id))).length+'/'+leaf.days.length+' complete';
-    by('day-strip-title').textContent=index===1?'Fall 2026 · CHEM M2LA':dayName(active.id)+' · '+active.title+(records[active.id]?' · Completed':'');
+    const extra=wall.querySelector('[data-beyond]');
+    if(extra){extra.hidden=index!==2;extra.disabled=!!turn;}
+    by('phone-day-goal').textContent=index===2?'Choose a chapter. Find Fire Response, pickup and equipment under Beyond the Bench.':index===1?(visPage===chl.id?chl.goal:visPage===clock.id?clock.goal:visPage===iron.id?iron.goal:visPage===vis.id?vis.goal:'Choose a course experiment on the calendar.'):active.goal;
+    const extraDone=index===2?['handoff','service','response'].filter(id=>BeyondBench.status(id).complete).length:0;
+    const count=leaf.days.filter(id=>complete(dates.find(d=>d.id===id))).length;
+    by('calendar-progress').textContent=(count+extraDone)+'/'+(leaf.days.length+(index===2?3:0))+' complete';
+    by('day-strip-title').textContent=index===2?'Lab Safety · Practice drills':index===1?'Fall 2026 · CHEM M2LA':dayName(active.id)+' · '+active.title+(records[active.id]?' · Completed':'');
     const header=wall.querySelector('.wall-heading'),label=pages[index].title+(CalendarInk.paged?' · '+(index+1)+' / '+pages.length:'');
     if(header.textContent!==label)header.textContent=label;
     wall.toggleAttribute('data-turning',!!turn);
@@ -133,11 +141,12 @@
       const d=dates.find(d=>d.id===+button.dataset.day), completed=complete(d);
       button.hidden=!pages[index].days.includes(d.id);
       button.disabled=!!turn;
-      const status=completed?', completed, open to review':', not completed';
+      const stamp=joined(d.id)&&chapter(d.id);
+      const status=stamp?.partial?', '+stamp.mark+', remaining '+stamp.remaining:completed?', completed, open to review':', not completed';
       button.setAttribute('aria-label',dayName(d.id)+': '+d.title+status);
       button.title=dayName(d.id)+' · '+d.title+(completed?' (completed)':'');
       button.classList.toggle('done',completed);
-      button.setAttribute('aria-pressed',String((visPage?vis.id:active.id)===d.id));
+      button.setAttribute('aria-pressed',String((visPage||active.id)===d.id));
     }
   }
   function flip(index){
@@ -155,7 +164,8 @@
     if(visible!==atWall){
       atWall=visible;
       clearTimeout(settleTimer);
-      binding.enter(visPage?vis.id:active.id);
+      binding.enter(visible&&safetyReturn?safety[0].id:visPage||active.id);
+      if(visible)safetyReturn=false;
       syncCalendar();
     }
     const {index,turn}=binding.state(),ids=turn?[]:pages[index].days;
@@ -175,9 +185,21 @@
     cancelTerminal(false);$.courseView('calendar');
   }
   function choose(id){
-    if(id===vis.id){
-      guide.dismissInvite();cancelTerminal(true);visPage=true;
-      VisLab.enter();$.courseView('vis');$.courseBook('intro');return;
+    if(isSafety(id)){
+      if(!atWall||binding.state().index!==2||binding.state().turn)return;
+      guide.dismissInvite();
+      safetyReturn=true;
+      if(joined(id))return building(joined(id),'[data-day="'+id+'"]');
+      SafetyDrills.open(id,()=>{syncCalendar();$.refreshCourse();},()=>{
+        $.courseView('calendar');
+        requestAnimationFrame(()=>wall.querySelector('[data-day="'+id+'"]')?.focus({preventScroll:true}));
+      });
+      $.courseView('safety');
+      return;
+    }
+    if(id===vis.id||id===iron.id||id===clock.id||id===chl.id){
+      guide.dismissInvite();cancelTerminal(true);visPage=id;
+      VisLab.enter(id===iron.id,id===clock.id,id===chl.id);$.courseView('vis');$.courseBook('intro');return;
     }
     const d=C.get(id);if(!d)return;
     visPage=false;
@@ -231,7 +253,7 @@
     if(active.id===9)reviewing=false;
     applyNotebook();
   }
-  window.labCourse={finishVis(){ink.queue(vis.id);syncCalendar();},startBonus,beginRun(){if(active.id>7){loaded=0;preRunNote='';applyNotebook();}replayUnlocked=BenchReplay.eligible(active.id,Object.keys(records).map(Number));},snapshot,handleHit,choose,calendar,calendarView,openTerminal,closeTerminal:()=>{cancelTerminal(false);$.refreshCourse();},finish,physical,overview,placeFigure,
+  window.labCourse={finishPigment(){ink.queue(chl.id);syncCalendar();},finishClock(){ink.queue(clock.id);syncCalendar();},finishIron(){ink.queue(iron.id);syncCalendar();},finishVis(){ink.queue(vis.id);syncCalendar();},startBonus,beginRun(){if(active.id>7){loaded=0;preRunNote='';applyNotebook();}replayUnlocked=BenchReplay.eligible(active.id,Object.keys(records).map(Number));},snapshot,handleHit,choose,calendar,calendarView,openTerminal,closeTerminal:()=>{cancelTerminal(false);$.refreshCourse();},finish,physical,overview,placeFigure,
     savedMeasurements:()=>records[active.id]?.measurements??[],
     savedReview:()=>records[active.id]?.review??[]};
   const heading=document.createElement('span');
@@ -244,14 +266,26 @@
   }
   wall.toggleAttribute('data-paged',CalendarInk.paged);
   if(CalendarInk.paged)pages.forEach((p,i)=>control('leaf',i,p.title,p.tab,()=>flip(i)));
+  function building(direct,selector){
+    BeyondBench.open(()=>{
+      guide.dismissInvite();safetyReturn=true;$.courseView('safety');
+    },()=>{
+      $.courseView('calendar');
+      requestAnimationFrame(()=>wall.querySelector(selector)?.focus({preventScroll:true}));
+    },direct);
+  }
+  if(CalendarInk.paged)control('beyond','building','Beyond the Bench','Beyond the Bench',()=>{
+    if(!atWall||binding.state().index!==2||binding.state().turn)return;
+    building(null,'[data-beyond]');
+  });
   for(const d of dates){
     const b=document.createElement('button');b.type='button';b.className='wall-day';b.dataset.day=String(d.id);
-    b.innerHTML='<span class="fallback-day-number">'+String(d===vis?1:d.id).padStart(2,'0')+'</span><span class="fallback-day-text">'+d.short+'</span>'+CalendarInk.svg();
+    b.innerHTML='<span class="fallback-day-number">'+String(d===chl?4:d===clock?3:d===iron?2:d===vis?1:isSafety(d.id)?safety.indexOf(d)+1:d.id).padStart(2,'0')+'</span><span class="fallback-day-text">'+d.short+'</span>'+CalendarInk.svg();
     b.onclick=()=>{if(!b.hidden&&!b.disabled)choose(d.id);};wall.append(b);
   }
   if(CalendarInk.paged)for(const dir of [-1,1])control('turn',dir,dir<0?'Previous page':'Next page',dir<0?'←':'→',()=>flip(binding.state().index+dir));
   if(CalendarInk.paged)by('stage').addEventListener('keydown',e=>{
-    if(!atWall||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    if(!atWall||SafetyDrills.active()||document.querySelector('dialog[open]')||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
     e.preventDefault();
     if(!e.repeat)flip(binding.state().index+(e.key==='ArrowLeft'?-1:1));
   });
@@ -274,4 +308,13 @@
   LessonBench.reset(active.id);
   by('bench-worksheet').onclick=openTerminal;
   applyNotebook();$.refreshCourse();
+  // Preserve numeric day addresses. Wait for the actual 3D adapter before
+  // resolving the address, and never take over after the user leaves the wall.
+  const requested=Number(new URLSearchParams(location.search).get('day'));
+  if(atWall&&isSafety(requested)){
+    binding.enter(requested);syncCalendar();$.refreshCourse();
+    window.addEventListener('after-hours-building-ready',()=>{
+      if(atWall&&binding.state().index===2)choose(requested);
+    },{once:true});
+  }
 })();

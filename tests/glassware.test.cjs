@@ -27,14 +27,14 @@ test('flow, retention, pan contact and tare across a water transfer',()=>{
 });
 
 const F=require('../dist/free-bench.js');
-test('all fifteen cabinet pieces have individual homes and can pour into each other',()=>{
-  const ids=Object.keys(G.specs);
-  assert.equal(ids.length,15);
-  assert.equal(new Set(ids.map(id=>G.specs[id].name)).size,15);
+test('all cabinet vessels except the optical cell have individual homes and can pour into each other',()=>{
+  const ids=Object.keys(G.specs).filter(id=>id!=='cell');
+  assert.equal(ids.length,32);
+  assert.equal(new Set(ids.map(id=>G.specs[id].name)).size,ids.length);
   for(const id of ids){
     const s=G.create(),v=s.vessels[id];
     assert.ok(G.move(s,id,'hand'));
-    v.ml=20;
+    v.ml=10;
     for(const other of ids){
       const before=v.ml;
       assert.equal(G.pour(s,other),id===other?0:before);
@@ -46,7 +46,7 @@ test('all fifteen cabinet pieces have individual homes and can pour into each ot
       assert.ok(G.move(s,other,'cabinet'));
       assert.ok(G.move(s,id,'hand'));
     }
-    assert.equal(G.pour(s,'drain'),20);
+    assert.equal(G.pour(s,'drain'),10);
     assert.equal(v.ml,0);
     assert.ok(G.move(s,id,'cabinet'));
   }
@@ -101,12 +101,12 @@ test('paper, scoop and glass compete for the same hand and pan, only deposited s
   assert.ok(use('stand'));assert.ok(use('salt'));assert.equal(use('salt'),false);
   assert.equal(G.reading(s),0);
   assert.ok(use('pan'));assert.equal(use('pan'),false);
-  assert.equal(G.reading(s),1.5);
+  assert.equal(G.reading(s),.001);
   assert.ok(use('salt'));assert.ok(use('pan'));
-  assert.equal(G.reading(s),3);
+  assert.equal(G.reading(s),.002);
   assert.ok(use('stand'));assert.ok(use('pan'));
   assert.equal(G.reading(s),-.4);
-  assert.ok(use('pad'));assert.equal(s.solid,3);
+  assert.ok(use('pad'));assert.equal(s.solid,.002);
 });
 test('solid waste accepts only carried loaded paper and preserves the tared pan',()=>{
   const s=G.create(),use=key=>assert.ok(G.balance(s,key));
@@ -114,13 +114,13 @@ test('solid waste accepts only carried loaded paper and preserves the tared pan'
   use('pad');use('pan');G.tare(s);
   for(let round=0;round<2;round++){
     use('stand');use('salt');use('pan');use('stand');
-    assert.equal(G.reading(s),1.5);
+    assert.equal(G.reading(s),.001);
     assert.equal(G.discardSolid(s),0);
     use('pan');use('pad');
     assert.equal(G.discardSolid(s),0);
-    assert.equal(s.solid,1.5);
+    assert.equal(s.solid,.001);
     use('pad');
-    assert.equal(G.discardSolid(s),1.5);
+    assert.equal(G.discardSolid(s),.001);
     assert.equal(G.discardSolid(s),0);
     assert.equal(G.held(s),'paper');
     assert.equal(G.reading(s),-.4);
@@ -159,7 +159,7 @@ test('depth doses sum in spoon increments, keep tare and transfer once to moved 
   use('pad');use('pan');G.tare(g);use('stand');
   for(const q of [0,-.1,.00001,NaN,Infinity,2.1,'1.2',null])assert.equal(use('salt',q),false);
   assert.equal(g.dose,0);
-  for(const [q,before,after] of [[.1,0,.1],[.2,.1,.3],[2,.3,2.3]]){
+  for(const [q,before,after] of [[.0002,0,.0002],[.0003,.0002,.0005],[.015,.0005,.0155]]){
     assert.ok(use('salt',q));assert.equal(use('salt',1),false);
     assert.equal(g.dose,q);assert.equal(G.reading(g),before);
     assert.ok(use('pan'));assert.equal(G.reading(g),after);
@@ -169,20 +169,21 @@ test('depth doses sum in spoon increments, keep tare and transfer once to moved 
   assert.equal(G.reading(g),-.4);
   for(const invalid of ['beaker','stand','vials:control','solidWaste','unknown'])assert.equal(G.tipPaper(g,invalid),0);
   v.ml=50;assert.equal(G.tipPaper(g,id),0);v.ml=0;
-  assert.equal(g.solid,2.3);assert.equal(G.tipPaper(g,id),2.3);
+  assert.equal(g.solid,.0155);assert.equal(G.tipPaper(g,id),.0155);
   assert.equal(G.tipPaper(g,id),0);assert.equal(g.solid,0);
-  assert.equal(v.solid,2.3);assert.equal(v.ml,0);assert.deepEqual(v.point,point);
+  assert.equal(v.solid,.0155);assert.equal(v.ml,0);assert.deepEqual(v.point,point);
   use('pan');assert.equal(G.reading(g),0);use('pan');use('pad');
   G.move(g,id,'hand');assert.equal(G.move(g,id,'cabinet'),false);
-  G.move(g,id,'pan');assert.equal(G.reading(g),34+2.3-.4);
+  G.move(g,id,'pan');assert.equal(G.reading(g),33.6155);
   G.tare(g);use('pad');assert.equal(G.tipPaper(g,id),0);
   g.solid=.4;assert.equal(G.tipPaper(g,id),.4);assert.equal(G.reading(g),.4);
-  assert.equal(v.solid,2.7);
+  assert.equal(v.solid,.4155);
 });
 
 test('liquid-only transfers, refill and drain leave grains for explicit dry discard',()=>{
   const s=F.create(),g=G.create(),tool={held:true,volume:200,load:null};
   for(const id of Object.keys(G.specs)){
+    if(id==='cell')continue; // The optical cell accepts liquid samples only.
     const v=g.vessels[id];
     G.move(g,id,'hand');G.place(g,id,{x:1.16,y:1.059,z:.91});
     F.stock(s,tool,'A');F.pipetteGlass(s,tool,g,id);
@@ -201,7 +202,7 @@ test('liquid-only transfers, refill and drain leave grains for explicit dry disc
     assert.equal(G.pour(g,dest),.2);assert.equal(g.vessels[dest].solid,undefined);
     assert.equal(v.ml,0);assert.equal(v.solid,.9);
     G.move(g,id,'sink');g.running=true;G.advance(g,1);g.running=false;
-    assert.equal(v.ml,18);G.empty(g);assert.equal(v.solid,.9);
+    assert.equal(v.ml,Math.min(18,G.specs[id].capacity));G.empty(g);assert.equal(v.solid,.9);
     G.move(g,id,'hand');assert.equal(G.discardSolid(g),.9);assert.equal(G.discardSolid(g),0);
     assert.ok(G.move(g,id,'cabinet'));
     G.move(g,dest,'hand');G.pour(g,'drain');G.move(g,dest,'cabinet');
@@ -209,26 +210,26 @@ test('liquid-only transfers, refill and drain leave grains for explicit dry disc
   }
 });
 
-test('only a loaded, held spoon returns tenths, conserving the dose before and after weighing',()=>{
+test('only a loaded, held spoon returns tenths of a milligram, conserving the dose before and after weighing',()=>{
   const g=G.create(),use=(id,q)=>G.balance(g,id,false,q);
   use('pad');use('pan');G.tare(g);use('stand');
   assert.ok(!use('shake'));
-  assert.ok(use('salt',.3));use('stand');
-  assert.ok(!use('shake'));assert.equal(g.dose,.3);use('stand');
-  for(const q of [.2,.1,0]){
+  assert.ok(use('salt',.0003));use('stand');
+  assert.ok(!use('shake'));assert.equal(g.dose,.0003);use('stand');
+  for(const q of [.0002,.0001,0]){
     assert.ok(use('shake'));
     assert.equal(g.drawn,q);assert.equal(g.dose,q);assert.equal(G.reading(g),0);
   }
   assert.ok(!use('shake'));assert.ok(!use('pan'));assert.equal(g.drawn,0);
-  for(const q of [2,.4]){
+  for(const q of [.015,.004]){
     assert.ok(use('salt',q));assert.ok(!use('salt',q));assert.ok(use('shake'));
-    assert.equal(g.drawn,Number((g.solid+g.dose).toFixed(1)));
+    assert.equal(g.drawn,Number((g.solid+g.dose).toFixed(4)));
     assert.ok(use('pan'));assert.equal(g.dose,0);assert.ok(!use('shake'));
     assert.equal(G.reading(g),g.drawn);
   }
-  assert.equal(g.solid,2.2);use('stand');use('pan');assert.equal(G.reading(g),-.4);
+  assert.equal(g.solid,.0188);use('stand');use('pan');assert.equal(G.reading(g),-.4);
   use('pad');G.move(g,'beaker','hand');G.move(g,'beaker','pan');G.tare(g);
-  use('pad');assert.equal(G.tipPaper(g,'beaker'),2.2);assert.equal(G.reading(g),2.2);
+  use('pad');assert.equal(G.tipPaper(g,'beaker'),.0188);assert.equal(G.reading(g),.0188);
   assert.equal(g.vessels.beaker.solid,g.drawn);
 });
 
@@ -281,9 +282,9 @@ test('unit changes preserve real pipette mass, tare, signed net and scoop dose',
   G.cycleUnit(s);assert.equal(display(),'-0.0010 g');
   G.move(s,'beaker','hand');G.move(s,'beaker','cabinet');
   G.balance(s,'pad');G.balance(s,'pan');G.tare(s);
-  G.balance(s,'stand');G.balance(s,'salt',false,.8);G.balance(s,'shake');
-  G.cycleUnit(s);assert.equal(s.dose,.7);
-  G.balance(s,'pan');assert.equal(display(),'700.0 mg');
+  G.balance(s,'stand');G.balance(s,'salt',false,.008);G.balance(s,'shake');
+  G.cycleUnit(s);assert.equal(s.dose,.0079);
+  G.balance(s,'pan');assert.equal(display(),'7.9 mg');
   assert.equal(G.create().unit,'g');
 });
 
@@ -291,23 +292,24 @@ test('hand-scooped mass survives repeated tare, a partial final pinch, dry addit
   const s=G.create(),v=s.vessels.beaker,op=(k,n)=>G.balance(s,k,false,n);
   G.move(s,'beaker','hand');G.place(s,'beaker',{x:-.72,y:1.02,z:7.08});
   op('pad');op('pan');G.tare(s);op('stand');
-  op('salt',.0573);op('shake');assert.equal(s.drawn,0);assert.equal(s.dose,0);
-  op('salt',.8409);op('shake');op('pan');
-  assert.equal(G.displayMass(G.reading(s)),'0.7409 g');
+  op('salt',.0001);op('shake');assert.equal(s.drawn,0);assert.equal(s.dose,0);
+  op('salt',.0084);op('shake');op('pan');
+  assert.equal(G.displayMass(G.reading(s)),'0.0083 g');
   G.tare(s);G.cycleUnit(s);
-  op('salt',.8585);op('pan');assert.equal(G.displayMass(G.reading(s),s.unit),'858.5 mg');
-  op('stand');op('pan');assert.equal(G.tipPaper(s,'beaker'),1.5994);
+  op('salt',.0085);op('pan');assert.equal(G.displayMass(G.reading(s),s.unit),'8.5 mg');
+  op('stand');op('pan');assert.equal(G.tipPaper(s,'beaker'),.0168);
   assert.equal(G.tipPaper(s,'beaker'),0);assert.equal(G.concentration(v),null);
   op('pad');op('rod');assert.equal(G.held(s),'rod');
-  assert.ok(!G.stir(s,'beaker'));assert.equal(v.solid,1.5994);
+  assert.ok(!G.stir(s,'beaker'));assert.equal(v.solid,.0168);
   assert.ok(!G.move(s,'beaker','hand'));assert.ok(!op('stand'));op('rod');
   G.move(s,'beaker','hand');G.move(s,'beaker','sink');s.running=true;
   G.advance(s,1);assert.equal(G.concentration(v),null);
   G.move(s,'beaker','hand');G.move(s,'beaker','pan');G.tare(s);
   op('rod');assert.ok(G.stir(s,'beaker'));assert.ok(!G.stir(s,'beaker'));
-  assert.equal(G.reading(s),0);assert.equal(v.solution.dissolved,1.5994);
-  assert.equal(G.concentration(v),1.5994*1000/18);
-  op('rod');op('pad');s.solid=.2006;G.tipPaper(s,'beaker');op('pad');
+  assert.equal(G.reading(s),0);assert.equal(v.solution.dissolved,.0168);
+  assert.equal(G.concentration(v),.0168*1000/18);
+  op('rod');op('jar');assert.equal(G.tipJar(s,'beaker',2176.5),1.7832);op('jar');
+  assert.equal(s.drawn,1.8);assert.equal(G.reading(s),1.7832);
   assert.equal(G.concentration(v),null);op('rod');G.stir(s,'beaker');op('rod');
   assert.ok(Math.abs(G.concentration(v)-100)<1e-9);
   G.move(s,'beaker','hand');G.move(s,'beaker','sink');G.advance(s,1);
@@ -355,4 +357,54 @@ test('the smallest pipette draw preserves sub-tick solute and labels it as a sol
   assert.ok(F.pipetteGlass(b,tool,s,'beaker'));
   assert.equal(v.ml,100);assert.equal(G.displayMass(G.reading(s)),'192.0001 g');
   assert.ok(Math.abs(G.concentration(v)-.001)<1e-15);
+});
+
+test('bulk salt uses the jar, an eligible receiver and no liquid or extra spoon dose',()=>{
+  const g=G.create(),v=g.vessels.beaker;
+  assert.equal(G.tipJar(g,'pan'),0);
+  G.balance(g,'pad');G.balance(g,'pan');G.tare(g);
+  assert.ok(!G.balance(g,'jar',true));
+  assert.ok(G.balance(g,'jar'));assert.equal(G.held(g),'jar');
+  assert.ok(!G.balance(g,'stand'));assert.ok(!G.move(g,'beaker','hand'));
+  assert.equal(G.tipJar(g,'beaker'),0);
+  assert.equal(G.tipJar(g,'pan'),.25);assert.equal(G.reading(g),.25);
+  assert.ok(!G.tipPaper(g,'pan'));assert.ok(!g.dose);
+  G.balance(g,'jar');G.balance(g,'pan');G.balance(g,'pad');
+  G.move(g,'beaker','hand');G.move(g,'beaker','pan');G.tare(g);
+  G.balance(g,'jar');
+  assert.equal(G.tipJar(g,'pan'),0);
+  assert.equal(G.tipJar(g,'beaker',1260),1.05);
+  assert.equal(G.reading(g),1.05);assert.equal(v.ml,0);
+  assert.equal(G.tipJar(g,'beaker',40000),2);
+  assert.equal(G.reading(g),3.05);assert.equal(g.drawn,3.3);
+  assert.equal(G.tipJar(g,'beaker',NaN),0);
+  v.ml=G.specs.beaker.capacity;assert.equal(G.tipJar(g,'beaker'),0);
+  v.ml=10;v.solution={source:'Water',volume:10000};
+  assert.equal(G.tipJar(g,'beaker'),.25);assert.equal(v.ml,10);
+  assert.equal(v.solution.source,'Water');assert.equal(g.solid,.25);
+  assert.equal(v.solid,3.3);assert.equal(g.drawn,3.55);
+  G.balance(g,'jar');assert.ok(!G.held(g));
+  assert.equal(G.tipJar(g,'beaker'),0);g.micro=true;
+  assert.ok(!G.balance(g,'jar'));
+});
+
+test('shallow strokes span 0.2 to 0.5 mg with room for thumb jitter and top-ups',()=>{
+  for(const w of [300,350,390,810,1250])for(const micro of [false,true]){
+    const ticks=Array.from({length:221},(_,i)=>G.scoopTicks(i,w,micro));
+    assert.ok(ticks.every((t,i)=>!i||t>=ticks[i-1]));
+    assert.equal(ticks[6],0);assert.equal(ticks[7],1);
+    assert.equal(ticks.at(-1),micro?70:150);
+    for(const n of [2,3,4,5])assert.ok(ticks.filter(t=>t===n).length>=2);
+    const g=G.create();g.micro=micro;
+    for(const k of ['pad','pan'])G.balance(g,k);
+    G.tare(g);G.balance(g,'stand');
+    assert.ok(!G.balance(g,'salt',false,micro?.0071:.0151));
+    const base=ticks.find(n=>n>=45);
+    for(const n of [base,50-base]){
+      assert.ok(ticks.includes(n));
+      assert.ok(G.balance(g,'salt',false,n/10000));
+      assert.ok(G.balance(g,'pan'));
+    }
+    assert.equal(G.reading(g),.005);assert.equal(g.drawn,.005);
+  }
 });

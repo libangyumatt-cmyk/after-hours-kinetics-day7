@@ -1,0 +1,21 @@
+/* Keep both scroll axes, without native pinch or double-tap magnification.
+   Existing drag controls provide more specific touch-action rules. */
+:where(html, body, body *) {
+  touch-action: pan-x pan-y;
+}
+html, body, button, summary, a, label {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+:is(input:not([type]), input[type="text"], input[type="search"], input[type="number"], textarea, [contenteditable]:not([contenteditable="false"])) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+/* Avoid Safari's focus magnification on compact form fields. */
+@media (any-pointer: coarse), (max-width: 600px) {
+  :is(input:not([type]), input[type="text"], input[type="search"], input[type="number"], textarea, select, [contenteditable]:not([contenteditable="false"])) {
+    font-size: max(16px, 1rem) !important;
+  }
+}

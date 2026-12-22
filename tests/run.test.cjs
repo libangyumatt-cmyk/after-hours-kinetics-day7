@@ -160,3 +160,22 @@ test('prediction error is only reported for a valid pair measured at the planned
   assert.deepEqual(R.compareForecast(p,{age:80,delta:.015}),{matchedAge:true,atPlannedAge:false,error:null});
   assert.deepEqual(R.compareForecast(p,undefined),{matchedAge:true,atPlannedAge:null,error:null});
 });
+
+test('pipette dial keeps rapid taps local without disabling numeric editing',()=>{
+  const read=name=>require('node:fs').readFileSync(require.resolve('../dist/'+name),'utf8');
+  const css=read('lab.css');
+  const dial=css.match(/\.pip-controls,\s*\.pip-controls button\s*\{([^}]+)\}/)[1];
+  const field=css.match(/\.pip-controls input\s*\{([^}]+)\}/)[1];
+  assert.match(dial,/touch-action:\s*manipulation/);
+  assert.match(css,/\.pip-controls :is\(\[data-dial\],#dose-volume,#sample-volume\)\s*\{touch-action:\s*none\}/);
+  for(const prefix of ['-webkit-','']){
+    assert.match(dial,new RegExp('(?:^|[;\\s])'+prefix+'user-select:\\s*none'));
+    assert.match(field,new RegExp('(?:^|[;\\s])'+prefix+'user-select:\\s*text'));
+  }
+  assert.match(dial,/-webkit-touch-callout:\s*none/);
+  assert.match(field,/-webkit-touch-callout:\s*default/);
+  const tip=R.pipette();
+  R.pickUp(tip);
+  for(let volume=300;volume<=750;volume+=50){R.dial(tip,50);assert.equal(tip.volume,volume);}
+  R.dial(tip,-250);assert.equal(tip.volume,500);
+});

@@ -28,10 +28,10 @@ function mineralFilm(){
     const x=noise()*w,y=i<14?206+noise()*40:104+noise()*96;
     for(let j=0;j<7;j++){
       const u=x+noise()*29-14,v=y+noise()*18-9;
-      const r=1.4+noise()**3*6;
+      const r=.31+noise()**3*1.75;
       for(const dx of [-w,0,w]){
         c.fillStyle='rgba(88,72,72,.58)';
-        c.beginPath();c.ellipse(u+dx,v+1.6,r*1.26,r*.87,0,0,2*Math.PI);c.fill();
+        c.beginPath();c.ellipse(u+dx,v+.73,r*1.26,r*.87,0,0,2*Math.PI);c.fill();
         c.fillStyle='#fff2d5';
         c.beginPath();c.ellipse(u+dx,v,r,r*.72,0,0,2*Math.PI);c.fill();
       }
@@ -46,15 +46,17 @@ function mineralFilm(){
 function lining(piece,spec){
   const y=spec.profile?.[0].y??.034;
   const base=Glassware.radiusAt(spec,y);
-  const points=[new T.Vector2(0,y+.001)];
+  // Keep the floor UVs radial all the way to the heel. A single fan
+  // stretches a tiny speck into a spoke when seen through the liquid.
+  const points=Array.from({length:12},(_,i)=>new T.Vector2(base*i/12,y+.0007));
   // Follow the same inner section as the actual meniscus and flask bulb.
   if(spec.profile){
     for(const p of spec.profile)points.push(new T.Vector2(p.radius,p.y+.0002));
   }else{
-    points.push(new T.Vector2(base,spec.shape==='beaker'?.045:y+.001));
+    points.push(new T.Vector2(base,y+.0007));
     points.push(new T.Vector2(base,spec.height-.008));
   }
-  const geo=new T.LatheGeometry(points,32);
+  const geo=new T.LatheGeometry(points,48);
   const uv=geo.attributes.uv;
   for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)+spec.x);
   map??=mineralFilm();
@@ -70,24 +72,25 @@ export function showResidue(piece,spec,vessel,ml,grams,wash,flow=1){
   const peak=vessel.residue;
   if(peak==null){
     if(piece.film)piece.film.visible=false;
-    if(spec.shape==='beaker')piece.water.renderOrder=0;
+    if(spec.shape==='beaker'&&piece.water)piece.water.renderOrder=0;
     return;
   }
   const film=piece.film??=lining(piece,spec);
   const {uv,position}=film.geometry.attributes;
   if(film.userData.peak!==peak){
     const floor=spec.profile?.[0].y??.034;
-    const wet=Glassware.levelAt(spec,peak);
+    const wet=Glassware.levelAt(spec,peak),base=Glassware.radiusAt(spec,floor);
     const height=Math.min(spec.height-floor,Math.max(spec.height*.48,wet-floor+.07));
     for(let i=0;i<uv.count;i++){
-      const centre=Math.hypot(position.getX(i),position.getZ(i))<.001;
-      uv.setY(i,centre?0:.2+.8*(position.getY(i)-floor)/height);
+      const radius=Math.hypot(position.getX(i),position.getZ(i));
+      const h=position.getY(i)-floor;
+      uv.setY(i,h<.001?.2*radius/base:.2+.8*h/height);
     }
     uv.needsUpdate=true;
     film.userData.peak=peak;
   }
   // The liquid draws over the film, and the graduations over both.
-  if(spec.shape==='beaker')piece.water.renderOrder=2;
+  if(spec.shape==='beaker'&&piece.water)piece.water.renderOrder=2;
   // The state commits before the pour. Fade the old coating in sync
   // with the stream rather than flashing clean at the start of the lift.
   const remaining=vessel.residueLeft??1;
@@ -95,5 +98,5 @@ export function showResidue(piece,spec,vessel,ml,grams,wash,flow=1){
   const strength=T.MathUtils.lerp(film.userData.strength??remaining,remaining,flow);
   const fade=strength*(1-T.MathUtils.smoothstep(wash,.245,.82));
   film.visible=fade>0;
-  film.material.opacity=fade*(ml>0?.44:grams>0?.63:.94);
+  film.material.opacity=fade*(ml>0?.13:grams>0?.49:.94);
 }

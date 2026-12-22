@@ -17,13 +17,13 @@ export function spoonPath(depth,grams,loaded){
   };
 }
 
-export function saltJar(h,kit,crystals,porcelain){
+export function saltJar(h,kit,crystals,porcelain,options={}){
   const {put,box,ring,label,silver,std}=h;
   const jar=new T.Group();kit.add(jar);jar.position.copy(home);
   // Turned exterior and return on the inside, open at the top.
   const profile=[[0,-.158],[.107,-.158],[.122,-.145],[.122,-.008],
     [.118,0],[.108,0],[.108,-.141],[0,-.141]].map(([x,y])=>new T.Vector2(x,y));
-  put(new T.LatheGeometry(profile,40),porcelain,0,0,0,jar,false);
+  const jarBody=put(new T.LatheGeometry(profile,40),porcelain,0,0,0,jar,false);
   ring(.115,.006,silver,0,0,0,jar);
   ring(.122,.002,silver,0,-.018,0,jar);
   // A banked surface cut to the inside wall. Even the high side is
@@ -33,16 +33,16 @@ export function saltJar(h,kit,crystals,porcelain){
   const points=surface.attributes.position;
   for(let i=0;i<points.count;i++)points.setY(i,.20*points.getX(i)+.13*points.getZ(i));
   surface.computeVertexNormals();
-  const powder=put(surface,std(0xf1e6da,0,.96),0,-.066,0,jar,false);
-  label(.155,.064,'SALT','DEMO','#edddee','#504453',0,-.083,.123,jar);
+  const powder=put(surface,options.surface??std(0xf1e6da,0,.96),0,-.066,0,jar,false);
+  const tag=label(.155,.064,options.name??'SALT','DEMO','#edddee','#504453',0,-.083,.123,jar);
   const rain=new T.Group();jar.add(rain);rain.visible=false;
   for(let i=0;i<10;i++)box(.008,.009,.008,crystals,0,0,0,rain,false);
-  return {jar,powder,rain};
+  return {jar,jarBody,powder,rain,tag};
 }
 
 // Derive the near pose from the camera without moving it. The jar and
 // spoon are the same meshes on the counter and in hand.
-export function scoopRig({jar,powder,rain,scoop,scoopHome,dose},service,camera,canvas){
+export function scoopRig({jar,powder,rain,scoop,scoopHome,dose},service,camera,canvas,restPosition=home){
   const face=new T.Quaternion(),rest=new T.Quaternion(),rotation=new T.Quaternion();
   const ray=new T.Raycaster();
   let raised=0,last=0,insertion=0;
@@ -52,7 +52,7 @@ export function scoopRig({jar,powder,rain,scoop,scoopHome,dose},service,camera,c
     travel=dy;
     if(dy!==null)offset=dy;
   }
-  function release(grams=.1){
+  function release(grams=.0001){
     drops.push({at:performance.now(),offset,grams});
     if(drops.length>3)drops.shift();
   }
@@ -72,7 +72,7 @@ export function scoopRig({jar,powder,rain,scoop,scoopHome,dose},service,camera,c
     const axis=new T.Line3(screen(-.109),screen(.18));
     return axis.closestPointToPoint(point,true,V()).distanceTo(point)<(e.pointerType==='mouse'?15:24);
   }
-  function draw(state,now,snap,preview,action,progress,reach,flow,pan){
+  function draw(state,now,snap,preview,action,progress,reach,flow,pan,source=restPosition,fine=false){
     const held=state.scoop==='hand';
     const dt=Math.min(.1,(now-last)/1000);last=now;
     if(!held){travel=null;offset=0;}
@@ -99,15 +99,17 @@ export function scoopRig({jar,powder,rain,scoop,scoopHome,dose},service,camera,c
     const narrow=1-smoothstep(w/h,1.32,2);
     // Bring the opening toward the middle while leaving room for
     // the walk control below it and a clear route to the pan above.
-    const lipX=Math.min((.67-.08*narrow)*w,w*.5+.41*h);
+    // As the scoop crosses the pan, move the other hand clear of the LCD.
+    const aside=placing?narrow*reach:0;
+    const lipX=Math.min((.67-.08*narrow+.21*aside)*w,w*.5+.41*h);
     const half=distance*Math.tan(camera.fov*Math.PI/360);
     const size=pixels*2*half/h;
     const origin=service.worldToLocal(camera.localToWorld(V(
-      (2*lipX-w)*half/h,-.34*half,-distance)));
+      (2*lipX-w)*half/h,-(.34+.18*aside)*half,-distance)));
     service.getWorldQuaternion(face).invert().multiply(camera.quaternion);
     const pitch=.45+.20*smoothstep((lipX-w*.5)/h,.18,.45);
     face.multiply(rotation.setFromEuler(new T.Euler(pitch,0,-.53+.36*loaded)));
-    jar.position.copy(home).lerp(origin,lift);
+    jar.position.copy(source).lerp(origin,lift);
     jar.position.y+=.14*Math.sin(lift*Math.PI);
     jar.quaternion.copy(rest).slerp(face,lift);
     jar.scale.setScalar(lerp(1,size,lift));
@@ -118,7 +120,8 @@ export function scoopRig({jar,powder,rain,scoop,scoopHome,dose},service,camera,c
     const collected=taking&&action.dipped?Math.max(smoothstep(depth,.77,1),smoothstep(progress,.28,.36)):flow;
     const net=state.drawn-(taking?amount*(1-collected):0)+returning;
     powder.position.y=-.066-.009*(1-Math.exp(-net/12));
-    const path=spoonPath(depth,amount,loaded);
+    const capacity=state.micro?.007:.015;
+    const path=spoonPath(depth,2*Math.min(1,amount/capacity),loaded);
     // Translate CSS pixels to jar units. Limit the dip before the rim.
     const dip=dy=>Math.min(.072,dy/(pixels*.90));
     // Offset the sideways drift from the jar tilt and perspective.
@@ -138,8 +141,15 @@ export function scoopRig({jar,powder,rain,scoop,scoopHome,dose},service,camera,c
     scoop.quaternion.copy(rest).slerp(rotation,lift);
     scoop.scale.copy(jar.scale);
     if(placing){
-      rotation.setFromAxisAngle(V(0,0,1),.63);
-      const drop=pan.clone().add(V(0,.12,0)).sub(V(-.109,0,0).applyQuaternion(rotation));
+      // Hold the left rim over the pan while the handle rises. The
+      // emitter is the very same point on the bowl, including its scale.
+      const tip=fine?smoothstep(progress,.225,.42)*(1-smoothstep(progress,.66,.79)):0;
+      // Roll the bowl toward its front edge instead of lifting the
+      // handle into the fixed roof of the balance.
+      if(fine)rotation.setFromEuler(new T.Euler(.83*tip,-.52,.17+.36*tip,'YZX'));
+      else rotation.setFromAxisAngle(V(0,0,1),.63);
+      const rim=fine?V(-.146,.01,.02):V(-.109,0,0);
+      const drop=pan.clone().add(V(0,.089,0)).sub(rim.applyQuaternion(rotation));
       scoop.position.lerp(drop,reach);
       scoop.quaternion.slerp(rotation,reach);
       scoop.scale.setScalar(lerp(size,1,reach));
@@ -147,7 +157,7 @@ export function scoopRig({jar,powder,rain,scoop,scoopHome,dose},service,camera,c
     const grams=preview>0?preview*smoothstep(depth,.77,1):
       taking?amount*collected:placing?amount*(1-flow):state.dose;
     dose.visible=grams>0;
-    const mound=Math.cbrt(grams/1.5);
+    const mound=Math.cbrt(Math.min(1,grams/capacity));
     dose.scale.setScalar(mound);dose.position.y=.011+.016*mound;
     rain.visible=drops.length>0;
     if(rain.visible)rain.children.forEach((particle,i)=>{
@@ -161,5 +171,5 @@ export function scoopRig({jar,powder,rain,scoop,scoopHome,dose},service,camera,c
     });
     return rain.visible||travel===null&&offset>0||raised>0&&raised<1||insertion>0&&insertion<1;
   }
-  return {draw,pick,stroke,release};
+  return {draw,pick,stroke,release,get lifted(){return raised>0;}};
 }

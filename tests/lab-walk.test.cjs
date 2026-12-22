@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {turnHead,stepInLab,floorY,standingY,enterStandingView,walkKey,canWalk,stickVector,bindContact,attachWalkControls}=require('../dist/lab-walk.js');
+const {turnHead,stepInLab,rearWalkLimit,emergencyBay,floorY,standingY,enterStandingView,walkKey,canWalk,stickVector,bindContact,attachWalkControls}=require('../dist/lab-walk.js');
 
 test('steps follow horizontal gaze, strafe orthogonally and reverse',()=>{
   const start={x:0,z:4},front={x:0,z:-1},rear={x:0,z:1};
@@ -18,8 +18,8 @@ test('extended diagonals stop inside the service and window walls',()=>{
     const start={x:0,y:2.8,z:4},gaze={x:sign,z:sign};
     let eye=start;
     for(let i=0;i<60;i++)eye=stepInLab(eye,gaze,'forward');
-    assert.equal(eye.z,sign>0?6.59:-1.8);
-    assert.equal(eye.x,sign>0?4.48:-4.48);
+    assert.equal(eye.z,sign>0?rearWalkLimit(eye.x):-1.8);
+    assert.ok(Math.abs(eye.x-(sign>0?emergencyBay.bowlLeft:-4.206))<1e-8);
     assert.equal(eye.y,standingY);
   }
 });
@@ -254,24 +254,22 @@ test('head limits are absolute, release at rest and reverse immediately from a s
 test('both Room starts can round the east end, face the hood and walk back without a camera reset',()=>{
   for(const extra of [1,1.14]){
     let eye={x:.15+.64*extra,z:.21+3.7*extra};
-    const gaze={x:-.64,z:-3.7};
-    function walk(direction,frames){
-      for(let i=0;i<frames;i++){
+    const gaze={x:0,z:-1};
+    function walk(direction,until){
+      for(let i=0;i<600&&!until(eye);i++){
         eye=stepInLab(eye,gaze,direction,1/60);
         assert.equal(eye.y,standingY);
         assert.ok(eye.x>=3.97||eye.z>=1.76||eye.x>=1.47&&eye.z<=-.67);
       }
+      assert.ok(until(eye));
     }
-    walk('right',150);
-    walk('forward',210);
-    walk('left',34);
-    const distance=eye.z+1.61;
-    assert.ok(distance>.5&&distance<.9);
-    assert.ok(Math.abs(eye.x+distance*gaze.x/Math.abs(gaze.z)-2.95)<.1);
-    walk('right',110);
-    walk('back',170);
-    walk('left',118);
-    assert.ok(Math.abs(eye.x)<1&&eye.z>3&&eye.z<4);
+    walk('right',p=>p.x>4);
+    walk('forward',p=>p.z<=-.95);
+    walk('left',p=>p.x<2.96);
+    assert.ok(Math.abs(eye.x-2.95)<.03);
+    walk('right',p=>p.x>4);
+    walk('back',p=>p.z>3.8);
+    walk('left',p=>p.x<.8);
   }
 });
 
@@ -281,7 +279,7 @@ test('neither face of the probe bench, its ends, the sash nor the wall can be cr
   assert.ok(move(2.95,-.9,'back').z<-.65);
   assert.ok(move(2.95,-.9,'left').x>1.45);
   assert.ok(move(4.2,0,'left').x>3.95);
-  assert.equal(move(2.95,-.9,'forward').z,-1.05);
+  assert.ok(Math.abs(move(2.95,-.9,'forward').z+1.05)<1e-8);
   assert.equal(move(4.2,0,'right').x,4.48);
   // Sliding into either inside corner should allow the next turn.
   const front=move(4.04,1.95,[.8,-.6]);
@@ -293,8 +291,9 @@ test('neither face of the probe bench, its ends, the sash nor the wall can be cr
 
 test('both Room starts reach the glass and return around either end of the workbench',()=>{
   for(const extra of [1,1.14]){
-    const gaze={x:-.64,z:-3.7};
     const start={x:.15+.64*extra,z:.21+3.7*extra};
+    const aim=extra===1?.15:require('../dist/room-layout.js').portraitRoom(390/844).aimX;
+    const gaze={x:aim-start.x,z:.21-start.z};
     let eye=start;
     function walk(direction,frames){
       for(let i=0;i<frames;i++){
@@ -302,8 +301,8 @@ test('both Room starts reach the glass and return around either end of the workb
         eye=stepInLab(eye,gaze,direction,1/60);
         assert.equal(eye.y,standingY);
         assert.ok(Math.hypot(eye.x-x,eye.z-z)<.038,'continuous walking');
-        assert.ok(eye.x>=-4.48&&eye.x<=4.48&&eye.z>=-1.8&&eye.z<=6.59);
-        assert.ok(eye.x>=-3.81||eye.z<=2.3,'west cabinets');
+        assert.ok(eye.x>=-5.281&&eye.x<=4.48&&eye.z>=-1.8&&eye.z<=rearWalkLimit(eye.x)+1e-8);
+        assert.ok(eye.x>=-4.571||eye.z<=3.28||eye.z>=5.96,'west glassware');
         assert.ok(eye.x<=1.62||eye.z>=-1.05,'hood');
         assert.ok(Math.abs(eye.x)>=3.97||eye.z>=1.76||
           eye.z<=-1.33||eye.x>=1.47&&eye.z<=-.67,'worktop');
@@ -312,11 +311,11 @@ test('both Room starts reach the glass and return around either end of the workb
     // The joystick can slide along the front, round the left corner and
     // step sideways to the middle of the left pane without a camera turn.
     walk([.8,-.6],540);
-    walk('right',65);
+    walk('right',52);
     assert.ok(Math.abs(eye.x+3.125)<.1&&eye.z===-1.8);
-    walk('left',140);
+    walk('left',60);
     walk('back',240);
-    walk('right',120);
+    walk('right',extra===1?120:133);
     assert.ok(Math.abs(eye.x-1)<.3&&eye.z>3);
 
     eye=start;
@@ -335,13 +334,110 @@ test('both Room starts reach the glass and return around either end of the workb
 });
 
 test('window aisle has solid stops at the sill, rear slab, shelf and west counter',()=>{
-  const move=(x,z,dir)=>stepInLab({x,z},{x:0,z:-1},dir,5);
+  const move=(x,z,dir)=>stepInLab({x,z},{x:0,z:-1},dir,6);
   assert.equal(move(-3,-1.45,'forward').z,-1.8);
   assert.equal(move(-3,-1.75,'back').z,-1.33);
   assert.equal(move(.2,-1.5,'forward').z,-1.8);
-  assert.equal(move(-4.3,0,'right').x,-3.98);
-  assert.equal(move(-4.3,0,'back').z,2.3);
-  assert.equal(move(-3,3,'left').x,-3.81);
+  assert.equal(move(-4.1,0,'right').x,-3.98);
+  assert.equal(move(-4.1,0,'back').z,6.59);
+  assert.ok(Math.abs(move(-3,3,'left').x+4.206)<1e-8);
   assert.equal(move(-3,3,'forward').z,1.76);
-  assert.equal(move(-3,-1.5,'right').x,1.62);
+  assert.ok(Math.abs(move(-3,-1.5,'right').x-1.62)<1e-8);
+  assert.ok(move(-4.2,-.56,'left').x>=-4.357);
+  const {dryingTop}=require('../dist/room-layout.js');
+  const corner=move(-4.2,6.59,'left');
+  assert.ok(Math.abs(corner.x-dryingTop.elbowX-.23)<1e-8);
+  assert.ok(corner.z<=dryingTop.frontZ-.17);
+  assert.ok(move(corner.x,corner.z,'forward').z>=5.96);
+  assert.ok(move(corner.x,corner.z,'right').x>2);
+});
+
+test('the west aisle clears the stool and the open leaves without shrinking the island',()=>{
+  const {caseZ,deskX,stoolX}=require('../dist/room-layout.js');
+  const {bench}=require('../dist/lab-walk.js');
+  assert.equal(bench.right,3.725);
+  assert.ok(-bench.right-(stoolX+.27)>.85);
+  assert.ok(-bench.right-(deskX+1.55)>.45);
+  for(const sign of [-1,1]){
+    let eye={x:-4.10,z:sign>0?-1.6:5.97};
+    for(let i=0;i<420;i++){
+      eye=stepInLab(eye,{x:0,z:sign},'forward',1/60);
+      assert.equal(eye.x,-4.10);
+      if(Math.abs(eye.z-caseZ)<.03)assert.ok(eye.x-deskX>1.55);
+    }
+    assert.ok(sign>0?eye.z===rearWalkLimit(eye.x):eye.z===-1.8);
+  }
+});
+
+test('normal and expanded portrait entry frame the courtyard and illuminated hood together',()=>{
+  const T=require('../dist/vendor/three.module.min.js');
+  const {portraitRoom,hoodX,hoodZ}=require('../dist/room-layout.js');
+  const {courtyardWindow:win}=require('../dist/exterior.js');
+  for(const aspect of [350/517,390/844]){
+    const {aimX,fov}=portraitRoom(aspect);
+    const cam=new T.PerspectiveCamera(fov,aspect,.01,100);
+    cam.position.set(.15+.64*1.14,standingY,.21+3.7*1.14);
+    cam.lookAt(aimX,1.15,.21);cam.updateMatrixWorld();
+    const pane=new T.Vector3(win.x+.55,2.45,win.z).project(cam);
+    const baffle=new T.Vector3(hoodX,2.2,hoodZ-.464).project(cam);
+    assert.ok(pane.x>-.95&&pane.x<-.5&&Math.abs(pane.y)<.7);
+    assert.ok(baffle.x>.5&&baffle.x<.95&&Math.abs(baffle.y)<.7);
+  }
+});
+test('emergency hall is walkable both ways only through the existing east door',()=>{
+  const {stepToEmergencyHall:walk}=require('../dist/lab-walk.js');
+  const east={x:1,z:0},west={x:-1,z:0},north={x:0,z:-1};
+  const enter=walk({x:3.45,z:4.30},east,'forward',2);
+  assert.ok(enter.x>6.7&&enter.x<8.12);
+  assert.equal(enter.z,4.30);
+  const stop=walk(enter,north,'forward',2);
+  assert.ok(stop.z>=2.71);
+  assert.ok(walk(stop,west,'forward',2).x>=5.30-1e-9);
+  assert.ok(walk(enter,west,'forward',2).x<=4.2);
+  const blocked=walk({x:3.45,z:5.10},east,'forward',2);
+  assert.ok(blocked.x<=4.48+1e-9);
+});
+
+test('automatic lab door opens approaching from either side and stays open in the doorway',()=>{
+  const {stepEmergencyDoor,emergencyHall:h}=require('../dist/emergency-layout.js');
+  const tick=(a,x,z,enabled=true,reduced=false)=>stepEmergencyDoor(a,{x,z},16,enabled,reduced);
+  assert.equal(tick(0,3.45,4.30).angle,0);
+  assert.equal(tick(0,4.3,5.7).angle,0);
+  let angle=0;
+  for(let i=0;i<30;i++)angle=tick(angle,4.3,4.30).angle;
+  assert.ok(angle>h.clearAngle);
+  for(const x of [4.5,4.9,5,5.31,6.21])assert.ok(tick(angle,x,4.30).angle>=angle);
+  let exit=angle;
+  for(let i=0;i<90;i++)exit=tick(exit,7.5,4.30).angle;
+  assert.equal(exit,0);
+  assert.ok(tick(exit,6.0,4.30).angle>0);
+  assert.equal(tick(angle,5,4.30,false).angle,0);
+  assert.equal(tick(exit,6.0,4.30,true,true).angle,h.openAngle);
+});
+test('closed door blocks both approaches but extended floor reaches the fixtures',()=>{
+  const {stepToEmergencyHall:walk}=require('../dist/lab-walk.js');
+  const e={x:1,z:0},w={x:-1,z:0};
+  assert.ok(walk({x:4,z:4.3},e,'forward',3,false).x<=4.48);
+  assert.ok(walk({x:7,z:4.3},w,'forward',3,false).x>=5.3);
+  const fixtures=walk({x:4,z:4.3},e,'forward',6,true);
+  assert.equal(fixtures.x,10.51);
+  assert.ok(walk(fixtures,w,'forward',6,true).x<4.3);
+});
+
+
+test('the emergency approach extends behind the old boundary without admitting passage through the sink or basin',()=>{
+  const {stepToEmergencyHall}=require('../dist/lab-walk.js');
+  const south={x:0,z:1},east={x:1,z:0},west={x:-1,z:0},north={x:0,z:-1};
+  for(const walk of [stepInLab,stepToEmergencyHall]){
+    const step=(start,gaze,n)=>{let p={...start,y:standingY};while(n--)p=walk(p,gaze,[1,0],.04,false);return p;};
+    const shower=step({x:2.57,z:6.36},south,78);
+    assert.equal(shower.z,emergencyBay.back);
+    assert.ok(shower.z>7.62,'can stand under the shower');
+    assert.equal(step(shower,west,42).x,emergencyBay.left,'cannot sidestep through the sink');
+    assert.equal(step({x:1.7,z:6.18},south,78).z,6.59,'sink remains solid from its front');
+    const wash=step({x:4.33,z:6.28},south,76);
+    assert.equal(wash.z,emergencyBay.bowlBack,'walk right up to the eyewash bowl without clipping');
+    assert.equal(step(shower,east,90).x,emergencyBay.bowlLeft);
+    assert.ok(step(wash,north,28).z<6.59,'can walk back out of the bay without a reset');
+  }
 });

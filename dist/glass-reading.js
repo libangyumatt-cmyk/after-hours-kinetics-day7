@@ -8,6 +8,7 @@ const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export function readingPose(spec,level,aspect,slot){
   // Keep the line in frame below the shoulder too. A near-full neck or
   // a cylinder gets a much closer look at the centre of the meniscus.
+  if(slot==='burette')return {y:level,distance:.39,fov:Math.max(30,Math.min(49,21/aspect))};
   const y=level||spec.mark||spec.height*.53;
   const neck=spec.profile?smooth(y/spec.height,.36,.62):0;
   const radius=spec.r*(1-.76*neck);
@@ -41,6 +42,7 @@ export function glassObserver(camera,clear){
       const bearing=Math.atan2(camera.position.x-point.x,camera.position.z-point.z);
       // Choose the nearest clear side once. Never spin when the level rises.
       yaw=slot==='sink'?Math.PI-1.02:slot==='pan'?Math.PI:bearing;
+      if(slot==='burette')yaw=p.front();
       if(slot==='table'){
         point.y+=p.level||spec.mark||spec.height*.53;
         const distance=readingPose(spec,p.level,camera.aspect,slot).distance;
@@ -91,7 +93,7 @@ export function glassObserver(camera,clear){
     camera.updateMatrixWorld();
     // The service group faces the back wall. Turn the actual cylinder
     // scale toward the observer on other worktops, without moving its base.
-    piece.group.rotation.y=shortest(yaw-Math.PI)*t;
+    piece.group.rotation.y=shortest(yaw-(piece.front?.()??Math.PI))*t;
     return progress<1||adjusting;
   }
   return {restore,apply};

@@ -1,20 +1,20 @@
 import * as T from './vendor/three.module.min.js';
-import {courtyardWindow as frame} from './exterior.js?v=6';
+import {courtyardWindow as frame} from './exterior.js?v=17';
 import {bench} from './lab-walk.js?v=83';
 
-export const lightingModes=['original','dusk','daylight'];
+export const lightingModes=['original','dusk','daylight','night'];
 export const lightingMode=value=>lightingModes.includes(value)?value:'original';
 
 // Daylight uses the existing rear fill as a broad pool of reflected window
 // light. Keep its radius short of the bench so its sun patches stay intact.
 export function setDaylightFill(windowLight,rear,day){
   // Longer falloff with nearly the same irradiance at the centre of the mixer.
-  windowLight.color.setHex(day?0xffedd1:0xbaacdf);
+  windowLight.color.setHex(day?0xffdfa9:0xbaacdf);
   windowLight.distance=day?11.5:8;
   windowLight.intensity=day?25:11;
   if(day){
     rear.position.set(-.48,2.37,5.65);
-    rear.color.setHex(0xffe4bf);
+    rear.color.setHex(0xffdab0);
     rear.intensity=28;
     rear.distance=4;
   }else{
@@ -91,7 +91,7 @@ export function buildSunlight(){
         float a;
         if(power<0.0){
           vec2 offset=(v.xy-vec2(0.96,bounds.z-0.24))*vec2(0.93,1.14);
-          a=0.23*exp(-dot(offset,offset)*2.1);
+          a=0.17*exp(-dot(offset,offset)*2.1);
         }else{
           bool desk=power>0.5;
           float penumbra=desk?0.085:0.16+d*0.082;
@@ -105,7 +105,7 @@ export function buildSunlight(){
           float intensity=desk?0.22*(0.6+0.4*shaft):air;
           a=pane*intensity;
         }
-        gl_FragColor=vec4(1.0,0.90,0.72,a);
+        gl_FragColor=vec4(1.0,0.78,0.51,a);
       }`
   });
   const light=new T.Mesh(geometry,material);

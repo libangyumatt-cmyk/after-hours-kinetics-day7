@@ -2,6 +2,8 @@
 #reagent-door,#aisle-tools,#aisle-item{position:absolute;z-index:5;font-size:.82rem}
 #reagent-door,#aisle-tools button,#aisle-item button{min-height:44px;touch-action:manipulation;background:#262232ef;border:1px solid #8c7f9a;color:#f3e8f9;padding:6px 12px}
 #reagent-door{transform:translate(-50%,-50%);letter-spacing:.02em}
+#reagent-door[data-open],#aisle-hint{position:absolute;top:calc(62px + env(safe-area-inset-top))!important;left:max(11px,env(safe-area-inset-left))!important;transform:none}
+#aisle-hint{z-index:4;margin-left:68px;padding:0 10px;line-height:44px;border-radius:8px;background:#262232d9;color:#f3e8f9;font-size:.82rem;pointer-events:none}
 #reagent-door[data-away]:not(:focus-visible){clip-path:inset(50%);width:1px;height:1px;min-height:0;padding:0;overflow:hidden;pointer-events:none}
 #reagent-door[data-away]{left:50%!important;top:25%!important}
 #aisle-tools{left:max(11px,env(safe-area-inset-left));top:max(11px,env(safe-area-inset-top));display:flex;gap:6px}
@@ -25,3 +27,13 @@
   .viewport[data-stockroom] #expand span{display:none}
 }
 @media(max-height:460px){#aisle-results{max-height:28svh}}
+.viewport:is([data-sandbox],[data-leaf-bag])[data-reagent]:not([data-stockroom]) #markers{display:block!important}
+.viewport[data-sandbox][data-reagent]:not([data-leaf-bag]) #markers .marker:not([data-part="glass:tare"],[data-part="glass:unit"],[data-part="glass:valve"]){display:none!important}
+.viewport[data-free="yes"] .marker[data-part="glass:valve"]{font:600 .75rem var(--mono);min-height:44px;max-width:118px;white-space:normal;line-height:1.25}
+
+.viewport[data-ethanol]:not([data-stockroom]) #glass-tools:not([hidden],[data-away]){display:grid!important}
+.viewport[data-ethanol] #vis-read{bottom:166px}
+.viewport[data-reagent] #glass-tools :is(#fine-flow,#invert-flask){display:none}
+
+.viewport[data-leaf-bag] .marker:is([data-part="glass:pan"],#return-leaf){min-height:44px}
+.viewport[data-leaf-bag] #return-leaf:disabled{opacity:.52}

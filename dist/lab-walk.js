@@ -1,3 +1,5 @@
+import {dryingTop,hoodX,hoodZ,hoodCase,glassZ,westX} from './room-layout.js?v=189';
+import {emergencyHall} from './emergency-layout.js?v=1';
 // The eye is 1.82 above the floor, about 0.75 above the two worktops.
 export const floorY=-.015,standingY=floorY+1.82;
 
@@ -21,17 +23,29 @@ export function turnHead(orbit,tilt,basePitch,dx,dy){
 // bay in front of the hood, connected to the main aisle on the east.
 export const bench={right:3.725,front:1.61,back:-1.09,cutX:1.2,cutZ:-.44};
 const frontStop=bench.front+.15, serviceStop=6.59;
-// The shelf projects to z=-2.14, the sill to -2.425. A common stop keeps
-// the whole window aisle clear for sideways movement in either direction.
+export const emergencyBay=Object.freeze({
+  left:2.115, back:8.025, bowlLeft:4.005, bowlBack:7.445
+});
+export function rearWalkLimit(x){
+  return x<emergencyBay.left?serviceStop:x>emergencyBay.bowlLeft?emergencyBay.bowlBack:emergencyBay.back;
+}
+// The sill projects to z=-2.425. Keep the viewing spot at the window.
 export const eastStop=4.48;
-const windowStop=-1.8,westStop=-4.48;
+// Only the short gap south of the glassware case reaches this edge.
+const windowStop=-1.8,westStop=dryingTop.elbowX+.23;
 // Padded footprints [left, right, back, front]. The worktop slabs overlap
-// at their joint. The west cabinets end at z=2.616 and the hood at x=1.91.
+// at their joint. Leave room around the desk, stool, hood and glassware rack.
 const obstacles=[
   [-bench.right-.255,bench.cutX+.28,bench.back-.24,frontStop],
   [bench.cutX,bench.right+.255,bench.cutZ-.24,frontStop],
-  [-Infinity,-3.81,2.3,Infinity],
-  [1.62,Infinity,-Infinity,-1.05]
+  // One continuous stop lets the user slide the length of the narrow
+  // west aisle, past the tucked stool and the full door swing, in either direction.
+  [-Infinity,westX+1.55,-Infinity,glassZ+1.34],
+  [hoodX-hoodCase.width/2-.26,Infinity,-Infinity,hoodZ+hoodCase.front+.31],
+  // The counter stops just before the emergency station. Leave its actual
+  // floor open, but keep the padded sink edge and eyewash bowl solid.
+  [-Infinity,emergencyBay.left,serviceStop,Infinity],
+  [emergencyBay.bowlLeft,Infinity,emergencyBay.bowlBack,Infinity]
 ];
 const directions={forward:[1,0],back:[-1,0],left:[0,-1],right:[0,1]};
 export function stepInLab(position,gaze,direction,seconds=.2){
@@ -39,7 +53,7 @@ export function stepInLab(position,gaze,direction,seconds=.2){
   const length=Math.hypot(gaze.x,gaze.z);
   if(!length)return {x:position.x,y:standingY,z:position.z};
   let {x,z}=position;
-  const clearance=Math.min(z-frontStop,serviceStop-z);
+  const clearance=Math.min(z-frontStop,rearWalkLimit(x)-z);
   const speed=1.28+clamp(clearance,0,1)*.96;
   const distance=speed*seconds/length;
   const dx=(forward*gaze.x-side*gaze.z)*distance;
@@ -55,11 +69,40 @@ export function stepInLab(position,gaze,direction,seconds=.2){
       if(z>back&&z<front&&nextX>left&&nextX<right)nextX=x<=left?left:right;
     }
     x=nextX;
-    let nextZ=clamp(z+dz/steps,windowStop,serviceStop);
+    let nextZ=clamp(z+dz/steps,windowStop,emergencyBay.back);
     for(const [left,right,back,front] of obstacles){
       if(x>left&&x<right&&nextZ>back&&nextZ<front)nextZ=z<=back?back:front;
     }
     z=nextZ;
+  }
+  return {x,y:standingY,z};
+}
+
+// A second door, distinct from the reagent-room portal. At the threshold
+// resolve a padded doorway before allowing travel along the alcove.
+const {opening:exitWidth,width:hallWidth,extent:hallEnd,threshold:throat}=emergencyHall;
+export function stepToEmergencyHall(position,gaze,direction,seconds=.2,doorClear=true){
+  const [forward,side]=typeof direction==='string'?directions[direction]:direction;
+  const length=Math.hypot(gaze.x,gaze.z);
+  if(!length)return {...position,y:standingY};
+  const dx=(forward*gaze.x-side*gaze.z)*1.94*seconds/length;
+  const dz=(forward*gaze.z+side*gaze.x)*1.94*seconds/length;
+  let {x,z}=position;
+  // Only use the teaching wing's throat inside its own lane. The Reagent
+  // doorway shares this east wall, but must retain the full lab-side aisle
+  // even when a player is already pressed against the wall at eastStop.
+  if(x<=eastStop&&(x+dx<eastStop-.06||z<exitWidth[0]-.25||z>exitWidth[1]+.25)){
+    return stepInLab(position,gaze,direction,seconds);
+  }
+  const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/.075));
+  for(let i=0;i<steps;i++){
+    const inGate=z>=exitWidth[0]&&z<=exitWidth[1];
+    const next=x+dx/steps;
+    if(!doorClear)x=x<=eastStop?clamp(next,4.06,eastStop):clamp(next,throat,hallEnd);
+    else x=x<throat?clamp(next,4.06,inGate||x>eastStop?hallEnd:eastStop):
+      clamp(next,inGate?4.06:throat,hallEnd);
+    z=x>eastStop&&x<throat?clamp(z+dz/steps,...exitWidth):
+      x>=throat?clamp(z+dz/steps,...hallWidth):clamp(z+dz/steps,frontStop,serviceStop);
   }
   return {x,y:standingY,z};
 }
@@ -86,7 +129,7 @@ export function walkKey(event){
 }
 
 // Only camera state is shared. Guided still owns its lesson and targets.
-const benchViews=new Set(['room','service','prep','rack','vials','probe','waste']);
+const benchViews=new Set(['room','service','prep','rack','vials','probe','waste','orientation','safety']);
 export function walkScene({view,free}){
   return benchViews.has(view)||!!free&&['cabinet','sink','pan'].includes(view);
 }

@@ -1,7 +1,7 @@
-import {eastStop} from './lab-walk.js?v=122';
+import {eastStop} from './lab-walk.js?v=155';
 
-// Illustrative sealed bottles. A shelf address is a location, never a sample
-// or a chemistry identifier. New categories and longer rows need no new mesh.
+// A shelf address is a location, never a sample or chemistry identifier.
+// New categories and longer rows need no new mesh.
 export const starter=[
   ['Solvents','Water','Ethanol','Isopropanol','Acetone'],
   ['Acids','Acetic acid','Citric acid','Hydrochloric acid','Lactic acid'],
@@ -25,12 +25,12 @@ export const axis=1.16,start=5.62,gapHalf=.645,rackDepth=.36;
 export const previewX=4.00,arrivalX=5.18;
 const centreLane=gapHalf-.205,stop=rackDepth/2+.21;
 // One source for meshes, collision, search routes and the camera. All three
-// cabinets fit the same sixteen addresses without paging the starter stock.
+// cabinets fit the same two banks of sixteen addresses without paging the starter stock.
 function geometry(count,offset,pitch,rackWidth,standOff){
   const rowX=i=>start+offset+i*pitch;
   const nearest=x=>Math.max(0,Math.round((x-rowX(0))/pitch));
   return {count,pitch,rackWidth,rowX,nearest,standOff,long:count===8,
-    rackCentre:gapHalf+rackWidth/2,wallHalf:gapHalf+rackWidth+.065,
+    rackCentre:gapHalf+rackWidth/2,wallHalf:gapHalf+2*rackWidth+.065,
     end:rowX(count-1)+pitch/2};
 }
 const standard=geometry(2,3.16,2.48,1.52,1.97);
@@ -90,21 +90,83 @@ export function extension(phase,end){
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 // A numbered address is one tier. Only its physical row and page change.
 export const levels=[1.77,1.365,.96,.555];
-const perSection=16;
+const perBank=16,perSection=2*perBank;
+// New stock uses the vacant pads of the named face first. Preserve the
+// original order of IDs even when a new bottle sits among the first few.
+// These keys also identify the original bottles in saved tray/table positions.
+// The two printed lines travel with each jar, including at the balance.
+export const ironTags={
+  'Anhydrous magnesium sulfate':['Anhydrous','magnesium sulfate'],
+  'Fe standard':['Ammonium','ferrioxalate trihydrate'],
+  'Fe unknown':['Iron Salt','Sample 01'],
+  ...Object.fromEntries(['Ascorbic acid','Malonic acid','Sulfamic acid','Manganese sulfate','Sodium iodate'].map(name=>[name,[name,'SOLID']]))
+};
+const additions=[['01L','Ethanol 50% (v/v)'],['04L','Fe standard']];
 export function catalog(groups=starter){
-  const shelves=[],bottles=[];
-  for(const [category,...names] of groups){
-    for(let n=0;n<names.length;n+=4){
-      const index=shelves.length,side=index%2?1:-1;
-      const shelf={index,side,category,code:String(Math.floor(index/2)+1).padStart(2,'0')+(side>0?'R':'L'),
-        items:[]};
-      names.slice(n,n+4).forEach((name,slot)=>{
-        const item={id:bottles.length,name,shelf,slot};
-        bottles.push(item);shelf.items.push(item);
-      });
-      shelves.push(shelf);
+  const shelves=[],bottles=[],samples=[];
+  function add(shelf,name){
+    const item={id:bottles.length,name,shelf,slot:shelf.items.length};
+    bottles.push(item);shelf.items.push(item);
+    return item;
+  }
+  function addShelf(category,code){
+    const index=shelves.length,side=index%2?1:-1;
+    const shelf={index,side,category,code:code||String(Math.floor(index/2)+1).padStart(2,'0')+(side>0?'R':'L'),items:[]};
+    shelves.push(shelf);
+    return shelf;
+  }
+  function append(collection){
+    for(const [category,...names] of collection){
+      for(let n=0;n<names.length;n+=4){
+        const shelf=addShelf(category);
+        for(const name of names.slice(n,n+4))add(shelf,name);
+      }
     }
   }
+  if(groups===starter){
+    // Pair each historic four-bottle tier with a second physical module.
+    // Assign identities before spreading the original stock across both.
+    append(starter.slice(0,perBank));
+    for(const shelf of shelves.slice()){
+      const outer=addShelf(shelf.category,shelf.code+'B');
+      outer.items=shelf.items.splice(2);
+      outer.items.forEach((b,i)=>{b.shelf=outer;b.slot=i;});
+    }
+    for(const [code,name] of additions){
+      const shelf=shelves.find(s=>s.code===code);
+      if(!shelf||shelf.items.length>=4)throw Error('No free pad on '+code);
+      add(shelf,name);
+    }
+    shelves.find(s=>s.code==='04L').category='Salts';
+    bottles.find(b=>b.name==='Fe standard').label=ironTags['Fe standard'].join(' ');
+    // Keep ID 66 in the shared inventory, with its own home outside the aisle.
+    const sample={id:bottles.length,name:'Fe unknown',record:'ironRun',slot:samples.length,label:ironTags['Fe unknown'].join(' · ')};
+    samples.push(sample);bottles.push(sample);
+    // Append after the old sample address. Every occupied tier keeps spare space.
+    for(const [code,name,category] of [
+      ['01R','Malonic acid'],['01RB','Sulfamic acid'],['04LB','Sodium iodate'],
+      ['03L','Manganese sulfate'],['01LB','Hydrogen peroxide 3%','Solutions'],
+      ['02L','White vinegar','Solutions'],['03R','Iodine tincture 2%'],
+      ['04R','Laundry detergent'],['05R','Starch solution']
+    ]){
+      const shelf=shelves.find(s=>s.code===code);
+      if(category)shelf.category=category;
+      add(shelf,name).liquid=!ironTags[name];
+    }
+    for(const [code,name] of [['02LB','n-Heptane'],['05L','Erioglaucine'],['05LB','TLC eluent'],['06L','Anhydrous magnesium sulfate']])
+      add(shelves.find(s=>s.code===code),name).liquid=!name.startsWith('Anhydrous');
+    for(const b of bottles)if(['Acetone','Tartrazine'].includes(b.name))b.liquid=true;
+    const pigment={id:bottles.length,name:'Chlorophyll a 6 ppm',label:'Chl a · 6 ppm',slot:samples.length,record:'chlRun',liquid:true};
+    samples.push(pigment);bottles.push(pigment);
+    // Append only. Existing bottles, samples and saved addresses keep their IDs.
+    const greens={id:bottles.length,name:'Spinach',label:'Spinach',slot:samples.length,record:'chlRun',bag:true};
+    samples.push(greens);bottles.push(greens);
+    bottles.find(b=>b.name==='Acetic acid').liquid=true;
+    bottles.find(b=>b.name==='Water').label='Deionized water';
+    bottles.find(b=>b.name==='Ethanol').label='Ethanol 100%';
+    bottles.find(b=>b.name==='Curcumin').label='Curcumin · solid';
+    append(starter.slice(perBank));
+  }else append(groups);
   const sections=Math.max(1,Math.ceil(shelves.length/perSection));
   let layout,section=0;
   function setRows(rows){
@@ -112,14 +174,15 @@ export function catalog(groups=starter){
     if(!next||layout===next)return false;
     layout=next;
     // Addresses and references survive a switch, including bottles outside.
-    const perPair=perSection/rows;
+    const perPair=perBank/rows;
     for(const shelf of shelves){
       shelf.layout=layout;
       shelf.section=Math.floor(shelf.index/perSection);
-      shelf.bay=Math.floor(shelf.index%perSection/perPair);
+      shelf.bank=Math.floor(shelf.index%perSection/perBank);
+      shelf.bay=Math.floor(shelf.index%perBank/perPair);
       shelf.tier=Math.floor(shelf.index%perPair/2);
       shelf.x=layout.rowX(shelf.bay);
-      shelf.z=axis+shelf.side*layout.rackCentre;
+      shelf.z=axis+shelf.side*(layout.rackCentre+shelf.bank*layout.rackWidth);
       shelf.heading=0;
     }
     return true;
@@ -130,35 +193,47 @@ export function catalog(groups=starter){
     section=n;
     return true;
   }
-  function at(bay,side,tier){
-    const perPair=perSection/layout.count;
+  function at(bay,side,tier,bank=0){
+    const perPair=perBank/layout.count;
     if(bay>=layout.count||tier>=perPair/2)return;
-    return shelves[section*perSection+bay*perPair+2*tier+(side>0?1:0)];
+    return shelves[section*perSection+bank*perBank+bay*perPair+2*tier+(side>0?1:0)];
   }
   function find(query){
     const q=query.trim().toLowerCase();
     if(!q)return shelves.slice(section*perSection,(section+1)*perSection);
     const matches=[];
     for(const b of bottles){
-      if([b.name,b.shelf.category,b.shelf.code].some(v=>v.toLowerCase().includes(q)))matches.push(b);
+      if(!b.shelf)continue;
+      if([b.label||b.name,b.name,b.shelf.category,b.shelf.code,b.name==='Water'?'DI water':''].some(v=>v.toLowerCase().includes(q)))matches.push(b);
       if(matches.length===12)break;
     }
     return matches;
   }
-  return {shelves,bottles,setRows,select,at,find,sections,
+  return {shelves,bottles,samples,stockCount:bottles.length-samples.length,setRows,select,at,find,sections,
     get layout(){return layout;},get count(){return layout.count;},
     get end(){return layout.end;},get section(){return section;}};
 }
 export const bottleRadius=.11,bottleHeight=.291;
-export function inventory(data){
+export function inventory(data,bench=()=>null,practice=()=>true){
+  // The room object survives a change of method. Resolve the live record
+  // rather than a saved selection, the last filed result, or a paused notebook.
+  function dispatch(item){
+    const s=bench(),key=item?.record;
+    if(s?.[key]&&practice())return 'issued';
+    if(s?.[key]||s?.pausedMethod?.[key]||s?.otherMethod?.[key]||s?.thirdMethod?.[key])return 'paused';
+    return 'idle';
+  }
   const table=new Map();
-  const clear=(p,r)=>[...table.values()].every(v=>Math.hypot(v.x-p.x,v.z-p.z)>=r+v.r);
+  const clear=(p,r,except)=>[...table.values()].every(v=>v.item===except||Math.hypot(v.x-p.x,v.z-p.z)>=r+v.r);
   let hand=null,tray=null;
   const present=item=>!!item&&data.bottles[item.id]===item&&item!==hand&&item!==tray&&!table.has(item);
   return {
-    present,get hand(){return hand;},get tray(){return tray;},
+    present,dispatch,get leaves(){
+      const g=bench()?.glass;
+      return g?.spinachLeft??Math.max(0,6-(g?.vessels?.mortar?.leaves||0));
+    },get hand(){return hand;},get tray(){return tray;},
     take(item){
-      if(hand||!item||!present(item))return false;
+      if(hand||!present(item)||item.record&&dispatch(item)!=='issued')return false;
       hand=item;return true;
     },
     clear,occupied:()=>[...table.values()],
@@ -166,6 +241,15 @@ export function inventory(data){
       if(!hand||![x,y,z,angle].every(Number.isFinite)||!clear({x,z},bottleRadius))return false;
       table.set(hand,{item:hand,x,y,z,angle,r:bottleRadius,height:bottleHeight});
       hand=null;return true;
+    },
+    position:item=>table.get(item),
+    slide(item,{x,y,z}){
+      const row=table.get(item);
+      if(hand||!row||![x,y,z].every(Number.isFinite)||Math.abs(y-row.y)>.00001||
+        Math.hypot(x-row.x,z-row.z)<.001||!clear({x,z},row.r,item))return false;
+      // Keep facing, map order (the balance source), and inventory identity.
+      row.x=x;row.z=z;
+      return true;
     },
     lift(item){
       if(hand||!table.delete(item))return false;
@@ -178,6 +262,27 @@ export function inventory(data){
     putBack(item){
       if(!hand||item!==hand)return false;
       hand=null;return true;
+    },
+    // Keep a checked-out sample across reload even if its method is paused.
+    // Ordinary stock still uses the existing shelf-on-reload convention.
+    snapshot(){
+      return {...(hand?.record?{sampleHand:hand.name}:{}),tray:tray?.name??null,table:[...table.values()].map(({item,x,y,z,angle})=>
+        ({name:item.name,x,y,z,angle}))};
+    },
+    restore(saved,canPlace=()=>true){
+      this.reset();
+      const match=name=>data.bottles.find(item=>item.name===name);
+      tray=match(saved?.tray)??null;
+      const entries=Array.isArray(saved?.table)?saved.table:[];
+      for(const p of entries.slice(0,data.bottles.length)){
+        const item=match(p?.name);
+        if(!present(item)||![p.x,p.y,p.z,p.angle].every(Number.isFinite)||!canPlace(p,bottleRadius))continue;
+        // Restoring a committed bottle is not a fresh checkout.
+        hand=item;
+        if(!this.place(p,p.angle))this.putBack(item);
+      }
+      const carried=match(saved?.sampleHand);
+      if(carried?.record&&present(carried))hand=carried;
     },
     reset(){hand=tray=null;table.clear();}
   };
@@ -214,10 +319,14 @@ export function walkAisle({x,z,yaw},[f,s],dt,layout){
 export function approach({x,z}){
   const path=[];
   if(x<4.18){
+    // Clear the western furniture before crossing the aisle diagonally.
+    if(x<-4.15)path.push([-4.10,z]);
     if(z<1.76){
-      if(x<-3.98&&z>-1.54)path.push([-4.22,-1.54]);
-      if(x<1.62)path.push([1.62,-1.54]);
-      path.push([1.80,-.855],[4.24,-.855]);
+      if(x<=1.62){
+        path.push([x<=-3.98?-4.10:x,-1.54],[1.55,-1.54],[1.55,-.855]);
+      }
+      // Already alongside the east end? Stay outside the island on approach.
+      path.push([Math.max(1.80,x),-.855],[4.24,-.855]);
     }else path.push([4.24,Math.max(2.06,Math.min(z,2.36))]);
   }
   path.push([previewX,axis],[arrivalX,axis]);

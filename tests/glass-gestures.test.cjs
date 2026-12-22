@@ -236,29 +236,29 @@ test('scoop loads on release and returns one pinch per intentional downward stro
   const track=[];
   let active=true,dose=0,shakes=0;
   const inputScoop=bindScoop(canvas,marker,{
-    enabled:()=>active,pick:e=>e.clientX===50,heldDose:()=>dose,shake:()=>{shakes++;dose=+(dose-.1).toFixed(1);},stroke:y=>track.push(y),
-    load:q=>loads.push(q),preview:q=>seen.push(q)
+    enabled:()=>active,pick:e=>e.clientX===50,heldDose:()=>dose,shake:()=>{shakes++;dose=+(dose-.0001).toFixed(4);},stroke:y=>track.push(y),
+    load:q=>loads.push(q),preview:q=>seen.push(q),measure:px=>G.scoopTicks(px,390)/10000
   });
   const send=(type,depth,id=1,el=canvas,x=50,y=75)=>el.dispatchEvent(Object.assign(new Event(type),{
     pointerType:el===canvas?'touch':'mouse',button:0,pointerId:id,clientX:x-depth,clientY:y
   }));
   send('pointerdown',0,1,canvas,99);assert.equal(inputScoop.active(),false);
   send('pointerdown',0);send('pointermove',30);
-  assert.deepEqual(seen,[.3536]);assert.deepEqual(loads,[]);
+  assert.deepEqual(seen,[.0003]);assert.deepEqual(loads,[]);
   send('pointerdown',0,2,marker);send('pointerup',100,2,marker);
   send('pointermove',400,2);send('pointerup',400,2);
-  assert.ok(inputScoop.active());assert.equal(seen.at(-1),.3536);
+  assert.ok(inputScoop.active());assert.equal(seen.at(-1),.0003);
   send('pointermove',60);send('pointermove',61);
-  assert.deepEqual(seen.slice(-2),[.8409,.8585]);
+  assert.deepEqual(seen.slice(-2),[.0011,.0012]);
   send('pointermove',120);send('pointerup',114);send('lostpointercapture',114);
-  assert.deepEqual(loads,[1.8758]);assert.equal(seen.at(-1),null);
+  assert.deepEqual(loads,[.0061]);assert.equal(seen.at(-1),null);
   send('pointerdown',0,3,marker);send('pointerup',7,3,marker);
   send('pointerdown',0);send('pointerup',240);
   send('pointerdown',0);send('pointerup',1);
   send('pointerdown',0);send('pointerup',-40);
   send('pointerdown',0);send('pointerup',1,1,canvas,50,120);
-  assert.deepEqual(loads,[1.8758,.0573,2,undefined]);
-  for(dose of [0,.4]){
+  assert.deepEqual(loads,[.0061,.0001,.015,undefined]);
+  for(dose of [0,.0004]){
     const move=(type,d)=>send(type,dose?0:d,1,canvas,50,dose?75+d:75);
     for(const cancel of ['pointercancel','lostpointercapture','blur','Escape','mode','retract']){
       move('pointerdown',0);move('pointermove',dose?18:36);
@@ -294,4 +294,47 @@ test('scoop loads on release and returns one pinch per intentional downward stro
   send('pointerdown',0);move(30);move(0);move(30);move(0);move(30);
   send('pointerup',0);send('lostpointercapture',0);
   assert.equal(shakes,4);assert.equal(dose,0);assert.equal(loads.length,4);
+});
+
+test('hood | a held drag on the mortar follows its foot on the interior slab and keeps the leaves',async t=>{
+  const T=await import('../dist/vendor/three.module.min.js');
+  const {bindGlass,slideTarget,glassPicker}=await input;
+  const {fitsGlass}=await import('../dist/bench-placement.js');
+  const {hoodX:x,hoodZ:z,hoodCase:h}=require('../dist/room-layout.js');
+  global.window=new EventTarget();global.document=new EventTarget();
+  t.after(()=>{delete global.window;delete global.document;});
+  for(const [width,height] of [[390,510],[390,844],[1376,700]]){
+    const world=new T.Scene(),camera=new T.PerspectiveCamera(60,width/height,.01,40);
+    const canvas=Object.assign(new EventTarget(),{
+      getBoundingClientRect:()=>({left:0,top:0,width,height}),
+      setPointerCapture(){},hasPointerCapture:()=>false
+    });
+    const y=1+h.deck;
+    camera.position.set(x,1.805,-.87);camera.lookAt(x,y,z+.3);camera.updateMatrixWorld();
+    const slab=new T.Mesh(new T.BoxGeometry(h.clear,.018,h.front-.025-h.back),new T.MeshBasicMaterial());
+    slab.position.set(x,y-.009,z+(h.front-.025+h.back)/2);
+    const mortar=new T.Group(),spec=G.specs.mortar;
+    mortar.userData.vessel='mortar';
+    mortar.position.set(x-.08,y,z+.34);
+    const body=new T.Mesh(new T.CylinderGeometry(spec.r,.07,spec.height),new T.MeshBasicMaterial());
+    body.position.y=spec.height/2;mortar.add(body);world.add(slab,mortar);world.updateMatrixWorld(true);
+    const g=G.create(),v=g.vessels.mortar;
+    G.move(g,'mortar','hand');G.place(g,'mortar',mortar.position);v.leaves=3;
+    const picker=glassPicker(camera,canvas,world,{mortar:{group:mortar,height:spec.height}},G.specs);
+    const foot=slideTarget(camera,canvas,world,(id,p)=>fitsGlass(p,G.footprint(id)));
+    let target;
+    bindGlass(canvas,{pair:G.pickupPair(),enabled:()=>true,canUse:()=>true,pick:e=>picker(e,g),
+      select:()=>assert.fail('pickup'),look:()=>assert.fail('camera'),
+      begin:(id,e)=>foot.begin(mortar.position,e),move:(id,e)=>target=foot.at(id,mortar.position,e),
+      end:(id,commit)=>{if(commit)assert.ok(G.slide(g,id,target));}
+    });
+    const centre=body.getWorldPosition(new T.Vector3()).project(camera);
+    for(const [type,timeStamp,dx] of [['pointerdown',0,0],['pointermove',390,25],['pointerup',480,46]]){
+      const e=new Event(type);Object.defineProperty(e,'timeStamp',{value:timeStamp});
+      canvas.dispatchEvent(Object.assign(e,{button:0,pointerId:3,pointerType:width===390?'touch':'mouse',
+        clientX:(1+centre.x)*width/2+dx,clientY:(1-centre.y)*height/2}));
+    }
+    assert.ok(v.point.x>mortar.position.x+.03&&Math.abs(v.point.y-y)<1e-6);
+    assert.equal(v.leaves,3);assert.equal(v.slot,'table');
+  }
 });

@@ -1,6 +1,7 @@
 'use strict';
 const FreeBench=(()=>{
   const kinetics=typeof module==='undefined'?ReversibleLab:require('./kinetics.js');
+  const G=typeof module==='undefined'?Glassware:require('./glassware.js');
   const rates={model:0,k:.48,q:.90};
   const keys=['control','spike'], channels=['A','B','C'];
   const stores={A:'A stock',B:'B stock',solvent:'Solvent'};
@@ -11,6 +12,34 @@ const FreeBench=(()=>{
   const map=fn=>Object.fromEntries(keys.map(k=>[k,fn()]));
   const create=()=>({clock:0,tube:map(blank),vial:map(blank),waste:0,probe:{mode:'',key:'control'},events:[],readings:[],observations:''});
   const isVolume=v=>Number.isInteger(v)&&v>=1&&v<=800;
+  // The active hand stays the original tool object for every transfer path.
+  // An occupied dock owns its tip exclusively. Old saves are pipette 1.
+  function initPipettes(tool){
+    if(tool.docks)return;
+    tool.slot=0;
+    tool.docks=[tool.held?null:{volume:tool.volume,load:tool.load},{volume:250,load:null}];
+    if(!tool.held)tool.load=null;
+  }
+  function pipetteAt(tool,slot){
+    if(tool.held&&slot===(tool.slot??0))return tool;
+    return tool.docks?.[slot]??(!slot?tool:null);
+  }
+  function liftPipette(tool,slot){
+    initPipettes(tool);
+    if(tool.held||![0,1].includes(slot)||!tool.docks[slot])return false;
+    const {volume,load}=tool.docks[slot];
+    tool.docks[slot]=null;
+    Object.assign(tool,{held:true,slot,volume,load});
+    return true;
+  }
+  function parkPipette(tool){
+    if(!tool.held)return false;
+    initPipettes(tool);
+    if(tool.docks[tool.slot])return false;
+    tool.docks[tool.slot]={volume:tool.volume,load:tool.load};
+    tool.held=false;tool.load=null;
+    return true;
+  }
   const time=n=>(n/100).toFixed(2);
   const amount=(v,i)=>v?.volume?v.amounts[i]/v.volume:0;
   const state=(s,kind,key)=>keys.includes(key)&&(kind==='tube'||kind==='vial')?s[kind][key]:null;
@@ -26,7 +55,11 @@ const FreeBench=(()=>{
     if(!Number.isSafeInteger(delta)||delta<1||delta>99999||!Number.isSafeInteger(s.clock+delta))return false;
     for(const group of ['tube','vial'])for(const v of Object.values(s[group]))evolve(v,delta/100);
     if(tool.load)evolve(tool.load,delta/100);
-    if(glass)for(const v of Object.values(glass.vessels))evolve(v.solution,delta/100);
+    for(const parked of tool.docks??[])if(parked?.load)evolve(parked.load,delta/100);
+    if(glass){
+      for(const v of Object.values(glass.vessels))evolve(v.solution,delta/100);
+      evolve(glass.burette?.solution,delta/100);
+    }
     s.clock+=delta;
     record(s,'Advanced the timer by '+time(delta)+' min.');
     return true;
@@ -45,12 +78,26 @@ const FreeBench=(()=>{
     s.revisions??={};
     s.revisions[key]=(s.revisions[key]||0)+1;
   }
+  function splitStocks(v,out){
+    if(!v.stocks)return;
+    out.stocks=v.stocks.map(n=>n*out.volume/v.volume);
+    v.stocks=v.stocks.map((n,i)=>n-out.stocks[i]);
+  }
+  function mergeStocks(v,load,f=1){
+    if(load?.stocks)v.stocks=load.stocks.map((n,i)=>(v.stocks?.[i]||0)+n*f);
+  }
   function take(s,tool,kind,key){
     const v=state(s,kind,key), q=tool.volume;
     if(!v||!tool.held||tool.load||!isVolume(q)||v.volume<q)return false;
     changed(s,kind,key);
     const f=q/v.volume, amounts=v.amounts.map(n=>n*f);
     tool.load={...v,volume:q,amounts,kind:'sample',key,source:names[kind][key]};
+    splitStocks(v,tool.load);
+    for(const k of G.tracers)if(v[k]){tool.load[k]=v[k]*f;v[k]-=tool.load[k];}
+    if(v.curcumin){
+      tool.load.curcumin=v.curcumin*f;
+      v.curcumin-=tool.load.curcumin;
+    }
     if(v.dissolved){
       tool.load.dissolved=v.dissolved*f;
       v.dissolved-=tool.load.dissolved;
@@ -65,6 +112,9 @@ const FreeBench=(()=>{
     if(!v||!tool.held||!load||v.volume+load.volume>capacity[kind])return false;
     changed(s,kind,key);
     if(kind==='vial')selectVial(s,key);
+    mergeStocks(v,load);
+    for(const k of G.tracers)if(load[k])v[k]=(v[k]||0)+load[k];
+    if(load.curcumin)v.curcumin=(v.curcumin||0)+load.curcumin;
     if(load.dissolved)v.dissolved=(v.dissolved||0)+load.dissolved;
     v.volume+=load.volume;v.amounts=v.amounts.map((m,i)=>m+load.amounts[i]);
     // A tube is activated by its mixer. A live sample transfers its reaction
@@ -80,17 +130,26 @@ const FreeBench=(()=>{
     s.waste+=accepted;
     return accepted;
   }
+  // Collection is scoped to one carried jar. Keep the constituent totals
+  // on its receipt rather than accumulating a new mixed reservoir.
+  function handoffWaste(s,held){
+    if(held!=='waste'||!Number.isSafeInteger(s.waste)||s.waste<1||s.waste>capacity.waste)return 0;
+    const volume=s.waste;
+    s.lastCollection={volume,stocks:s.stocks?.slice(),dissolved:s.wasteSolute||0};
+    s.waste=0;delete s.stocks;delete s.wasteSolute;
+    record(s,'Liquid Waste collected '+volume/1000+' mL from the jar.');
+    return volume;
+  }
   function replaceWaste(s){
     if(s.waste!==capacity.waste)return false;
-    s.waste=0;delete s.wasteSolute;
+    s.waste=0;delete s.wasteSolute;delete s.stocks;
     record(s,'Replaced the full waste jar.');
     return true;
   }
   // Preserve the stock source key for mixing. Describe dissolved powder
   // in plain water accurately in the pipette feedback and notebook.
-  const liquidName=load=>load?.source==='Water'&&load.dissolved?'Salt solution':load?.source??'water';
+  const liquidName=load=>G.CL.present(load)?(load.source==='Water'?'Clock solution':load.source||'Clock mixture'):load?.unknownIron?'Iron Salt · Sample 01':load?.iron?'ammonium ferrioxalate solution':load?.stocks?G.strength(load):load?.curcumin?'Curcumin solution':load?.source==='Water'&&load.dissolved?'Salt solution':load?.source??'water';
   function pipetteGlass(s,tool,glass,id){
-    const G=typeof module==='undefined'?Glassware:require('./glassware.js');
     const result=G.transfer(glass,id,tool);
     if(!result)return null;
     const {draw,load}=result,name=G.specs[id].name.split(' · ')[0];
@@ -101,6 +160,7 @@ const FreeBench=(()=>{
     if(!Number.isSafeInteger(available)||available<=0)return 0;
     if(destination==='waste'){
       const accepted=collect(s,available);
+      if(accepted&&liquid?.stocks)mergeStocks(s,liquid,accepted/liquid.volume);
       if(accepted&&liquid?.dissolved)s.wasteSolute=(s.wasteSolute||0)+liquid.dissolved*accepted/liquid.volume;
       if(accepted)record(s,'Poured '+accepted+' μL of '+liquidName(liquid)+' into waste.');
       return accepted;
@@ -113,6 +173,9 @@ const FreeBench=(()=>{
     if(!volume)return 0;
     const load=liquid?{...liquid,volume,amounts:liquid.amounts.map(n=>n*(volume/liquid.volume))}:
       {...blank(),volume,source:'Water'};
+    if(load.stocks)load.stocks=load.stocks.map(n=>n*volume/liquid.volume);
+    for(const k of G.tracers)if(load[k])load[k]*=volume/liquid.volume;
+    if(load.curcumin)load.curcumin*=volume/liquid.volume;
     if(load.dissolved)load.dissolved*=volume/liquid.volume;
     return add(s,{held:true,load},kind,key)?volume:0;
   }
@@ -136,6 +199,12 @@ const FreeBench=(()=>{
     const volume=collect(s,v.volume);
     if(!volume)return null;
     const removed={...v,volume,amounts:v.amounts.map(n=>n*(volume/v.volume))};
+    splitStocks(v,removed);mergeStocks(s,removed);
+    for(const k of G.tracers)if(v[k]){removed[k]=v[k]*volume/v.volume;v[k]-=removed[k];}
+    if(v.curcumin){
+      removed.curcumin=v.curcumin*(volume/v.volume);
+      v.curcumin-=removed.curcumin;
+    }
     if(v.dissolved){
       removed.dissolved=v.dissolved*(volume/v.volume);
       v.dissolved-=removed.dissolved;
@@ -203,8 +272,8 @@ const FreeBench=(()=>{
     clearDisplay(s);
     const isBlank=!!optics[mode]&&!blank;
     if(!v.volume)p.error=isBlank?'Insert blank':'No sample';
-    else if(isBlank&&(v.dissolved||v.amounts.some(n=>n!==0)))p.error='Not blank';
-    else if(v.dissolved)p.error=optics[mode]?'Unsupported':'No calibration';
+    else if(isBlank&&(G.CL.present(v)||G.Ch.present(v)||v.stocks||v.dissolved||v.amounts.some(n=>n!==0)))p.error='Not blank';
+    else if(G.CL.present(v)||G.Ch.present(v)||v.stocks||v.dissolved)p.error=optics[mode]?'Unsupported':'No calibration';
     if(p.error)return null;
     return {mode,key,blank,isBlank,sample:signature(s,key)};
   }
@@ -219,7 +288,7 @@ const FreeBench=(()=>{
   function read(s,key,channel){
     if(!channels.includes(channel))return [];
     const targets=key==='both'?keys:keys.includes(key)?[key]:[];
-    return targets.filter(k=>s.vial[k].volume&&!s.vial[k].dissolved).map(k=>
+    return targets.filter(k=>s.vial[k].volume&&!G.CL.present(s.vial[k])&&!G.Ch.present(s.vial[k])&&!s.vial[k].stocks&&!s.vial[k].dissolved).map(k=>
       saveReading(s,{key:k,clock:s.clock,channel,unit:'mM',sample:signature(s,k),y:amount(s.vial[k],channels.indexOf(channel))}));
   }
   function scan(s,request=prepareScan(s)){
@@ -233,6 +302,6 @@ const FreeBench=(()=>{
     const reference=p.blank.raw;
     return p.result=saveReading(s,{key,clock:s.clock,channel:mode,unit:detector.unit,sample,isBlank,raw,reference,y:raw-reference});
   }
-  return {modes,setMode,selectVial,display,prepareScan,scan,format,label,create,advance,liquidName,pipetteGlass,addLiquid,addWater:addLiquid,stock,take,add,mix,quench,empty,discard,replaceWaste,read,names,keys,stores,capacity,channels,amount,isVolume,time};
+  return {initPipettes,pipetteAt,liftPipette,parkPipette,modes,setMode,selectVial,display,prepareScan,scan,format,label,create,advance,liquidName,pipetteGlass,addLiquid,addWater:addLiquid,stock,take,add,mix,quench,empty,discard,handoffWaste,replaceWaste,read,names,keys,stores,capacity,channels,amount,isVolume,time};
 })();
 if(typeof module!=='undefined')module.exports=FreeBench;

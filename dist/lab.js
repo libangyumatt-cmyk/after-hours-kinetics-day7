@@ -5,46 +5,117 @@
   const names=core.names, min=n=>(n/100).toFixed(2), num=n=>(Math.abs(n)<.0005?0:n).toFixed(3), reagentNames={A:'A stock',B:'B stock',solvent:'Solvent'};
   const buttons={
     'stock:A':'A stock','stock:B':'B stock','stock:solvent':'Solvent','stock:ref':'A reference','rack:control':'Control tube','rack:spike':'B+ tube',
-    'rack:mix':'Mixer','desk':'Calculation sheet','calendar':'Wall calendar','pipette':'Pipette','waste':'Waste jar','timer':'Timer','vials:control':'Control vial','vials:spike':'B+ vial','probe':'C probe','probe:mode':'Mode','probe:scan':'Scan','book':'Notebook'
+    'rack:mix':'Mixer','desk':'Calculation sheet','calendar':'Wall calendar','pipette':'Pipette','pipette:2':'P2','waste':'Waste jar','timer':'Timer','vials:control':'Control vial','vials:spike':'B+ vial','probe':'C probe','probe:mode':'Mode','probe:scan':'Scan','book':'Notebook'
   };
   const G=Glassware;
   const equipmentNames={
-    sink:'Under spout',pan:'Balance pan',cabinet:'Return to shelf',tap:'Water on',drain:'Pour into sink',empty:'Empty into sink',tare:'Tare',unit:'Unit',
+    hose:'Vacuum hose',uv:'UV wand',notes:'Write a flask label',burette:'Burette',valve:'Stopcock',buret:'Receiver',sink:'Under spout',pan:'Balance pan',leafBack:'Return leaf',cabinet:'Return to shelf',tap:'Water on',drain:'Pour into sink',empty:'Empty into sink',tare:'Tare',unit:'Unit',
     rinse:'Rinse & dry',cloth:'Cloth',plate:'Stir plate',bar:'Add bar',motor:'Start',speed:'Speed',
-    rod:'Glass rod',solidWaste:'Discard solid',pad:'Weighing paper',stand:'Scoop',salt:'Scoop salt'
+    rod:'Glass rod',solidWaste:'Discard solid',pad:'Weighing paper',stand:'Scoop',salt:'Scoop salt',jar:'Salt jar'
   };
   for(const [id,spec] of Object.entries(G.specs))equipmentNames[id]=spec.name;
   for(const [key,label] of Object.entries(equipmentNames))buttons['glass:'+key]=label;
-  let glass=G.create(),flowTime=performance.now(),motion=null;
+  const world=VisLab.world;
+  let glass=world.glass,flowTime=performance.now(),motion=null;
   let focusGlass='',added=0;
-  const glassName=id=>G.specs[id].name.split(' · ')[0];
+  const glassName=id=>[G.specs[id].tag||G.specs[id].name.split(' · ')[0],glass.vessels[id].note].filter(Boolean).join(' · ');
   function residueLabel(v){
     return v.residueLeft<=.33?'Trace residue':v.residueLeft<=.7?'Light residue':'Residue';
   }
   function describeLiquid(v,id=focusGlass){
+    if(id==='dryVial'&&v.solid&&!v.ml)return v.drySeconds>=IronLab.limits.oven?'Dried solid':v.drySeconds?'Partly dried':'Solid';
+    if(v.leaves&&!v.ml)return Pigments.note(v);
+    if(v.cake&&!v.ml)return 'Retained pulp';
+    if(v.film)return G.volume(v)+' µL film';
     if(v.residue!=null&&!v.ml&&!v.solid)return 'Empty · '+residueLabel(v);
     const spec=G.specs[id],volume=G.volumeLabel(spec,v.ml);
-    if(v.solid)return v.ml?volume+(spec.profile?' · Invert to dissolve':' · Stir to dissolve'):'Add water first';
+    const composition=!VisLab.practice&&G.strength(v.solution);
+    const content=composition?volume+' · '+composition:volume;
     const c=G.concentration(v);
-    return volume+(c===null?'':' · '+(c<.0001?'<0.0001':Number(c.toPrecision(6)))+' g/L')+(v.mixed?' · Mixed':'');
+    const concentration=c===null?'':' · '+(c<.0001?'<0.0001':Number(c.toPrecision(5)))+' g/L';
+    if(v.solid){
+      const mg=v.solid*1000;
+      return (v.ml?content+concentration+' · ':'')+(mg<.001?'<0.001':Number(mg.toPrecision(4)))+' mg undissolved';
+    }
+    return content+concentration+(v.mixed?' · Mixed':'');
   }
   const glassTools=by('glass-tools'),readButton=by('read-level');
   let readingId='',eyeSlot='';
   function syncReader(id){
-    const v=glass.vessels[id],spec=G.specs[id];
-    if(!spec||spec.shape==='beaker'||v.slot==='cabinet'||v.slot==='dryer'||bookOpen||probeScan||station){
+    const tube=id==='burette'&&buretteDocked();
+    const v=tube?{slot:'burette'}:glass.vessels[id],spec=tube?{shape:'tube'}:G.specs[id];
+    by('vis-read').hidden=true;
+    if(!spec||spec.chl||spec.shape==='cell'||spec.shape==='beaker'||v.slot==='cabinet'||v.slot==='dryer'||bookOpen||probeScan||station){
       glassTools.hidden=true;readingId='';eyeSlot='';return;
     }
     if(id!==readingId||eyeSlot!==v.slot)eyeSlot='';
     glassTools.hidden=false;readingId=id;
+    by('vis-read').hidden=!(VisLab.practice&&!world.ironRun&&!world.clockRun&&!world.chlRun&&eyeSlot==='table'&&id==='flask2'&&v.ml&&VisLab.run.meniscus?.ml!==v.ml);
     readButton.textContent=eyeSlot?'Back':'Eye level';
     readButton.setAttribute('aria-label',eyeSlot?'Back from eye level':'Eye level');
     readButton.setAttribute('aria-pressed',String(!!eyeSlot));
+    labelButton.hidden=!!eyeSlot||spec.shape!=='flask'||tool.held||!!pendingNote;
+    labelButton.textContent=v.note?'Edit label':'Label';
     by('fine-flow').hidden=v.slot!=='sink';
     by('fine-flow').setAttribute('aria-pressed',String(!!glass.fineFlow));
     by('invert-flask').hidden=!spec.profile||v.slot!=='hand'||!v.ml;
     by('invert-flask').disabled=motion?.source==='stopper';
     readButton.disabled=motion?.source==='stopper';
+  }
+  // The pad can be used before choosing a flask. Only an explicit
+  // pending slip changes the next flask tap; it never occupies a hand.
+  const labelButton=by('flask-label'),editor=by('note-editor'),input=by('note-text'),slip=by('pending-note');
+  let pendingNote='',editing='';
+  function cancelNote(){
+    pendingNote='';slip.hidden=true;
+  }
+  function editNote(id='',draft){
+    if(!inFree||bookOpen||probeScan||tool.held||heldStock()||carriedKit()||eyeSlot||editor.open)return;
+    const hand=G.held(glass);
+    if((id&&G.specs[id]?.shape!=='flask')||(hand&&hand!==id))return;
+    editing=id;
+    const v=glass.vessels[id];
+    by('note-caption').textContent=id?'Flask label · '+(G.specs[id].tag||G.specs[id].nominal+' mL'):'Flask label';
+    input.value=draft??v?.note??'';
+    by('note-remove').hidden=!v?.note;
+    by('note-attach').textContent=id?'Stick on':'Choose flask';
+    by('note-attach').disabled=!G.noteText(input.value);
+    editor.showModal();
+    input.focus({preventScroll:true});input.select();
+  }
+  labelButton.onclick=()=>editNote(readingId);
+  input.oninput=()=>{by('note-attach').disabled=!G.noteText(input.value);};
+  editor.onkeydown=e=>e.stopPropagation();
+  by('note-cancel').onclick=()=>editor.close();
+  function applyNote(text){
+    editor.close();
+    cancelNote();
+    if(editing)G.labelFlask(glass,editing,text);
+    else if(text){
+      pendingNote=text;
+      slip.textContent='“'+text+'”  ×';
+      slip.setAttribute('aria-label','Cancel label: '+text);
+      slip.hidden=false;
+    }
+    draw();
+  }
+  by('note-remove').onclick=()=>applyNote('');
+  editor.querySelector('form').onsubmit=e=>{
+    e.preventDefault();
+    const text=G.noteText(input.value);
+    if(text)applyNote(text);
+  };
+  slip.onclick=()=>{cancelNote();draw();};
+  function stickPending(id){
+    if(!pendingNote)return false;
+    const text=pendingNote;
+    cancelNote();
+    if(!inFree||bookOpen||tool.held||G.held(glass)||heldStock()||carriedKit()||
+       G.specs[id]?.shape!=='flask'||!equipmentMarkers().includes('glass:'+id))return false;
+    if(glass.vessels[id].note)editNote(id,text);
+    else G.labelFlask(glass,id,text);
+    focusGlass=id;added=0;draw();
+    return true;
   }
   function leaveEyeLevel(){
     if(!eyeSlot)return;
@@ -53,7 +124,7 @@
   readButton.onclick=()=>{
     if(!inFree||!readingId||motion&&performance.now()<motion.start+motion.duration)return;
     if(eyeSlot)return leaveEyeLevel();
-    eyeSlot=glass.vessels[readingId].slot;
+    eyeSlot=readingId==='burette'?'burette':glass.vessels[readingId].slot;toolMessage='';
     syncReader(readingId);emit();
   };
   window.addEventListener('keydown',e=>{
@@ -74,8 +145,136 @@
     LabSound.play(glass.running?'tap-open':'tap-close');
   }
   let motorWake;
+  const buretteVolume=b=>(Math.round(G.volume(b)/10)/100).toFixed(2);
+  const buretteLabel=b=>'Burette · '+buretteVolume(b)+' / 50 mL'+(b.ml?' · '+F.liquidName(b.solution):'');
+  function meter(){
+    const b=glass.burette;
+    if(toolMessage.startsWith('Burette · ')){
+      toolMessage=buretteLabel(b);
+      if(by('tool-feedback').textContent!==toolMessage)by('tool-feedback').textContent=toolMessage;
+    }
+    const text=(b.open?'Open':'Closed')+' · '+buretteVolume(b)+' mL left';
+    const key=markers['glass:valve'];
+    if(key.textContent!==text){
+      key.textContent=text;
+      key.setAttribute('aria-label','Stopcock · '+text);
+    }
+  }
+  const ironTick=IronLab.timeline(),passage=by('lab-passage');
+  const runningIron=()=>inFree&&VisLab.practice&&(world.ironRun||world.clockRun||world.chlRun);
+  const progress=by('dry-progress');
+  let ironInterval,lastSave=0;
+  function tickIron(now,nextRate){
+    if(ironTick(glass,inFree&&!document.hidden&&passage.hidden?world:null,now,nextRate))
+      by('iron-alarm').textContent='Timer · Time up';
+  }
+  function showIronTime(){
+    const c=IronLab.benchClock(world),left=IronLab.remaining(c);
+    const now=by('lab-now'),dial=by('iron-timer');
+    if(now)now.textContent=IronLab.labTime(IronLab.timerSeconds(c));
+    if(dial)dial.textContent=left===null?'Off':left?IronLab.time(left):'Time up';
+    const bay=IronLab.exposure(glass.vessels.dryVial);
+    progress.toggleAttribute('data-cooler',glass.vessels.dryVial.slot==='cooler');
+    progress.hidden=!bay;
+    if(bay){
+      const title=bay.name+' · '+bay.state;
+      const value=IronLab.time(bay.seconds)+' / '+bay.goal+' · '+c.rate+'×';
+      if(progress.firstElementChild.textContent!==title)progress.firstElementChild.textContent=title;
+      if(progress.children[1].textContent!==value)progress.children[1].textContent=value;
+      progress.lastElementChild.value=bay.seconds/bay.target;
+    }
+  }
+  function skipTime(){
+    const input=by('station').querySelector('[data-lab-jump]');
+    if(!inFree||station!=='timer'||!passage.hidden||document.hidden||!input?.reportValidity())return;
+    const seconds=input.valueAsNumber*60;
+    const now=performance.now(),clock=world.clock;
+    tickIron(now);
+    const from=IronLab.timerSeconds(clock);
+    // Commit once, then display the transition. Disconnect the time origin
+    // until it is over, including on visibility changes or intervening draws.
+    ironTick(glass,null,now);
+    const due=IronLab.elapse(glass,clock,seconds);
+    const message='+'+input.valueAsNumber+' lab min'+(due?' · Time up':'');
+    passage.hidden=false;
+    const digits=passage.querySelector('strong'),still=reduced(),duration=still?350:850;
+    passage.querySelector('span').textContent=message;
+    const when=IronLab.labTime(IronLab.timerSeconds(clock));
+    by('iron-alarm').textContent=message+' · '+when;
+    VisLab.saveBench();showIronTime();
+    window.dispatchEvent(new Event('iron-tick'));
+    function roll(t){
+      if(passage.hidden)return;
+      const x=still?1:Math.max(0,Math.min(1,(t-now)/(duration*.76)));
+      digits.textContent=x===1?when:IronLab.labTime(from+seconds*x*x*(3-2*x));
+      if(x<1)requestAnimationFrame(roll);
+    }
+    roll(now);
+    setTimeout(()=>{
+      passage.hidden=true;
+      tickIron(performance.now());
+    },duration);
+  }
+  by('station').addEventListener('input',e=>{
+    if(!inFree||e.target.id!=='lab-rate')return;
+    tickIron(performance.now(),e.target.valueAsNumber);
+    if(!passage.hidden)world.clock.rate=e.target.valueAsNumber; // no active timeline during a skip
+    by('lab-multiplier').textContent=world.clock.rate+'×';
+    showIronTime();window.dispatchEvent(new Event('iron-tick'));
+  });
+  by('station').addEventListener('change',e=>{
+    if(inFree&&e.target.id==='lab-rate')VisLab.saveBench();
+  });
+  function syncIronClock(){
+    tickIron(performance.now());
+    if(!inFree){
+      by('pigment-tools').hidden=true;
+      progress.hidden=true;
+      if(ironInterval)VisLab.saveBench();
+      clearInterval(ironInterval);ironInterval=null;
+      by('iron-alarm').textContent='';
+      return;
+    }
+    showIronTime();
+    if(!ironInterval)ironInterval=setInterval(()=>{
+      if(document.hidden||!inFree)return;
+      const now=performance.now();
+      tickIron(now);showIronTime();
+      if(!by('pigment-tools').hidden)updatePigmentTools();
+      if(world.clockRun){
+        const count=world.clockRun.records.length;
+        ClockLab.observe(world);
+        if(world.clockRun.records.length!==count)drawFree();
+      }
+      window.dispatchEvent(new Event('iron-tick'));
+      if(now-lastSave>3000){VisLab.saveBench();lastSave=now;}
+    },250);
+  }
+  function suspendIron(){
+    if(!inFree)return;
+    const now=performance.now();
+    ironTick(glass,world,now);
+    ironTick(glass,null,now);
+    VisLab.saveBench();
+  }
+  window.addEventListener('pagehide',suspendIron);
+  let wasDocked=true;
   function settleWater(){
     const now=performance.now();
+    // Never deliver the elapsed time spent carrying a stand, even if the
+    // scene stopped rendering while the player stood still.
+    if(inFree)tickIron(now);
+    const docked=buretteDocked(),continuous=wasDocked&&docked;
+    wasDocked=docked;
+    if(continuous&&inFree&&glass.burette?.open&&!document.hidden&&
+       !(motion?.destination==='burette'&&now<motion.start+motion.duration)){
+      if(G.dispense(glass,(now-flowTime)/1000)){
+        meter();
+        const id=G.at(glass,'buret');
+        if(by('equipment-status').dataset.outlet===id)
+          by('equipment-status').textContent=glassName(id)+' · '+describeLiquid(glass.vessels[id],id);
+      }
+    }
     if(inFree&&G.spin(glass,(now-flowTime)/1000))queueMicrotask(()=>{if(inFree)draw();});
     if(inFree&&glass.running){
       G.advance(glass,(now-flowTime)/1000);
@@ -88,10 +287,79 @@
     }
     flowTime=now;
   }
+  document.addEventListener('visibilitychange',()=>{
+    flowTime=performance.now();
+    if(document.hidden)suspendIron();else tickIron(flowTime);
+  });
+  // Physical state belongs to the movable flask, including in an
+  // unassigned room or after restoring the same bench.
+  function vacuum(key){
+    const v=glass.vessels.filter;
+    if(!inFree||bookOpen||G.held(glass)||tool.held||heldStock()||carriedKit()||!hoseReach(v))return;
+    if(motion?.source==='bulb')return;
+    if(key==='hose'){
+      if(v.hose)delete v.hose;else v.hose=true;
+      if(motion?.source==='vacuum')motion=null;
+    }else{
+      if(!v.hose||motion&&performance.now()<motion.start+motion.duration||
+         !Pigments.operate(world,'filter','vacuum',G))return;
+      if(!reduced()){
+        const run=motion={source:'vacuum',destination:'filter',amount:0,start:performance.now(),duration:1160};
+        setTimeout(()=>{if(motion===run){motion=null;draw();}},run.duration);
+      }
+    }
+    focusGlass='filter';station='';toolMessage='';
+    LabSound.play('glass-rest');draw();
+  }
+  function updatePigmentTools(){
+    const b=by('pigment-tools'),v=glass.vessels[focusGlass];
+    const choices=inFree&&!bookOpen&&!station&&!tool.held&&!G.held(glass)&&!heldStock()&&!carriedKit()&&
+      v&&['table','pan'].includes(v.slot)?Pigments.actions(focusGlass,v):[];
+    if(focusGlass==='filter'&&choices.length){
+      if(!hoseReach(v)||!v.hose||!v.ml)choices.length=0;
+      if(hoseReach(v))choices.push(['hose',v.hose?'Disconnect hose':'Connect hose']);
+    }
+    const bulb=G.bulbDraw(glass,focusGlass);
+    if(bulb&&inFree&&!bookOpen&&!station&&!tool.held&&!heldStock()&&!carriedKit()&&
+       (!motion||performance.now()>=motion.start+motion.duration))
+      choices.push(['bulb','Transfer pipet → '+G.specs[bulb.to].name]);
+    b.hidden=!choices.length;
+    if(b.hidden)return;
+    const key=JSON.stringify(choices);
+    if(b.dataset.keys!==key){
+      b.dataset.keys=key;
+      b.innerHTML='<output></output>'+choices.map(([k,title])=>'<button data-op="'+k+'">'+title+'</button>').join('');
+    }
+    b.firstElementChild.textContent=Pigments.note(v);
+  }
+  by('pigment-tools').onclick=e=>{
+    if(!inFree||bookOpen||tool.held||G.held(glass)||heldStock()||carriedKit())return;
+    if(e.target.dataset.op==='bulb'){
+      if(motion&&performance.now()<motion.start+motion.duration)return;
+      const stroke=G.bulbTransfer(glass,focusGlass);
+      if(!stroke)return;
+      if(!reduced()){
+        const run=motion={source:'bulb',...stroke,destination:stroke.to,amount:0,start:performance.now(),duration:1960};
+        setTimeout(()=>{if(motion===run){motion=null;draw();}},run.duration);
+      }
+      LabSound.play('glass-rest');toolMessage='';return draw();
+    }
+    if(focusGlass==='filter'&&['hose','vacuum'].includes(e.target.dataset.op))return vacuum(e.target.dataset.op);
+    if(Pigments.operate(world,focusGlass,e.target.dataset.op,G)){
+      LabSound.play('glass-rest');draw();
+    }
+  };
   function equipmentMarkers(){
     const hand=G.held(glass),source=glass.vessels[hand];
+    if(heldStock()==='Spinach'){
+      const targets=['glass:tare','glass:unit'];
+      if(glass.paper==='pan'&&!glass.solid)targets.push('glass:pan','glass:leafBack');
+      if(['pan','table'].includes(glass.vessels.mortar.slot))targets.push('glass:mortar');
+      return targets;
+    }
     const wide=['room','service'].includes(view)||walking;
-    const ids=[];
+    const ids=hand||tool.held?[]:['uv'];
+    if(wide&&!hand&&!tool.held&&hoseReach(glass.vessels.filter))ids.push('hose');
     if(wide||view==='sink'){
       ids.push('tap');
       if(source&&!G.at(glass,'sink'))ids.push('sink');
@@ -100,7 +368,7 @@
       if(placed&&!hand&&!tool.held&&glass.vessels[placed].ml)ids.push('empty');
       if(!tool.held){
         if(!hand||hand==='cloth')ids.push('cloth');
-        if(!G.at(glass,'dryer')&&(source||!hand&&placed))ids.push('rinse');
+        if(source||!hand&&placed)ids.push('rinse');
       }
     }
     if(wide||view==='pan'){
@@ -112,41 +380,53 @@
           if(!glass.magnet.on)ids.push('bar');
           if(glass.magnet.bar)ids.push('motor','speed');
         }
+        if(!hand||hand==='jar')ids.push('jar');
         if(!hand||hand==='scoop')ids.push('stand');
         if(!hand||hand==='rod')ids.push('rod');
         if(!hand&&glass.paper==='pad'||hand==='paper')ids.push('pad');
-        if(hand==='paper'&&glass.solid||source?.solid&&!source.ml)ids.push('solidWaste');
+        if(hand==='paper'&&(glass.solid||glass.paperLeaves)||hand==='scoop'&&glass.dose||(source?.solid||source?.cake||source?.leaves)&&!source.ml)ids.push('solidWaste');
         if(hand==='scoop'&&!glass.dose)ids.push('salt');
         if(G.panFree(glass)&&(source||hand==='paper')||
-           glass.paper==='pan'&&(!hand||hand==='scoop'&&glass.dose))ids.push('pan');
+           glass.paper==='pan'&&(!hand||hand==='jar'||hand==='scoop'&&glass.dose))ids.push('pan');
       }
     }
+    if((wide||view==='cabinet')&&!tool.held&&(!hand||G.specs[hand]?.shape==='flask'))ids.push('notes');
     if((wide||view==='cabinet')&&source&&!source.ml&&!source.solid)ids.push('cabinet');
     for(const [id,v] of Object.entries(glass.vessels)){
-      if(v.slot==='hand'||!wide&&view!==v.slot)continue;
+      if(['oven','cooler'].includes(v.slot)||v.slot==='vis'||v.slot==='hand'||!wide&&view!==v.slot)continue;
       if(v.slot==='dryer'&&(hand||tool.held||motion?.source==='wash'))continue;
       if(!hand||hand==='rod'&&G.canStir(v,id)||G.acceptsSolid(glass,id)||source?.ml&&v.ml<G.specs[id].capacity)ids.push(id);
     }
+    if(hand==='jar')return ids.concat('valve').filter(k=>k==='jar'||k==='valve'||k==='unit'||k==='tare'||G.acceptsSolid(glass,k)).map(k=>'glass:'+k);
     const regular=FreeBenchUI.markers(walking?'room':view,tool,sandbox,!hand&&available('probe'));
     if(!walking&&['cabinet','sink','pan'].includes(view))regular.length=0;
     if(source?.ml)regular.push('rack:control','rack:spike','vials:control','vials:spike');
-    if(hand==='cloth')return ['glass:cloth'];
+    if(hand==='cloth')return ['glass:cloth','glass:tare','glass:unit','glass:valve'];
+    ids.push('valve','burette');
+    if(source&&G.specs[hand].shape!=='cell'&&!G.at(glass,'buret'))ids.push('buret');
+    if(!hand&&!tool.held&&regular.includes('pipette'))regular.push('pipette:2');
     return [...regular.filter(id=>id!=='pipette'||!hand),...ids.map(id=>'glass:'+id)];
   }
-  function animateEquipment(source,destination,amount,dipped=false){
+  // The 3D view acknowledges contact on the frame the move reaches its
+  // support. Keep the audio-only fallback usable without WebGL.
+  function landing(id){
+    if(by('stage').classList.contains('no-3d'))LabSound.play(id==='paper'?'paper-rest':'glass-rest');
+    else window.afterHoursEquipmentGuide?.landing?.(glass,id);
+  }
+  function animateEquipment(source,destination,amount,dipped=false,powder=false,leaves=false,draining=null){
     if(amount>0){
-      const duration=dipped?470:destination==='salt'?760:1250,instant=reduced();
+      const duration=leaves?820:source==='bottle'?560:dipped?470:destination==='salt'?760:1250,instant=reduced();
       if(!instant){
-        motion={source,destination,amount,dipped,start:performance.now(),duration};
-        if(source==='paper'&&glass.vessels[destination]){
+        motion={source,destination,amount,dipped,powder,leaves,draining,start:performance.now(),duration};
+        if(leaves||source==='bottle'||source==='jar'||source==='paper'&&glass.vessels[destination]){
           const pour=motion;
           setTimeout(()=>{if(motion===pour){motion=null;draw();}},duration);
         }
       }
       // The stream starts at 28% of the reach. The scoop turns halfway through.
-      const cue=destination==='solidWaste'?'grains':source==='scoop'&&destination==='salt'?'scoop':
-        source==='paper'||source==='scoop'?'grains':'pour';
-      const phase=dipped?.26:cue==='pour'?.28:source==='paper'?.35:.45;
+      const cue=leaves?'paper-rest':powder||destination==='solidWaste'?'grains':source==='scoop'&&destination==='salt'?'scoop':
+        source==='paper'||source==='jar'||source==='scoop'?'grains':'pour';
+      const phase=source==='bottle'?0:dipped?.26:cue==='pour'?.28:source==='paper'?.35:.45;
       LabSound.play(cue,instant?0:duration*phase/1000);
     }
     draw();
@@ -162,14 +442,14 @@
   amountInput.addEventListener('keydown',e=>{
     if(!/^Arrow(Left|Right|Down|Up)$/.test(e.key)||e.metaKey||e.ctrlKey||e.altKey)return;
     e.preventDefault();
-    const step=e.shiftKey?100:1000;
+    const step=e.shiftKey?10:1;
     if(e.key==='ArrowLeft'||e.key==='ArrowDown')amountInput.stepDown(step);
     else amountInput.stepUp(step);
     showAmount(+amountInput.value);
   });
   const scoopControls=by('scoop-adjust');
   function shakeBack(){
-    const pinch=Math.min(glass.dose,.1);
+    const pinch=G.pinch(glass);
     if(!inFree||bookOpen||probeScan||tool.held||
        motion&&performance.now()<motion.start+motion.duration||!G.balance(glass,'shake'))return false;
     // The pointer already placed the spoon. Only the released grains need
@@ -187,8 +467,8 @@
   });
   function mixGlass(id,invert=false){
     const v=glass.vessels[id];
-    if(!invert&&(!G.canStir(v,id)||!v.ml||!v.solid))return draw();
-    const action=motion={source:invert?'stopper':'rod',destination:id,amount:0,start:performance.now(),duration:invert?1860:1540};
+    if(!invert&&(!G.canStir(v,id)||!v.ml||!v.solid&&!G.needsMix(v)&&!ClockLab.present(v.solution)))return draw();
+    const action=motion={remaining:v.ml?G.equilibrium(v).solid:0,source:invert?'stopper':'rod',destination:id,amount:0,start:performance.now(),duration:invert?1860:1540};
     function finish(){
       // Leaving Lab or resetting cancels the pending stir, never its mass.
       if(action!==motion||!inFree)return;
@@ -199,10 +479,11 @@
     setTimeout(finish,action.duration);
     draw();
   }
-  function useEquipment(key,dragGrams){
+  function useEquipment(key,dragGrams,holdMs){
     settleWater();
     const hand=G.held(glass);
     const carriedDose=glass.dose;
+    const leafReading=key==='pan'&&glass.paperLeaves?G.reading(glass):null;
     added=0;
     if(key==='cloth'){
       if(!tool.held&&G.cloth(glass)){station='';focusGlass='';}
@@ -210,7 +491,7 @@
     }
     if(key==='rinse'){
       const id=G.rinse(glass);
-      if(!id){toolMessage='Empty glass before rinsing.';return draw();}
+      if(!id){toolMessage='';washStatus=G.at(glass,'dryer')?'Drying rack occupied':'Vessel still contains sample';return draw();}
       station='';focusGlass='';
       const action=motion={source:'wash',destination:id,amount:0,start:performance.now(),duration:2400};
       LabSound.play('pour',reduced()?0:.55);
@@ -225,25 +506,53 @@
     }
     if(['bar','motor','speed'].includes(key)){
       station='';focusGlass=G.at(glass,'plate');
-      if(!G.motor(glass,key))toolMessage='Add water before starting.';
+      if(!G.motor(glass,key))toolMessage='No liquid';
       return draw();
     }
     if(key==='plate'&&!hand){
-      toolMessage='Magnetic stirrer · Set a beaker here.';
+      toolMessage='Stir plate · Empty';
+      return draw();
+    }
+    if(key==='valve'){
+      glass.burette.open=!glass.burette.open;
+      focusGlass=G.at(glass,'buret')||'';station='';
+      return draw();
+    }
+    if(key==='burette'){
+      station='';focusGlass='burette';
+      if(glass.vessels[hand]?.ml){
+        const amount=G.pour(glass,'burette');
+        if(amount)return animateEquipment(hand,'burette',amount);
+      }
+      toolMessage=buretteLabel(glass.burette);
       return draw();
     }
     if(glass.vessels[key])focusGlass=key;
     else if(key==='tap')focusGlass=G.at(glass,'sink')||'';
     else if(key==='empty')focusGlass=G.at(glass,'sink')||'';
-    else if(key==='sink'||key==='pan'||key==='plate')focusGlass=glass.vessels[hand]?hand:'';
+    else if(key==='sink'||key==='pan'||key==='plate'||key==='buret')focusGlass=glass.vessels[hand]?hand:'';
     else if(key!=='rod')focusGlass='';
+    if(hand==='jar'&&key!=='jar'&&key!=='tare'){
+      if(!G.acceptsSolid(glass,key))return draw();
+      added=G.tipJar(glass,key,holdMs);
+      return animateEquipment(hand,key,added);
+    }
     if(hand==='rod'&&glass.vessels[key])return mixGlass(key);
-    if(key==='solidWaste')return animateEquipment(hand,key,G.discardSolid(glass));
+    if(key==='solidWaste'){
+      const leafy=hand==='paper'&&!!glass.paperLeaves;
+      return animateEquipment(hand,key,G.discardSolid(glass),false,false,leafy);
+    }
     if(hand==='paper'&&glass.vessels[key]){
       station='';
+      const measured=glass.yellowPaper||0,leafy=!!glass.paperLeaves;
       const amount=G.tipPaper(glass,key);
-      added=amount;
-      return animateEquipment(hand,key,amount);
+      if(amount&&VisLab.pending&&measured){
+        world.transfer=+(world.transfer+measured).toFixed(10);world.beaker=key;
+        world.events.push({id:'weigh',grams:measured,vessel:key});
+      }
+      added=leafy?0:amount;
+      if(leafy&&amount)focusGlass=key;
+      return animateEquipment(hand,key,amount,false,false,leafy);
     }
     if(key==='empty'){
       const id=G.at(glass,'sink');
@@ -256,18 +565,31 @@
       G.tare(glass);
       LabSound.play('tare');
     }else if(key==='drain'||glass.vessels[key]&&hand){
-      return animateEquipment(hand,key,G.pour(glass,key));
+      const v=glass.vessels[hand];
+      const draining=hand==='separator'&&v.vents&&v.rest>=120&&v.solution?.heptane
+        ?{organic:v.solution.heptane/1000,pigment:v.solution.pigment}:null;
+      return animateEquipment(hand,key,G.pour(glass,key),false,false,false,draining);
     }else if(glass.vessels[key]){
       if(G.move(glass,key,'hand',tool.held))LabSound.stopContact('glass-rest');
     }else if(glass.vessels[hand]){
-      if(G.move(glass,hand,key))LabSound.play('glass-rest',reduced()?0:.21);
-    }else if(G.balance(glass,key,tool.held,dragGrams??+amountInput.value)){
+      if(G.move(glass,hand,key))landing(hand);
+    }else if(key==='salt'&&VisBench.atBalance(world)?VisBench.scoop(world,dragGrams):
+      G.balance(glass,key,tool.held,dragGrams??+amountInput.value)){
       station='';
+      if(key==='pan'&&!hand){
+        ClockLab.weighing(world);
+        if(glass.paperLeaves&&world.chlRun&&glass.paper==='hand'){
+          world.chlRun.weighings.push(leafReading);
+        }
+      }
       if(hand==='scoop'&&key!=='stand'){
-        if(dragGrams)amountInput.value=String(dragGrams);
+        if(dragGrams&&!VisLab.practice)amountInput.value=String(dragGrams);
         return animateEquipment(hand,key,carriedDose||glass.dose,!!dragGrams);
       }
-      if(hand==='paper')LabSound.play('paper-rest',reduced()?0:.21);
+      if(hand==='paper'){
+        landing('paper');
+        if(VisLab.practice&&glass.vessels[VisLab.run.beaker]?.solid)focusGlass=VisLab.run.beaker;
+      }
       else if(!hand&&glass.paper==='hand')LabSound.stopContact('paper-rest');
     }
     draw();
@@ -280,7 +602,14 @@
   const PROBE_SCAN_MS=1650;
   let tool=AfterRun.pipette(),deskOpen=false,bookOpen=false,bookFocus=null,bookDismissTimer=null,toolMessage='';
   const F=FreeBench;
-  let sandbox=F.create(), freeTool=AfterRun.pipette(), freeStep=1, inFree=false, parked=null, freeBookStamp='';
+  let methods=false;
+  let sandbox=world.sandbox??F.create(),freeTool=world.tool,freeStep=1,inFree=false,parked=null,freeBookStamp='';
+  if(!world.sandbox){
+    sandbox.waste=world.waste||0;
+    if(!VisLab.pending)freeTool=world.tool=AfterRun.pipette();
+  }
+  world.sandbox=sandbox;
+  F.initPipettes(freeTool);
   const freeLabel={timer:'Timer','rack:control':'Tube 1','rack:spike':'Tube 2','vials:control':'Vial 1','vials:spike':'Vial 2','probe':'Probe'};
   function switchMode(mode,toCalendar=false){
     if(probeScan||(!inFree&&mode==='guided')||(inFree&&mode==='lab'))return;
@@ -301,7 +630,8 @@
       by('set-pipette').disabled=false;
       glassTools.hidden=true;readingId='';eyeSlot='';
       clearTimeout(motorWake);glass.magnet.on=false;
-      motion=null;inFree=false;
+      delete world.scanning;VisLab.leavePractice();methods=false;by('vis-read').hidden=true;
+      motion=null;inFree=false;syncIronClock();
       ({view,station,deskOpen,tab,tool,toolMessage,feedback}=parked);
       if(toCalendar){view='calendar';station='';deskOpen=false;}
       job=null;lastLog=-1;
@@ -315,32 +645,105 @@
     if(!inFree&&!toCalendar&&parked.bookOpen){openBook(parked.tab);return;}
     draw();
   }
-  let available=()=>true;
+  let hoseReach=()=>false,carriedKit=()=>null,available=()=>true,heldStock=()=>null,buretteDocked=()=>true,transitStock=()=>null;
   // Station panels can address another device (waste, pipette or scanner).
   // Guard those routes as well as the model and its marker.
   function needs(op,arg){
-    if(op==='free-empty'||op==='dropTool'&&tool.load)return 'waste';
+    if(op==='free-empty')return 'waste';
+    if(op==='dropTool')return 'pipette';
     if(op==='free-open'||op==='hit')return arg;
     return station;
   }
   function freePicture(){
-    return {view,cameraReset,course:window.labCourse?.snapshot()??null,lessonDisplay:null,
+    const practical=world;
+    return {view,cameraReset,recreate:VisLab.practice,ironClock:world.clock,practical,course:window.labCourse?.snapshot()??null,lessonDisplay:null,
       job,scan:probeScan,clock:sandbox.clock,started:keys.some(k=>sandbox.tube[k].live),read:null,bookOpen,deskOpen:false,tool:{...tool},
       tubes:Object.fromEntries(keys.map(k=>[k,sandbox.vial[k].volume?{...sandbox.vial[k]}:null])),
       bases:Object.fromEntries(keys.map(k=>[k,{A:sandbox.tube[k].volume,B:0,solvent:0}])),
-      removed:{control:0,spike:0},waste:sandbox.waste,selected:station,markerIds:equipmentMarkers(),
+      removed:{control:0,spike:0},waste:sandbox.waste,collection:sandbox.lastCollection?.volume??0,selected:station,markerIds:equipmentMarkers(),
       glass,motion,readable:readingId,eyeLevel:eyeSlot?readingId:'',free:F.display(sandbox,available('vials'))};
   }
   function panelOpen(part){
     station=part;
   }
-  function freeHit(part,dragGrams){
+  function practicalHit(part,grams){
+    const run=world;
+    const hand=G.held(glass),id=part.slice(6),v=glass.vessels[id];
+    station='';toolMessage='';
+    const report=text=>{toolMessage=text;draw();return true;};
+    if(part.startsWith('dry:')){
+      settleWater();
+      if(IronLab.station(run,part.slice(4))){
+        focusGlass=G.held(glass)?'dryVial':'';added=0;LabSound.play(G.held(glass)?'kit-move':'glass-rest');
+      }
+      return report('');
+    }
+    if(run.scanning&&part.startsWith('vis:'))return true;
+    if(part.startsWith('vis:')){
+      const action=part.slice(4);
+      if(tool.held)return true;
+      if(action==='insert'){
+        const error=VisBench.seat(run);
+        if(!error){LabSound.play('glass-rest');focusGlass='';}
+        run.instrument=error;
+        return report('');
+      }
+      if(hand)return true;
+      if(action==='cell'){
+        if(VisBench.eject(run))focusGlass='cell';
+        return report('');
+      }
+      if(action==='405'||action==='500'){
+        run.instrument=VisBench.scan(run,+action);
+        return report('');
+      }
+      if(!run.inserted){run.instrument='No cell';return report('');}
+      run.scanning=performance.now();LabSound.play('probe-scan');draw();
+      const finish=()=>{
+        if(!inFree||!run.scanning)return;
+        delete run.scanning;run.instrument=VisBench.scan(run);
+        if(!run.instrument)VisLab.fileAttempt();
+        draw();
+      };
+      if(reduced())finish();else setTimeout(finish,940);
+      return true;
+    }
+    if(!part.startsWith('glass:')&&!part.startsWith('reagent:'))return false;
+    if(v?.slot==='vis')return true;
+    if(tool.held&&(part.startsWith('reagent:')||v&&VisLab.pending)){
+      const source=part.startsWith('reagent:')?part.slice(8):id;
+      const drawLiquid=!tool.load,q=tool.load?.volume||tool.volume;
+      const pigment=tool.load?.pigment||(!tool.load&&v?.solution?.pigment);
+      const problem=VisBench.pipette(run,source);
+      if(problem)return report(problem);
+      toolJob(!v?'aspirate':drawLiquid?'aspirateSample':'transfer',
+        {glassId:v?id:null,volume:q,reagent:'solvent',pigment,bottle:v?null:VisBench.staged(run,source)});
+      return report(q+(drawLiquid?' µL loaded':' µL added'));
+    }
+    if(!part.startsWith('glass:'))return true;
+    if(id==='salt'&&VisBench.atBalance(run)&&!grams)return true;
+    if(hand==='flask2'&&v&&VisLab.pending)VisBench.sampleSource(run);
+    return false;
+  }
+  let washStatus='';
+  function freeHit(part,dragGrams,holdMs){
+    washStatus='';
+    if(part==='glass:hose')return vacuum('hose');
+    if(part==='glass:notes'){editNote(G.held(glass)||'',pendingNote||undefined);return;}
+    if(stickPending(part.startsWith('glass:')?part.slice(6):''))return;
     // Reading a different unit must never interrupt a transfer or retare.
+    if(['glass:valve','glass:buret','glass:burette'].includes(part)&&!buretteDocked())return;
+    if(part==='glass:valve'){
+      toolMessage='';return useEquipment('valve');
+    }
+    if(part==='glass:tare'){
+      settleWater();G.tare(glass);LabSound.play('tare');toolMessage='';return draw();
+    }
     if(part==='glass:unit'){
       G.cycleUnit(glass);
       return draw();
     }
-    if(motion?.source==='wash'||motion?.source==='stopper'||motion?.source==='rod'||motion?.source==='paper'&&glass.vessels[motion.destination]){
+    if(motion?.source==='bulb'||motion?.source==='bottle'||motion?.source==='jar'||motion?.source==='wash'||motion?.source==='stopper'||motion?.source==='rod'||motion?.source==='paper'&&glass.vessels[motion.destination]){
       if(part==='glass:tap'){
         settleWater();toggleTap();draw();
       }
@@ -351,6 +754,7 @@
       return;
     }
     motion=null;
+    if(practicalHit(part,dragGrams))return;
     if(part.startsWith('glass:')){
       toolMessage='';
       const id=part.slice(6),v=glass.vessels[id];
@@ -362,21 +766,22 @@
         const result=F.pipetteGlass(sandbox,tool,glass,id);
         if(result){
           const {draw:pull,load}=result;
-          toolJob(pull?'aspirateSample':'transfer',{glassId:id,volume:q,reagent:load.reagent});
+          toolJob(pull?'aspirateSample':'transfer',{glassId:id,volume:q,reagent:load.reagent,pigment:load.pigment});
           focusGlass=id;added=0;
           toolMessage=pull?F.liquidName(load)+' · '+q+' μL loaded':name+' · '+q+' μL added';
           if(G.concentration(v)!==null||G.specs[id].profile)toolMessage+=' · '+describeLiquid(v,id);
         }else if(tool.load)toolMessage='Not enough room · '+q+' μL left in tip.';
         else toolMessage=v.ml?name+' only holds '+G.volume(v)+' μL.':name+' is empty.';
         draw();
-      }else useEquipment(id,dragGrams);
+      }else useEquipment(id,dragGrams,holdMs);
       return;
     }
     const hand=G.held(glass);
-    if(hand==='cloth'||part==='pipette'&&hand)return;
+    if(hand==='cloth'||part.startsWith('pipette')&&hand)return;
     if(glass.vessels[hand]?.ml&&/^(rack:(control|spike)|vials:(control|spike)|waste)$/.test(part)){
       const liquid=F.liquidName(glass.vessels[hand].solution);
       const amount=G.pour(glass,part,(id,ul,load)=>F.addLiquid(sandbox,id,ul,load));
+      if(part==='waste'&&VisLab.practice)VisLab.run.waste=sandbox.waste;
       if(part==='waste'&&sandbox.waste===F.capacity.waste){
         toolMessage=glass.vessels[hand].ml?'Waste jar full · Excess retained.':'Waste jar full.';
         if(!amount)panelOpen('waste');
@@ -387,7 +792,7 @@
     if(part==='desk'||part==='stock:ref')return;
     if(part==='calendar'){switchMode('guided',true);return;}
     const [zone,key]=part.split(':');
-    if(zone==='dial'){turnDial(10);return;}
+    if(zone==='dial'){turnDial(50);return;}
     feedback='';toolMessage='';
     if(zone==='probe'){
       if(tool.held||hand)return;
@@ -396,8 +801,10 @@
       draw();
       return probeMenu.toggle(sandbox.probe.mode);
     }else if(zone==='pipette'){
-      if(!tool.held){AfterRun.pickUp(tool);toolJob('lift');}
-      if(view==='room'&&!tool.load)toolMessage='Stock bottles are left of the rack.';
+      if(F.liftPipette(tool,key==='2'?1:0)){
+        toolJob('lift');
+        if(tool.load)toolMessage=F.liquidName(tool.load)+' · '+tool.load.volume+' μL loaded';
+      }
       station='';
     }else if(zone==='stock'&&Object.hasOwn(F.stores,key)){
       station='';
@@ -457,8 +864,7 @@
     if(!available(needs(op,key)))return;
     feedback='';
     if(op==='dropTool'){
-      if(tool.load){panelOpen('waste');feedback='The tip contains '+tool.load.volume+' μL.';}
-      else{AfterRun.setDown(tool);toolJob('lower');toolMessage='';}
+      if(F.parkPipette(tool)){station='';toolJob('lower');toolMessage='';}
     }else if(op==='free-open')panelOpen(key);
     else if(op==='free-mix'){
       const targets=key==='both'?keys:[key];
@@ -478,7 +884,25 @@
         toolMessage='';
         if(sandbox[kind][k].volume)feedback='Waste jar full. Excess retained.';
       }
-    }else if(op==='free-wait'){
+    }else if(op==='lab-zero'){
+      if(!inFree||station!=='timer'||!passage.hidden||document.hidden)return;
+      tickIron(performance.now());
+      IronLab.zeroTimer(world.clock);
+      by('iron-alarm').textContent='Elapsed time reset';
+      VisLab.saveBench();showIronTime();
+      window.dispatchEvent(new Event('iron-tick'));
+      return; // leave the player's current skip and reminder inputs intact
+    }else if(op==='lab-skip'){
+      return skipTime();
+    }else if(op==='iron-start-timer'||op==='iron-clear-timer'){
+      if(!inFree||station!=='timer'||!passage.hidden)return;
+      tickIron(performance.now());
+      const input=by('station').querySelector('[data-iron-minutes]');
+      if(!IronLab.countdown(world.clock,op==='iron-clear-timer'?null:input.valueAsNumber)){
+        input.reportValidity();return;
+      }
+      by('iron-alarm').textContent='';VisLab.saveBench();
+    }else if(op==='free-wait'&&!runningIron()){
       const value=Number(by('station').querySelector('[data-free-step]')?.value);
       const ticks=Math.round(value*100),from=sandbox.clock;
       if(Number.isFinite(value)&&Math.abs(ticks-value*100)<1e-7&&F.advance(sandbox,tool,ticks,glass)){
@@ -514,16 +938,22 @@
     }
   }
   function drawFree(){
+    by('guide-level-bar').hidden=true;
     clearTimeout(motorWake);
     // Complete a cycle even when reduced motion or an occluded canvas stops frames.
-    if(glass.magnet.on&&!glass.magnet.paused&&glass.vessels[G.at(glass,'plate')]?.solid){
+    if(glass.magnet.on&&!glass.magnet.paused&&G.needsMix(glass.vessels[G.at(glass,'plate')])){
       const delay=60000*(G.turnsPerMix-glass.magnet.turns)/glass.magnet.rpm;
       motorWake=setTimeout(()=>{
         settleWater();
-        if(glass.magnet.on&&glass.vessels[G.at(glass,'plate')]?.solid)drawFree();
+        if(glass.magnet.on&&G.needsMix(glass.vessels[G.at(glass,'plate')]))drawFree();
       },Math.ceil(delay)+10);
     }
+    IronLab.weigh(world);
+    world.waste=sandbox.waste;
+    VisLab.track(transitStock(),motion?.source==='wash'||!!world.scanning);
+    syncIronClock();
     const v=by('viewport');
+    v.toggleAttribute('data-sandbox',!VisLab.practice);
     v.dataset.free='yes';v.dataset.scene=view;v.dataset.deskCourse='no';v.dataset.designCourse='no';v.dataset.bookView=bookOpen?'open':'closed';
     window.labCourse?.calendarView(false);
     modes.forEach(b=>{b.checked=b.value==='lab';b.disabled=!!probeScan;});
@@ -531,16 +961,18 @@
     by('wall-calendar').hidden=false;by('wall-calendar').setAttribute('aria-pressed','false');
     by('wall-calendar').textContent='Calendar';by('wall-days').hidden=true;
     by('desk-close').hidden=by('desk-sheet').hidden=by('guided').hidden=by('replay').hidden=true;
-    by('view-zone').textContent='FREE BENCH';
-    by('look-help').textContent='Drag to look · Tap a bench object';
+    by('free-strip-title').textContent=VisLab.practice?(world.chlRun?'Free bench · Chlorophyll':world.clockRun?'Free bench · Clock reaction':world.ironRun?'Free bench · Iron salt':'Free bench · VIS recreation'):'Free bench · No assigned experiment';
+    by('open-notes').querySelector('strong').textContent=VisLab.practice?'Lab notebook':'Session record';
+    by('view-zone').textContent=VisLab.practice?(world.chlRun?'CHL · LAB':world.clockRun?'CLOCK · LAB':world.ironRun?'IRON · LAB':'VIS · LAB'):'FREE BENCH';
+    by('look-help').textContent='';
     by('free-strip-title').hidden=false;
     by('station').hidden=!station||bookOpen||!!probeScan;
     if(!by('station').hidden){
-      by('station').innerHTML=FreeBenchUI.panel(sandbox,station,freeStep,tool,screen,button,row,job,reduced());
+      by('station').innerHTML=FreeBenchUI.panel(sandbox,station,freeStep,tool,screen,button,row,job,reduced(),world.clock,!runningIron());
       for(const b of by('station').querySelectorAll('[data-op]')){
         const part=needs(b.dataset.op,b.dataset.arg);
         if(!available(part)){
-          b.disabled=true;b.title='Place the equipment on the bench first.';
+          b.disabled=true;b.title='Equipment stored';
         }
       }
       animatePanelClock();
@@ -557,21 +989,24 @@
     const hideTool=bookOpen||!!probeScan||view==='window'||view==='service'&&!walking;
     pip.hidden=!tool.held||hideTool;
     pip.dataset.loaded=tool.load?'yes':'no';
-    by('pipette-fine').hidden=false;by('free-pipette-field').hidden=false;
+    by('pipette-fine').hidden=true;by('free-pipette-field').hidden=false;
+    by('pip-slot').textContent='P'+(tool.slot+1);
     by('dose-volume').hidden=by('sample-volume').hidden=true;
-    by('set-pipette').textContent=tool.load?(available('waste')?'Waste jar':'Jar stored'):'Set down';
-    by('set-pipette').disabled=!!tool.load&&!available('waste');
+    by('set-pipette').textContent='Set down';
+    by('set-pipette').disabled=false;
+    by('tip-waste').hidden=!tool.load||!available('waste');
     const input=by('free-pipette-volume');
     input.disabled=!!tool.load;
     if(document.activeElement!==input||input.disabled)input.value=String(tool.volume);
     syncFreeDial();
     const show=toolMessage||(tool.held?(tool.load?tool.load.volume+' μL loaded':'Pipette empty'):'');
     by('tool-feedback').textContent=show;
-    by('tool-feedback').hidden=!show||hideTool||!!station;
+    by('tool-feedback').hidden=VisLab.practice||!show||hideTool||!!station;
     const active=equipmentMarkers();
     const held=G.held(glass);
+    meter();
     markers['glass:cloth'].textContent=held==='cloth'?'Hang cloth':'Cloth';
-    markers['glass:plate'].textContent=held?'Place beaker':'Stir plate';
+    markers['glass:plate'].textContent=held==='dryVial'?'Place vial':held?'Place beaker':'Stir plate';
     markers['glass:bar'].textContent=glass.magnet.bar?'Lift bar':'Add bar';
     markers['glass:motor'].textContent=glass.magnet.on?'Stop':'Start';
     markers['glass:speed'].textContent=glass.magnet.rpm+' rpm';
@@ -579,7 +1014,10 @@
     markers['glass:tap'].textContent=glass.running?'Water off':'Water on';
     markers['glass:stand'].textContent=held==='scoop'?'Rest scoop':'Scoop';
     markers['glass:pad'].textContent=held==='paper'?'Return paper':'Paper';
-    markers['glass:pan'].textContent=held==='scoop'?'Add salt':glass.paper==='pan'?'Lift paper':'Balance pan';
+    markers['glass:jar'].textContent=held==='jar'?'Return jar':'Salt jar';
+    markers['glass:leafBack'].disabled=!Pigments.returnable(glass,heldStock());
+    markers['glass:pan'].textContent=heldStock()==='Spinach'?'Add leaf':held==='jar'?'Pour salt':held==='scoop'?(glass.yellowDose?'Add portion':'Add salt'):glass.paper==='pan'?'Lift paper':'Balance pan';
+    markers['glass:salt'].textContent=VisBench.atBalance(world)?'Microspatula':'Scoop salt';
     const grams=G.reading(glass),weight='Balance · '+G.summaryMass(grams);
     markers['glass:tare'].setAttribute('aria-description',weight);
     const unit=markers['glass:unit'];
@@ -591,7 +1029,7 @@
     for(const [id,v] of Object.entries(glass.vessels)){
       const marker=markers['glass:'+id];
       const name=v.slot==='table'?G.specs[id].name.split(' · ')[0]+' · '+G.specs[id].nominal+' mL':buttons['glass:'+id];
-      marker.textContent=(G.acceptsSolid(glass,id)?'Add solid to ':held==='rod'?'Stir ':'')+name+(v.solid?' · Undissolved':v.residue!=null&&!v.ml?' · '+residueLabel(v):'');
+      marker.textContent=(v.note?v.note+' · ':'')+(G.acceptsSolid(glass,id)?glass.paperLeaves?'Transfer leaves to ':'Add solid to ':held==='rod'?'Stir ':'')+name+(v.solid?' · Undissolved':v.residue!=null&&!v.ml?' · '+residueLabel(v):'');
     }
     const carried=glass.vessels[held];
     if(carried?.ml){
@@ -601,32 +1039,41 @@
     }else for(const id of Object.keys(freeLabel))markers[id].removeAttribute('aria-label');
     const status=by('equipment-status');
     const items=[];
-    if(held==='cloth')items.push('Cloth · Sweep a clear worktop');
+    if(VisBench.atBalance(world)&&held==='scoop')items.push(VisBench.atBalance(world).name+(glass.dose?' · Loaded':' · Spatula'));
+    if(held==='jar')items.push(motion?.source==='jar'?'Pouring salt…':added?G.displayMass(added)+' salt added':'Salt');
+    if(held==='cloth')items.push('Cloth');
+    if(washStatus)items.push(washStatus);
     if(motion?.source==='wash')items.push('Rinsing · Drain to rack');
     const selectedGlass=glass.vessels[focusGlass];
     const showLiquid=!station&&!tool.held&&selectedGlass&&(!held||held==='rod'||held==='paper'&&!glass.solid)&&
-      (selectedGlass.slot==='plate'||selectedGlass.solid||selectedGlass.solution?.dissolved||held==='rod'||selectedGlass.slot==='sink'||
+      (selectedGlass.slot==='buret'||selectedGlass.solution?.stocks||selectedGlass.slot==='plate'||selectedGlass.solid||selectedGlass.solution?.dissolved||held==='rod'||selectedGlass.slot==='sink'||
         G.specs[focusGlass].shape!=='beaker'&&selectedGlass.slot!=='cabinet');
     delete status.dataset.filling;
+    delete status.dataset.outlet;
+    if(showLiquid&&selectedGlass.slot==='buret')status.dataset.outlet=focusGlass;
     if(showLiquid){
       const pouring=motion?.source==='paper'&&motion.destination===focusGlass;
       const spinning=selectedGlass.slot==='plate'&&glass.magnet.on;
       items.push(spinning?'Stirring · '+glass.magnet.rpm+' rpm':glassName(focusGlass));
       if(added&&!pouring)items.push(G.displayMass(added)+' added');
-      if(!spinning||!selectedGlass.solid)items.push(pouring?'Adding powder…':motion?.source==='rod'?'Stirring…':describeLiquid(selectedGlass));
+      // The pestle control already shows the live leaf state. A second
+      // snapshot here would still show the initial countdown after grinding.
+      const pestle=focusGlass==='mortar'&&selectedGlass.leaves&&!selectedGlass.ml&&!held&&!pouring;
+      if(!pestle&&(!spinning||!G.needsMix(selectedGlass)))items.push(pouring?(motion?.leaves?'Transferring leaves…':'Adding powder…'):motion?.source==='rod'?'Stirring…':describeLiquid(selectedGlass));
       if(selectedGlass.slot==='sink'&&glass.running)status.dataset.filling=focusGlass;
     }
     const showWeight=!items.length&&!showLiquid&&!held&&!tool.held&&!station&&!toolMessage&&(!G.panFree(glass)||glass.offset!==0);
     status.toggleAttribute('data-weight',showWeight);
+    status.toggleAttribute('data-solute',!!(showLiquid&&(selectedGlass.solid||selectedGlass.solution?.dissolved)));
     if(showWeight)items.push(weight);
     if(carried){
       const spec=G.specs[held];
       items.push(glassName(held)+(spec.profile&&carried.ml?'':' · '+spec.nominal+' mL'));
       items.push(motion?.source==='stopper'?'Mixing…':describeLiquid(carried,held));
-      if(carried.solution&&carried.solution.source!=='Water')items.push(carried.solution.source);
-    }else if(!showLiquid&&held==='paper')items.push(glass.solid?'Loaded paper · Tap glassware':'Weighing paper');
-    else if(!showLiquid&&held==='rod')items.push('Glass rod · Tap glassware on a worktop or pan');
-    const adjusting=held==='scoop'&&!bookOpen&&!probeScan;
+      if(carried.solution&&(!carried.solution.stocks||VisLab.practice)&&carried.solution.source!=='Water')items.push(carried.solution.source);
+    }else if(!showLiquid&&held==='paper')items.push(glass.paperLeaves?'Spinach on paper':glass.solid?'Loaded paper':'Weighing paper');
+    else if(!showLiquid&&held==='rod')items.push('Glass rod');
+    const adjusting=!VisBench.atBalance(world)&&held==='scoop'&&!bookOpen&&!probeScan;
     by('scoop-adjust').hidden=!adjusting;
     if(adjusting){
       const loaded=glass.dose>0;
@@ -635,25 +1082,31 @@
       scoopControls.tabIndex=loaded?0:-1;
       if(loaded)scoopControls.setAttribute('aria-keyshortcuts','-');
       else scoopControls.removeAttribute('aria-keyshortcuts');
-      by('scoop-guide').textContent=loaded?'Drag spoon down · 0.1 g per dip':'Empty scoop · Slide left or tap the jar';
+      by('scoop-guide').textContent=loaded?'Microspatula · Loaded':'Microspatula';
       showAmount(glass.dose||+amountInput.value);
     }
-    syncReader(held||focusGlass);
+    updatePigmentTools();
+    syncReader(focusGlass==='burette'?focusGlass:held||focusGlass);
     status.hidden=!items.length||bookOpen||adjusting||!!toolMessage&&!by('tool-feedback').hidden;
-    status.textContent=items.join('   /   ');
+    status.textContent=washStatus||items.join('   /   ');
     syncStand();
     for(const [id,b] of Object.entries(markers)){
       if(freeLabel[id])b.textContent=freeLabel[id];
       if(id.startsWith('vials:')&&sandbox.probe.mode&&!tool.held&&!held&&available('probe')){
         b.setAttribute('aria-pressed',String(id==='vials:'+display.key));
-      }else if(id==='glass:unit'||id==='probe'||id.startsWith('probe:'))b.removeAttribute('aria-pressed');
+      }else if(id==='glass:uv'||id==='glass:unit'||id==='probe'||id.startsWith('probe:'))b.removeAttribute('aria-pressed');
       else b.setAttribute('aria-pressed',String(id===station));
       if(!active.includes(id))b.hidden=true;
       else if(by('stage').classList.contains('no-3d'))b.hidden=false;
     }
+    if(VisLab.pending){
+      by('reset').hidden=true;
+      by('notes-summary').textContent='Experiment steps';
+      emit();return;
+    }
     by('reset').textContent='Reset free bench';
     by('reset').hidden=!sandbox.events.length&&!sandbox.observations.trim()&&!tool.held&&!held&&
-      !glass.running&&!glass.offset&&!glass.solid&&!glass.dose&&glass.paper==='pad'&&
+      !glass.running&&!glass.burette.open&&!glass.burette.ml&&!glass.offset&&!glass.solid&&!glass.dose&&glass.paper==='pad'&&
       Object.values(glass.vessels).every(v=>!v.ml&&v.slot==='cabinet');
     by('notes-summary').textContent=sandbox.readings.length?sandbox.readings.length+' probe '+(sandbox.readings.length===1?'scan':'scans')+' · Free bench':'Free bench · session notebook';
     const stamp=sandbox.events.length+':'+sandbox.readings.length;
@@ -686,6 +1139,7 @@
     window.dispatchEvent(new CustomEvent('after-hours',{detail}));
   };
   function ids(){
+    if(view==='orientation'||view==='safety')return [];
     const active=benchIds(view);
     if(tool.held&&!probeScan&&!deskOpen&&!bookOpen&&replayTarget===null&&
       !['calendar','window','service'].includes(view)&&!active.includes('pipette'))active.push('pipette');
@@ -1111,17 +1565,17 @@
         if(day===3||day===6){
           if(a==='probe')lessonScan(()=>LessonBench.act(b,c),true);
           else window.afterHours.designInstrument('rack',()=>LessonBench.act(b,c));
-          return probeScan?PROBE_SCAN_MS+100:reduced()?180:1200;
+          return probeScan?probeScan.duration+100:reduced()?180:1200/GuidedPace.rate;
         }
         window.afterHours.lessonStation(a);
         if(a==='probe')lessonScan(()=>LessonBench.act(b,c),true);
         else LessonBench.act(b,c);
       }
-      return probeScan?PROBE_SCAN_MS+100:reduced()?180:1200;
+      return probeScan?probeScan.duration+100:reduced()?180:1200/GuidedPace.rate;
     });
   }
   function interruptReplay(e){
-    if(replayTarget!==null&&!e.target.closest?.('#replay-stages')){
+    if(replayTarget!==null&&!e.target.closest?.('#replay-stages, #guided-rate')){
       const scanning=!!probeScan;
       stopReplay('Paused. Continue manually or choose a checkpoint.');
       if(scanning)draw();
@@ -1136,7 +1590,7 @@
     if(!node)return;
     function tick(now){
       if(!node.isConnected||job!==activeJob)return;
-      const t=Math.min(1,(now-activeJob.at)/920);
+      const t=Math.min(1,(now-activeJob.at)*(activeJob.rate||1)/920);
       const n=AfterRun.frameTime(activeJob.from,activeJob.to,t);
       node.textContent=min(n);
       if(t<1)requestAnimationFrame(tick);else node.parentElement.classList.remove('advancing');
@@ -1144,22 +1598,47 @@
     tick(performance.now());
   }
   function draw(){
+    if(pendingNote&&(!inFree||bookOpen||probeScan||station||tool.held||G.held(glass)||carriedKit()||heldStock()))cancelNote();
     const vis=!inFree&&view==='vis';
+    VisLab.fieldBook(inFree&&bookOpen&&(methods||VisLab.practice));
     VisLab.display(vis,bookOpen);
+    by('guided-rate').hidden=inFree||bookOpen||deskOpen||view==='calendar'||
+      (vis?by('vis-guide').hidden:LessonBench.onDesk()||!window.labCourse?.physical());
     if(inFree){drawFree();return;}
+    by('open-notes').querySelector('strong').textContent='Lab notebook';
+    by('viewport').removeAttribute('data-sandbox');
     by('viewport').dataset.free='no';
-    by('free-strip-title').hidden=by('free-pipette-field').hidden=true;
+    by('tip-waste').hidden=by('free-strip-title').hidden=by('free-pipette-field').hidden=true;
     modes.forEach(b=>{b.checked=b.value==='guided';b.disabled=!!probeScan;});
     if(vis){
       window.labCourse.calendarView(false);
       const v=by('viewport');
       Object.assign(v.dataset,{scene:view,course:'physical',bookView:bookOpen?'open':'closed',deskCourse:'no',designCourse:'no'});
-      for(const id of ['wall-days','guided','turn-room','pip-controls','camera-views','station','probe-notice','tool-feedback','desk-sheet','desk-close','replay'])by(id).hidden=true;
+      for(const id of ['wall-days','guided','turn-room','pip-controls','camera-views','station','probe-notice','tool-feedback','desk-sheet','desk-close'])by(id).hidden=true;
       by('wall-calendar').hidden=false;by('wall-calendar').setAttribute('aria-pressed','false');
       by('view-zone').textContent='VIS / 03';
       by('reset').hidden=false;by('reset').textContent='Reset experiment';
       emit();return;
     }
+    if(view==='safety'){
+      window.labCourse?.calendarView(false);
+      Object.assign(by('viewport').dataset,{scene:'safety',bookView:'closed',deskCourse:'no',designCourse:'no'});
+      by('guide-level-bar').hidden=true;
+      for(const id of ['wall-days','guided','turn-room','pip-controls','camera-views','station','probe-notice','tool-feedback','desk-sheet','desk-close','wall-calendar','reset','replay','guide-invite','guided-rate'])by(id).hidden=true;
+      for(const button of Object.values(markers))button.hidden=true;
+      emit();return;
+    }
+    if(view==='orientation'){
+      const v=by('viewport');
+      window.labCourse?.calendarView(false);
+      Object.assign(v.dataset,{scene:view,bookView:'closed',deskCourse:'no',designCourse:'no'});
+      by('view-zone').textContent='DAY 00 / ORIENTATION';
+      by('guide-level-bar').hidden=false;
+      for(const id of ['wall-days','guided','turn-room','pip-controls','camera-views','station','probe-notice','tool-feedback','desk-sheet','desk-close','wall-calendar','reset','replay','guide-invite'])by(id).hidden=true;
+      for(const button of Object.values(markers))button.hidden=true;
+      emit();return;
+    }
+    by('guide-level-bar').hidden=true;
     const canDesk=LessonBench.onDesk();
     by('viewport').dataset.deskCourse=canDesk?'yes':'no';
     by('viewport').dataset.designCourse=LessonBench.plannedDay()?'yes':'no';
@@ -1240,7 +1719,10 @@
     renderReplay();emit();
   }
   function toolJob(action,data={}){
+    // Kinetics uses discrete jobs. Latch each rate so the next replay
+    // command and the current sweep/transfer stay synchronized.
     job={action,...data,at:performance.now()};
+    if(!inFree&&!['bookLift','bookLower','dial'].includes(action))job.rate=GuidedPace.rate;
   }
   function lessonTool(part){
     if(probeScan)return;
@@ -1274,7 +1756,7 @@
     LabSound.play('probe-scan');
     if(reduced()||by('stage').classList.contains('no-3d')){commit();return;}
     const rig=LessonBench.display();
-    const ref={replay,at:performance.now(),duration:PROBE_SCAN_MS,clock:Math.round(rig.age*100),keys:rig.rig==='archive'?[rig.key]:undefined};
+    const ref={replay,at:performance.now(),duration:PROBE_SCAN_MS/GuidedPace.rate,clock:Math.round(rig.age*100),keys:rig.rig==='archive'?[rig.key]:undefined};
     probeScan=ref;instrumentView('scan');station=LessonBench.plannedDay()||LessonBench.bonusDay()?'':'probe';draw();
     probeWake=setTimeout(()=>{
       if(probeScan!==ref)return;
@@ -1282,10 +1764,30 @@
     },ref.duration);
   }
   function hit(part){
-    if(inFree&&!available(part))return;
+    if(view==='orientation'||view==='safety')return;
+    if(inFree&&heldStock()==='Spinach'){
+      if(bookOpen||probeScan||tool.held||G.held(glass)||carriedKit())return;
+      if(part==='glass:tare'||part==='glass:unit')return freeHit(part);
+      if(motion&&performance.now()<motion.start+motion.duration)return;
+      if(part==='glass:leafBack'){
+        const returned=Pigments.toBag(glass,heldStock());
+        if(returned)animateEquipment('pan','bag',returned,false,false,true);
+        return;
+      }
+      if(part!=='glass:pan'&&part!=='glass:mortar')return;
+      const key=part.slice(6),amount=Pigments.fromBag(glass,heldStock(),key);
+      if(amount){
+        station='';focusGlass=key;
+        if(key==='mortar'&&glass.vessels.mortar.slot==='pan')world.chlRun?.weighings.push(G.reading(glass));
+        animateEquipment('bottle',key,amount,false,true,true);
+      }
+      return;
+    }
+    if(part==='glass:leafBack'||inFree&&!available(part))return;
     if(part==='pipette'&&tool.held){
       if(bookOpen||probeScan||deskOpen||replayTarget!==null||(!inFree&&!ids().includes('pipette')))return;
       station='';feedback='';
+      if(inFree)return freeOperate('dropTool');
       if(tool.load)toolMessage=tool.load.volume+' μL in tip · Dispense or empty into waste first.';
       else{AfterRun.setDown(tool);toolMessage='';toolJob('lower');}
       return draw();
@@ -1398,7 +1900,7 @@
     const run=s;
     feedback='';
     if(reduced()||by('stage').classList.contains('no-3d')){commitProbe(run,null);return;}
-    const ref={at:performance.now(),duration:PROBE_SCAN_MS,clock:s.clock};
+    const ref={at:performance.now(),duration:PROBE_SCAN_MS/GuidedPace.rate,clock:s.clock};
     probeScan=ref;instrumentView('scan');station=LessonBench.plannedDay()?'':'probe';draw();
     probeWake=setTimeout(()=>commitProbe(run,ref),ref.duration);
   }
@@ -1441,7 +1943,7 @@
     if(bookOpen&&!inFree)GuidedCues.decorate(picture(),tab);
   }
   function openBook(t){
-    if(inFree){t='free';freeBookStamp='';}
+    if(inFree){methods=t==='methods'||VisLab.practice;t='free';freeBookStamp='';}
     deskOpen=false;
     tabTo(t);by('book-pages').scrollTop=0;
     if(bookOpen)return;
@@ -1450,7 +1952,7 @@
     const book=by('held-book');book.hidden=false;book.classList.remove('is-lowering');
     by('stage').classList.add('has-book');by('viewport').classList.add('holding-book');
     by('open-notes').setAttribute('aria-expanded','true');
-    toolJob('bookLift');draw();by(view==='vis'?'vis-close':'put-notes').focus({preventScroll:true});
+    toolJob('bookLift');draw();by(inFree&&methods?'vis-field-close':view==='vis'?'vis-close':'put-notes').focus({preventScroll:true});
   }
   function lowerBook(restoreFocus=true){
     if(!bookOpen)return;
@@ -1458,7 +1960,7 @@
     const book=by('held-book');book.classList.add('is-lowering');
     const clean=()=>{
       if(bookOpen)return;
-      book.hidden=true;book.classList.remove('is-lowering');by('stage').classList.remove('has-book');by('viewport').classList.remove('holding-book');
+      book.hidden=true;book.classList.remove('is-lowering');VisLab.fieldBook(false);by('stage').classList.remove('has-book');by('viewport').classList.remove('holding-book');
       if(restoreFocus!==false){if(bookFocus&&!bookFocus.hidden&&bookFocus.isConnected)bookFocus.focus({preventScroll:true});else by('open-notes').focus({preventScroll:true});}
     };
     by('open-notes').setAttribute('aria-expanded','false');toolJob('bookLower');draw();
@@ -1487,6 +1989,7 @@
     const b=document.createElement('button');b.type='button';b.className='marker';b.textContent=name;b.dataset.part=id;b.hidden=true;
     b.onclick=()=>hit(id);by('markers').append(b);return [id,b];
   }));
+  markers['glass:leafBack'].id='return-leaf';
   markers['probe:mode'].id='probe-lcd';
   markers['probe:scan'].id='probe-key';
   const probeMenu=FreeBenchUI.probeMenu(markers.probe,markers['probe:mode'],mode=>{
@@ -1494,6 +1997,15 @@
   });
   function syncStand(){
     const stand=markers.pipette;
+    if(inFree&&!tool.held){
+      for(const [i,b] of [stand,markers['pipette:2']].entries()){
+        const tip=tool.docks[i];
+        b.textContent='P'+(i+1)+(tip.load?' •':'');
+        b.setAttribute('aria-label','Pipette '+(i+1)+' · '+tip.volume+' μL'+
+          (tip.load?' · '+F.liquidName(tip.load)+' · '+tip.load.volume+' μL loaded':''));
+      }
+      return;
+    }
     stand.textContent=tool.held?'Stand':buttons.pipette;
     stand.setAttribute('aria-label',tool.held?'Stand · Return pipette':buttons.pipette);
   }
@@ -1509,6 +2021,7 @@
   by('turn-room').onclick=()=>{if(!inFree&&view==='calendar')viewTo('room');};
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape')return;
+    if(pendingNote){cancelNote();draw();return;}
     if(window.labCourse?.snapshot()?.terminalOpen){window.labCourse.closeTerminal();return;}
     if(bookOpen){lowerBook();return;}
     if(deskOpen){closeDesk();return;}
@@ -1518,14 +2031,16 @@
     if(inFree){
       if(!tool.held||tool.load)return;
       tool.volume=Math.max(1,Math.min(800,tool.volume+v));
-      if(job?.action!=='lift'||performance.now()-job.at>560)toolJob('dial',{direction:Math.sign(v)});
+      // Safari may leave the field focused when tapping a stepper.
+      by('free-pipette-volume').value=String(tool.volume);
+      if(job?.action!=='lift'||(performance.now()-job.at)*(job.rate||1)>560)toolJob('dial',{direction:Math.sign(v)});
       draw();return;
     }
     const fine=LessonBench.designDay()&&Math.abs(v)===10&&tool.held&&!tool.load;
     if(fine)tool.volume=Math.min(800,Math.max(50,tool.volume+v));
     if(fine||AfterRun.dial(tool,v)){
       toolMessage='';
-      if(job?.action!=='lift'||performance.now()-job.at>560)toolJob('dial',{direction:Math.sign(v)});
+      if(job?.action!=='lift'||(performance.now()-job.at)*(job.rate||1)>560)toolJob('dial',{direction:Math.sign(v)});
       draw();
     }
   }
@@ -1548,6 +2063,7 @@
       freeStep=e.target.valueAsNumber;
   });
   by('free-observations').oninput=e=>{if(inFree)sandbox.observations=e.target.value;};
+  by('tip-waste').onclick=()=>{if(inFree&&tool.held&&tool.load)hit('waste');};
   by('set-pipette').onclick=()=>{
     if(inFree){freeOperate('dropTool');return;}
     if(tool.load){instrumentView('waste');station='';toolMessage='Tap the waste jar to empty the tip.';}
@@ -1555,12 +2071,12 @@
     draw();
   };
   for(const id of ['station','shortcuts'])connect(by(id));
-  const toggleCourseNotebook=()=>{if(bookOpen)lowerBook();else{if(!inFree)window.labCourse?.closeTerminal();openBook('intro');}};
+  const toggleCourseNotebook=()=>{if(view==='orientation'||view==='safety')return;if(bookOpen)lowerBook();else{if(!inFree)window.labCourse?.closeTerminal();openBook('intro');}};
   by('open-notes').onclick=toggleCourseNotebook;
   const refreshPaperCue=()=>{if(!inFree&&bookOpen)GuidedCues.decorate(picture(),tab);};
   by('held-book').addEventListener('change',refreshPaperCue);
   by('held-book').addEventListener('click',refreshPaperCue);
-  by('put-notes').onclick=lowerBook;by('book-in-view').onclick=toggleCourseNotebook;
+  by('put-notes').onclick=lowerBook;by('book-in-view').onclick=()=>inFree&&!bookOpen?openBook('methods'):toggleCourseNotebook();
   tabs.forEach(b=>b.onclick=()=>{tabTo(b.dataset.tab);by('book-pages').scrollTop=0;});
   by('calc-left').onchange=by('calc-right').onchange=()=>{by('difference').hidden=true;};
   by('forecast-form').addEventListener('input',()=>{
@@ -1639,11 +2155,16 @@
     by('observations').value='';lastLog=-1;lastPairCount=-1;forecastRound=0;draw();
   }
   by('reset').onclick=()=>{
+    if(inFree&&VisLab.pending)return;
     if(!inFree&&view==='vis'){VisLab.restart();return;}
     if(!inFree){reset();return;}
     if((sandbox.events.length||sandbox.observations.trim())&&!confirm('Clear the free bench and its notebook? Guided progress is not affected.'))return;
     clearTimeout(probeWake);probeWake=null;probeScan=null;
-    focusGlass='';added=0;amountInput.value='1.5';motion=null;glass=G.create();flowTime=performance.now();sandbox=F.create();freeTool=tool=AfterRun.pipette();freeStep=1;
+    cancelNote();
+    washStatus='';focusGlass='';added=0;amountInput.value='0.001';motion=null;glass=G.create();flowTime=performance.now();sandbox=F.create();freeTool=tool=AfterRun.pipette();freeStep=1;
+    F.initPipettes(tool);
+    world.clock={elapsed:0,minutes:IronLab.dryMinutes,rate:world.clock?.rate||IronLab.rate,until:null};VisLab.saveBench();
+    Object.assign(world,{glass,tool,sandbox,inserted:false,cell:null,blank:false,blankC:0,phase:'ready',emissions:[],instrument:''});
     job=null;feedback='';toolMessage='';station='';freeBookStamp='';
     if(bookOpen)lowerBook(false);
     walking=false;view='room';cameraReset++;draw();
@@ -1655,19 +2176,90 @@
     else if(b.dataset.view==='terminal')window.labCourse.openTerminal();
     else viewTo(b.dataset.view);
   });
-  window.afterHours={settleWater,shakeBack,leaveEyeLevel,
+  window.afterHours={settleWater,shakeBack,leaveEyeLevel,cancelNote,carriedStock:()=>heldStock(),
+    chargeBurette(source,ms,sent){
+      if(!inFree||bookOpen||probeScan||tool.held||!buretteDocked()||
+         (heldStock()||G.held(glass))!==source||motion&&!motion.pulse&&performance.now()<motion.start+motion.duration)return 0;
+      if(motion?.pulse)motion=null;
+      const ul=G.charge(glass,source,ms,sent);
+      if(ul)meter();
+      return ul;
+    },
+    endCharge(amount,tapSource){
+      if(!inFree||!amount)return;
+      station='';added=0;focusGlass='burette';toolMessage='';
+      if(tapSource&&!reduced()){
+        const pulse=motion={source:tapSource,destination:'burette',amount:amount/1000,start:performance.now(),duration:330,pulse:true};
+        setTimeout(()=>{if(motion===pulse){motion=null;draw();}},pulse.duration);
+      }
+      draw();
+    },
+    drainBurette(){
+      if(!inFree||bookOpen||probeScan||carriedKit()!=='burette'||G.held(glass)||transitStock())return 0;
+      const ul=G.drainBurette(glass,(dest,n,load)=>F.addLiquid(sandbox,dest,n,load));
+      if(ul){station='';focusGlass='';toolMessage='';draw();}
+      return ul;
+    },
+    stockPour(id,ms,expected){
+      const name=heldStock();
+      if(name!==expected)return '';
+      if(id==='burette'&&!buretteDocked())return '';
+      if(!inFree||bookOpen||probeScan||tool.held||G.held(glass)||
+        motion&&motion.source!=='bottle'&&performance.now()<motion.start+motion.duration)return '';
+      settleWater();
+      const v=id==='burette'?glass.burette:glass.vessels[id];
+      if(!v)return '';
+      if(name===VisBench.powder||G.salts[name]){
+        const mass=G.salts[name]?G.tipIron(glass,name,id,ms):G.tipCurcumin(glass,name,id,ms);
+        if(!mass)return '';
+        station='';toolMessage='';added=mass;focusGlass=id;
+        animateEquipment('bottle',id,mass,false,true);
+        return +(mass*1000).toFixed(1)+' mg added';
+      }
+      if(!G.liquids.includes(name))return '';
+      let amount;
+      if(VisLab.practice&&!world.ironRun&&!world.clockRun&&!world.chlRun&&id!=='burette'&&G.stocks.includes(name)){
+        const before=v.ml;
+        const error=VisBench.pourStock(VisLab.run,id,ms<180?75:ms,name);
+        if(error)return error;
+        amount=v.ml-before;
+      }else amount=G.stockPour(glass,name,id,ms);
+      if(!amount)return v.sealed?'Capped':name===Pigments.standard&&!glass.chlStock?'Empty standard':'Full';
+      station='';toolMessage='';added=0;focusGlass=id;
+      if(ms<180||id==='burette')animateEquipment('bottle',id,amount);
+      else{motion=null;LabSound.play('pour');draw();}
+      return +amount.toFixed(3)+' mL added'+(G.strength(v.solution)?' · '+G.strength(v.solution):'');
+    },
+    recordLevel(id){
+      if(!VisLab.practice||bookOpen||!eyeSlot||readingId!=='flask2')return;
+      VisBench.read(VisLab.run,id);
+      draw();
+    },
+    pourSalt(id,ms){
+      if(inFree&&!bookOpen&&!probeScan&&!tool.held&&G.held(glass)==='jar'&&G.acceptsSolid(glass,id))
+        freeHit('glass:'+id,undefined,ms);
+    },
     loadScoop(grams){
       if(inFree&&!bookOpen&&!probeScan&&G.held(glass)==='scoop'&&!glass.dose)freeHit('glass:salt',grams);
     },
-    bindEquipment(fn){available=fn;},
+    bindEquipment(fn,stock,docked,transit,kit,reach){hoseReach=reach;carriedKit=kit;available=fn;heldStock=stock;buretteDocked=docked;transitStock=transit;},
+    collectWaste(){
+      if(!inFree||bookOpen||probeScan||tool.held||G.held(glass)||transitStock())return 0;
+      const amount=F.handoffWaste(sandbox,carriedKit());
+      if(amount){station='';toolMessage='';draw();}
+      return amount;
+    },
     equipmentChanged(){
       if(!inFree)return;
+      if(motion?.source==='bottle')motion=null;
+      if(carriedKit()==='burette')focusGlass='';
       probeMenu.close();
       station='';toolMessage='';feedback='';
       draw();
     },
     inspectGlass(id){
       if(!inFree||bookOpen||probeScan||G.held(glass)||tool.held||glass.vessels[id]?.slot!=='table')return;
+      if(stickPending(id))return true;
       focusGlass=id;added=0;draw();
     },
     suspendPlate(hold){
@@ -1683,8 +2275,9 @@
       if(lifted)this.suspendPlate(false);
       if(!inFree||bookOpen||probeScan||tool.held)return;
       if(point&&(point.slot!=='plate'||available('glass:plate'))&&G.slide(glass,id,point)){
+        if(id==='filter'&&!hoseReach(glass.vessels.filter))delete glass.vessels.filter.hose;
         focusGlass=id;added=0;toolMessage='';station='';
-        LabSound.play('glass-rest');
+        landing(id);
         draw();
       }else if(lifted)draw();
     },
@@ -1695,7 +2288,7 @@
       if(!G.place(glass,id,point))return;
       focusGlass=id;added=0;
       motion=null;station='';toolMessage='';
-      LabSound.play('glass-rest',reduced()?0:.21);
+      landing(id);
       draw();
     },
     setWalking(on){
@@ -1721,7 +2314,7 @@
     designStatus(note){toolMessage=note;draw();},
     designInstrument(target,commit){if(probeScan)return;instrumentView(target);station='';commit();},
     lessonStation(part){if(probeScan)return;if(bookOpen)lowerBook(false);instrumentView(part==='probe'?'probe':'rack');station=part;if(replayTarget!==null)cameraReset++;draw();},
-    courseView(next){if(inFree){if(next==='calendar')switchMode('guided',true);return;}if(bookOpen)lowerBook(false);deskOpen=false;view=next;station='';cameraReset++;draw();},
+    courseView(next){if(next==='orientation'&&(inFree||view!=='calendar'))return;if(next==='safety'&&(inFree||view!=='calendar'))return;if(inFree){if(next==='calendar')switchMode('guided',true);return;}if(bookOpen)lowerBook(false);deskOpen=false;view=next;station='';cameraReset++;draw();},
     courseBook(next){openBook(next);},
     closeCourseBook(){if(bookOpen)lowerBook(false);},
     resetCourse(){reset();},

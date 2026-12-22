@@ -1,0 +1,31 @@
+.stage .hood-fitting {
+  position:absolute;
+  transform:translate(-50%,-50%);
+  height:44px;
+  min-width:44px;
+  padding:0;
+  background:transparent;
+  color:transparent;
+  border:none;
+  box-shadow:none;
+  touch-action:none;
+  cursor:pointer;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+.stage #hood-sash { cursor:ns-resize }
+.stage .hood-fitting:hover,.stage .hood-fitting:focus-visible { outline:2px solid #ffe6ac; background:#ffdc9a18 }
+.stage .hood-fitting:focus-visible::after {
+  content:attr(aria-label);
+  position:absolute;
+  top:100%;
+  left:50%;
+  transform:translateX(-50%);
+  width:max-content;
+  max-width:144px;
+  background:#24212f;
+  color:white;
+  padding:6px;
+  font-size:13px;
+}
+.stage.no-3d .hood-fitting { display:none }

@@ -40,20 +40,28 @@ body:has(#lab-settings[open]){overflow:hidden}
 .sound-row{display:flex;align-items:center;justify-content:space-between;min-height:36px;gap:6px}
 #lab-sound{color:var(--accent);border-color:#a792a7}
 #lab-sound[aria-pressed=true]{background:var(--accent);color:#f9efff}
-#volume-value{font:600 .87rem var(--mono);color:var(--accent)}
-#lab-volume{accent-color:var(--accent);cursor:pointer;display:block;width:100%;margin:0;padding:0;height:44px;background:transparent;border:none}
-:is(#lab-lighting,#cabinet-layout){border:0;margin:0 0 8px;padding:0;min-width:0;display:flex;gap:4px;flex-wrap:wrap}
-:is(#lab-lighting,#cabinet-layout) legend{padding:0;margin-bottom:6px}
-:is(#lab-lighting,#cabinet-layout) label{cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;flex:1;min-height:44px;padding:4px;border-radius:6px;border:1px solid #bda9b0;background:#f5ede066;font-size:.87rem}
-:is(#lab-lighting,#cabinet-layout) label:has(:checked){background:#dacbdf;border-color:#9b7a9e}
-:is(#lab-lighting,#cabinet-layout) input{margin:0;width:16px;height:16px;accent-color:var(--accent)}
+.settings-page{min-height:0}
+.sound-row label:has(input){display:flex;align-items:center;gap:9px;min-height:44px;cursor:pointer}
+.sound-row input[type=checkbox]{width:18px;height:18px;min-width:18px;margin:0;padding:0;accent-color:var(--accent)}
+.sound-row output{font:600 .87rem var(--mono);color:var(--accent)}
+#settings-av input[type=range]{accent-color:var(--accent);cursor:pointer;display:block;width:100%;margin:0;padding:0;height:44px;background:transparent;border:none}
+:is(#graphics-quality,#lab-lighting,#cabinet-layout){border:0;margin:0 0 8px;padding:0;min-width:0;display:flex;gap:4px;flex-wrap:wrap}
+:is(#graphics-quality,#lab-lighting,#cabinet-layout) legend{padding:0;margin-bottom:6px}
+:is(#graphics-quality,#lab-lighting,#cabinet-layout) label{cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;flex:1;min-height:44px;padding:4px;border-radius:6px;border:1px solid #bda9b0;background:#f5ede066;font-size:.87rem}
+:is(#graphics-quality,#lab-lighting,#cabinet-layout) label:has(:checked){background:#dacbdf;border-color:#9b7a9e}
+:is(#graphics-quality,#lab-lighting,#cabinet-layout) input{margin:0;width:16px;height:16px;accent-color:var(--accent)}
+.settings-page #quality-hint{margin:0 0 16px}
 #cabinet-layout{margin-top:19px}
 #cabinet-layout label{flex-basis:155px}
 #cabinet-layout legend{font-weight:600}
 .settings-page #cabinet-note{margin:0}
+.settings-page .piano-credit{margin:0 28px 0 0;font-size:.875rem;line-height:1.4}
+.piano-credit a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+#piano-track{display:block;width:100%;height:44px;padding:0 9px;border:1px solid #bda9b0;border-radius:6px;background:#f5ede066;color:var(--ink);font:16px var(--sans);cursor:pointer}
+#piano-status:not(:empty){display:block;font-size:.88rem;margin-bottom:6px}
 #lab-settings :focus-visible{outline:2px solid #694184;outline-offset:1px}
 @media(max-width:610px){
-  #lab-lighting label{flex-direction:column;padding:6px 2px;gap:4px;font-size:.8rem}
+  #lab-lighting label{flex-basis:calc(50% - 4px);flex-direction:column;padding:6px 2px;gap:4px;font-size:.8rem}
   .settings-page h3:not(:first-child){margin-top:10px;padding-top:12px}
 }
 @media(max-width:520px){

@@ -157,3 +157,79 @@ test('the pipette stand stays available and returning an empty tip preserves the
   f.add(s,p,'tube','control');run.setDown(p);
   assert.ok(!p.held);assert.equal(p.volume,137);assert.equal(s.tube.control.volume,137);
 });
+
+test('a carried waste jar hands off a single batch, including a partial fill, and remains reusable',()=>{
+  const s=f.create(),tool=pipette(250);
+  assert.equal(f.handoffWaste(s,'waste'),0);
+  assert.deepEqual(s,f.create());
+  const liquid={volume:796,stocks:[0,796],dissolved:.0000398,amounts:[0,0,0],source:'50% ethanol'};
+  assert.equal(f.addLiquid(s,'waste',796,liquid),796);
+  const stored=JSON.stringify(s);
+  for(const other of ['cell','pipette','timer',undefined]){
+    assert.equal(f.handoffWaste(s,other),0);
+    assert.equal(JSON.stringify(s),stored);
+  }
+  assert.equal(f.handoffWaste(s,'waste'),796);
+  assert.equal(s.waste,0);
+  assert.equal(s.lastCollection.volume,796);assert.deepEqual(s.lastCollection.stocks,[0,796]);
+  near(s.lastCollection.dissolved,.0000398);
+  assert.equal(s.stocks,undefined);assert.equal(s.wasteSolute,undefined);
+  const events=s.events.length;
+  assert.equal(f.handoffWaste(s,'waste'),0);
+  assert.equal(s.events.length,events);
+  f.stock(s,tool,'B');f.discard(s,tool);
+  assert.equal(s.waste,250);
+  assert.equal(f.addWater(s,'waste',1000000),999750);
+  assert.equal(f.handoffWaste(s,'waste'),1000000);
+  assert.equal(s.lastCollection.dissolved,0);assert.equal(s.waste,0);
+  assert.equal(f.addWater(s,'waste',1),1);assert.equal(f.handoffWaste(s,'waste'),1);
+});
+
+test('two pipettes own separate loads, including when restored from a legacy hand',()=>{
+  const s=f.create(),t=pipette(188);
+  f.stock(s,t,'A');
+  const a=t.load;
+  f.initPipettes(t);
+  assert.equal(f.pipetteAt(t,0).load,a);
+  assert.equal(t.docks[0],null);
+  assert.equal(f.liftPipette(t,1),false);
+  assert.ok(f.parkPipette(t));
+  assert.ok(!f.parkPipette(t));
+  assert.equal(t.load,null);
+  assert.equal(f.discard(s,t),null);
+  assert.ok(f.liftPipette(t,1));
+  assert.equal(t.volume,250);
+  t.volume=400;
+  assert.ok(f.stock(s,t,'B'));
+  assert.ok(f.parkPipette(t));
+  assert.equal(t.docks[0].load,a);
+  const hand=JSON.parse(JSON.stringify(t));
+  f.initPipettes(hand);
+  assert.deepEqual(hand.docks.map(x=>[x.volume,x.load.reagent]),[[188,'A'],[400,'B']]);
+  for(const [i,key,qty] of [[1,'spike',400],[0,'control',188]]){
+    assert.ok(f.liftPipette(hand,i));
+    assert.equal(hand.volume,qty);
+    assert.ok(f.add(s,hand,'tube',key));
+    assert.ok(!f.add(s,hand,'tube',key));
+    assert.equal(s.tube[key].volume,qty);
+    assert.equal(s.tube[key].amounts[i],2*qty);
+    assert.ok(f.parkPipette(hand));
+  }
+  assert.ok(hand.docks.every(t=>!t.load));
+  assert.equal(s.waste,0);
+});
+
+test('timer advances a parked reacting sample once and partial waste stays in its own tip',()=>{
+  const s=f.create(),t=pipette(600);
+  f.stock(s,t,'A');f.add(s,t,'tube','control');f.mix(s,'control');
+  t.volume=300;
+  assert.ok(f.take(s,t,'tube','control'));
+  f.parkPipette(t);f.liftPipette(t,1);f.stock(s,t,'B');
+  assert.ok(f.advance(s,t,80));
+  assert.deepEqual(t.docks[0].load.amounts,s.tube.control.amounts);
+  assert.ok(t.docks[0].load.amounts[1]>0);
+  s.waste=f.capacity.waste-40;
+  assert.equal(f.discard(s,t).volume,40);
+  f.parkPipette(t);
+  assert.deepEqual(t.docks.map(v=>[v.volume,v.load.volume]),[[300,300],[250,210]]);
+});

@@ -1,6 +1,7 @@
 [data-free="yes"] :is(.book-tabs,#book-figure,#filed-calendar){display:none!important}
 .mainbench:has([data-free="yes"]) :is(#day-strip-title,#calendar-progress,#strip-terminal,#day-complete){display:none!important}
-[data-free="yes"] #pipette-fine{display:flex}
+[data-free="yes"] .marker[data-part^="pipette"]{min-width:44px;min-height:44px;padding:3px 5px}
+[data-free="yes"] #tip-waste{width:100%}
 [data-free="yes"] .pip-steppers:has([data-dial="250"]){display:none}
 [data-free="yes"] #pip-controls{gap:3px;padding:4px;background:#171420de;border:1px solid #5f4b6d;border-radius:7px}
 .free-field{display:grid;gap:3px;align-items:center;color:#e2d2eb;font-size:.77rem}
@@ -211,6 +212,7 @@
 }
 #carried-kit:not([hidden]){display:flex;align-items:center;gap:10px;padding:2px 3px 2px 12px}
 #carried-kit button{min-height:40px}
+#carried-kit #uv-band{min-height:44px;min-width:82px;color:#e7dcff;background:#46405b;touch-action:none}
 
 /* Keep the middle of the lens clear when reading the actual vessel. */
 #glass-tools:not([hidden]){
@@ -242,3 +244,27 @@
 }
 .stage:has(#glass-tools:not([hidden])) #pick-glass{left:auto!important;right:12px!important;top:128px}
 .stage.placing-kit #glass-tools,.stage #glass-tools[data-away]{display:none}
+
+/* A loose paper slip, only while labelling a flask. */
+#glass-tools #flask-label,#pending-note{
+  color:#372d49;background:#e6dcf6;border:1px solid #b2a0c7;
+  border-radius:3px 3px 9px 3px;box-shadow:0 2px #b7a7ca,0 4px 7px #12101d50;
+  font:600 .8rem var(--sans);min-height:44px;min-width:86px;
+}
+#glass-tools #flask-label::before{content:"";display:inline-block;width:11px;height:12px;margin-right:6px;vertical-align:-2px;border:1px solid;border-bottom-right-radius:5px}
+#pending-note{position:absolute;z-index:4;top:max(64px,calc(env(safe-area-inset-top) + 54px));left:12px;max-width:calc(100% - 24px);overflow-wrap:anywhere}
+.viewport:is([data-stockroom],[data-reagent]) #pending-note,.stage:has(#pending-note:not([hidden])) #glass-tools{display:none}
+#note-editor{
+  color:#372d49;background:linear-gradient(#d8c9eb 32px,#eee5fa 32px);
+  border:0;border-radius:3px 3px 13px 3px;padding:0 14px 13px;width:min(310px,calc(100vw - 30px));
+  box-shadow:0 3px #ad9ac4,0 15px 44px #08061666;font:600 .88rem var(--sans)
+}
+#note-editor::backdrop{background:#120f1c55}
+#note-caption{display:block;line-height:32px}
+#note-text{display:block;width:100%;min-height:46px;margin:12px 0;background:transparent;border:none;border-bottom:1px solid #897a9c;color:inherit;font:500 1.35rem Georgia,serif}
+#note-editor form div{display:flex;justify-content:flex-end;gap:4px}
+#note-editor button{background:transparent;border:none;color:inherit;min-height:44px;padding:5px 9px;font:600 .85rem var(--sans)}
+#note-editor #note-attach{background:#49395e;color:#fff}
+#note-editor #note-remove{margin-right:auto;color:#793f51}
+#note-editor :focus-visible{outline:2px solid #76628d}
+#equipment-status{overflow-wrap:anywhere}

@@ -1,6 +1,6 @@
 'use strict';
 const LabSound=(()=>{
-  // The window is the only continuous bed; camera gain preserves its distance.
+  // The window is the default bed; camera gain preserves its distance.
   const breezeGains={room:1,window:1.26,prep:.91,rack:.86,vials:.73,probe:.57,scan:.62,
     waste:.79,desk:.34,service:.31,calendar:.32};
   const dropVoicing={level:.47,attack:.026,frequency:1850,q:1.6,db:-6};
@@ -93,28 +93,240 @@ const LabSound=(()=>{
     }
     return loop;
   }
-  if(typeof document==='undefined')return {mixFor,softLoop,stirLoop,turnBuffer,cues,effects,ambient,voiceFor,equipment};
-  const btn=document.getElementById('lab-sound'), live=document.getElementById('lab-sound-status');
-  const slider=document.getElementById('lab-volume'),readout=document.getElementById('volume-value');
-  const volumeKey='after-hours/volume/v1';
-  let volume=100;
-  try{
-    const raw=localStorage.getItem(volumeKey);
-    if(raw!==null&&/^\d{1,3}$/.test(raw)&&Number(raw)<=100)volume=Number(raw);
-  }catch{}
-  function showVolume(){
-    slider.value=String(volume);
-    readout.textContent=volume+'%';
-    slider.setAttribute('aria-valuetext',readout.textContent);
+  // Sparse clusters of overlapping dry leaf flicks. Silence on both
+  // ends keeps the loop seamless without scheduling per-leaf timers.
+  function leavesLoop(ctx){
+    const hz=16000,buffer=ctx.createBuffer(1,19*hz,hz),out=buffer.getChannelData(0);
+    let seed=416;
+    const random=()=>(seed=seed*16807%2147483647)/2147483647;
+    for(const [at,len,level] of [[.25,1.5,1],[5.2,.75,.64],[10.8,2.4,.93],[15.6,.8,.52]]){
+      for(let k=0;k<len*16;k++){
+        const start=Math.floor((at+random()*len)*hz),n=Math.floor((.06+.29*random())*hz);
+        const gain=level*(.012+.027*random()),cut=.32+.39*random();
+        let high=0,low=0,air=0;
+        for(let i=0;i<n;i++){
+          high+=cut*(random()-.5-high);
+          low+=.23*(high-low);
+          air+=.58*(high-low-air);
+          const u=i/n;
+          out[start+i]+=gain*air*6*u*(1-u)**2;
+        }
+      }
+    }
+    return buffer;
   }
-  showVolume();
-  slider.addEventListener('input',()=>{
-    volume=Number(slider.value);
-    showVolume();
-    // Scale the shared output. A silent motor can release its voice.
-    applyVolume();syncMachines();
-    try{localStorage.setItem(volumeKey,String(volume));}catch{}
+  // Soft filtered duct airflow with a faint, phase-matched fan tone.
+  function hoodLoop(ctx){
+    const hz=12000,src=ctx.createBuffer(1,5*hz,hz),data=src.getChannelData(0);
+    let seed=139,air=0,soft=0,low=0;
+    for(let i=0;i<data.length;i++){
+      seed=seed*16807%2147483647;
+      air+=.26*(seed/2147483647-.5-air);
+      soft+=.24*(air-soft);low+=.047*(soft-low);
+      data[i]=.043*(soft-low);
+    }
+    const loop=softLoop(ctx,src),out=loop.getChannelData(0);
+    const cycles=Math.round(111*out.length/hz);
+    for(let i=0;i<out.length;i++){
+      const t=2*Math.PI*i/out.length,phase=cycles*t+.12*Math.sin(2*t);
+      out[i]+=.0023*Math.sin(phase)+.0012*Math.sin(2*phase+.7);
+    }
+    return loop;
+  }
+  // The slider sets the level at the sash. Treat the broad opening as
+  // a near field, then roll off smoothly over the width of the hood.
+  function hoodGain(distance){
+    const beyond=Math.max(0,distance-.9);
+    return 1/(1+(beyond/2.4)**2);
+  }
+  // Blue Hour has a fading final chord and a quiet lead-in. Mix the
+  // opening over that tail in place, then loop back past the overlap.
+  // The first play still starts with the original, unmodified attack.
+  const pianoOverlap=2.4;
+  function joinPiano(buffer){
+    const n=Math.round(buffer.sampleRate*pianoOverlap);
+    if(buffer.length<2*n)throw new Error('Incomplete piano track');
+    for(let c=0;c<buffer.numberOfChannels;c++){
+      const data=buffer.getChannelData(c);
+      for(let i=0;i<n;i++){
+        const j=data.length-n+i;
+        const u=Math.min(1,i/(.10*buffer.sampleRate));
+        const v=Math.min(1,(n-1-i)/(.10*buffer.sampleRate));
+        data[j]=data[j]*v*v*(3-2*v)+data[i]*u*u*(3-2*u);
+      }
+    }
+    return buffer;
+  }
+  // One mono impulse preserves the piano's stereo image. The earliest
+  // reflections fuse with the attack; the diffuse tail loses treble first.
+  const roomMix={trim:.91,send:.16};
+  function roomImpulse(ctx){
+    const hz=ctx.sampleRate,b=ctx.createBuffer(1,Math.round(.32*hz),hz);
+    const x=b.getChannelData(0);
+    for(const [ms,level] of [[6.8,.52],[10.7,.39],[15.3,-.31],[21.1,.23],[27.5,-.17]]){
+      x[Math.round(hz*ms/1000)]=level;
+    }
+    let seed=9227,bass=0,soft=0;
+    const highpass=1-Math.exp(-2*Math.PI*150/hz);
+    for(let i=0;i<x.length;i++){
+      const t=i/hz;
+      if(t>.013){
+        seed=seed*16807%2147483647;
+        const scatter=(seed/2147483647-.5)*Math.sqrt(200/hz);
+        x[i]+=scatter*Math.min(1,(t-.013)/.008)*Math.exp(-(t-.013)/.047);
+      }
+      bass+=highpass*(x[i]-bass);
+      const cutoff=5500/(1+12*t);
+      soft+=(1-Math.exp(-2*Math.PI*cutoff/hz))*(x[i]-bass-soft);
+      x[i]=soft*Math.min(1,(x.length-1-i)/(.012*hz));
+    }
+    return b;
+  }
+  // A deliberately musical two-note call for the fictional drill. Its
+  // silent tail makes a seamless Web Audio loop without a timer or a file.
+  function drillCall(ctx){
+    const hz=ctx.sampleRate,buffer=ctx.createBuffer(1,Math.round(hz*2.85),hz);
+    const out=buffer.getChannelData(0);
+    for(const [start,freq,level] of [[0,587,.53],[.51,784,.46],[1.15,587,.36]]){
+      const begin=Math.round(start*hz);
+      for(let j=0;j<hz*.68;j++){
+        const t=j/hz,a=2*Math.PI*freq*t;
+        const env=Math.min(1,t/.055)**2*Math.exp(-3.6*t)*Math.min(1,(.68-t)/.12);
+        out[begin+j]+=level*env*(Math.sin(a)+.23*Math.sin(2*a)+.08*Math.sin(3*a));
+      }
+    }
+    return buffer;
+  }
+  if(typeof document==='undefined')return {drillCall,roomImpulse,roomMix,pianoOverlap,joinPiano,hoodGain,mixFor,softLoop,stirLoop,turnBuffer,leavesLoop,hoodLoop,cues,effects,ambient,voiceFor,equipment};
+  const btn=document.getElementById('lab-sound'),live=document.getElementById('lab-sound-status');
+  function read(key){
+    try{return localStorage.getItem(key);}catch{return null;}
+  }
+  function save(key,value){
+    try{localStorage.setItem(key,String(value));}catch{}
+  }
+  function percent(key,fallback){
+    const raw=read(key);
+    return /^\d{1,3}$/.test(raw)&&Number(raw)<=100?Number(raw):fallback;
+  }
+  // Freeze the old shared volume for operations. Wind starts at the same
+  // level until explicitly adjusted, including on pre-mixer saves.
+  const effectsLevel=percent('after-hours/volume/v1',100)/100;
+  function channel(id,fallback,makeLoop,player){
+    const key='after-hours/ambient/'+id+'/v1';
+    const check=makeLoop&&document.getElementById(id+'-on');
+    const slider=document.getElementById(makeLoop?id+'-volume':'lab-volume');
+    const readout=document.getElementById(makeLoop?id+'-value':'volume-value');
+    let buffer;
+    const layer={slider,check,level:percent(key,fallback),
+      voice:makeLoop&&gatedLoop(player?makeLoop:()=>buffer??=makeLoop(ctx),.085,player)};
+    function display(){
+      slider.value=String(layer.level);
+      readout.textContent=layer.level+'%';
+      slider.setAttribute('aria-valuetext',readout.textContent);
+    }
+    display();
+    slider.addEventListener('input',()=>{
+      layer.level=Number(slider.value);
+      display();save(key,layer.level);
+      if(check)syncLayers();else applyMix(current,.045);
+    });
+    if(check){
+      check.checked=read(key+'/enabled')==='on';
+      check.addEventListener('change',()=>{
+        save(key+'/enabled',check.checked?'on':'off');
+        syncLayers();
+      });
+    }
+    return layer;
+  }
+  const wind=channel('wind',Math.round(effectsLevel*100));
+  const hood=channel('hood',35,hoodLoop);
+  const tracks={
+    'blue-hour':{title:'Blue Hour',gain:.15,start:pianoOverlap,trim:0},
+    // The final 1.43 s is below -94 dBFS. Leave a breath after the
+    // resolution in D major before restarting the intact minor opening.
+    'last-light':{title:'Last Light',gain:.11,start:0,trim:.8}
+  };
+  const trackKey='after-hours/ambient/piano/v1/track';
+  const picker=document.getElementById('piano-track'),savedTrack=read(trackKey);
+  let selected=Object.hasOwn(tracks,savedTrack)?savedTrack:'blue-hour';
+  const roomKey='after-hours/ambient/piano/v1/room';
+  const roomCheck=document.getElementById('piano-room');
+  roomCheck.checked=read(roomKey)==='on';
+  roomCheck.addEventListener('change',()=>{
+    save(roomKey,roomCheck.checked?'on':'off');
+    syncLayer(piano);
   });
+  let impulse;
+  // The dry path stays connected. Both paths end at the same volume
+  // envelope, so a fading song cannot leave a tail on the next track.
+  function pianoMix(voice,level){
+    const on=roomCheck.checked;
+    if(on&&!voice.room){
+      const reverb=ctx.createConvolver(),wet=ctx.createGain();
+      reverb.normalize=false;
+      reverb.buffer=impulse??=roomImpulse(ctx);
+      wet.gain.value=0;
+      voice.source.connect(reverb);reverb.connect(wet);wet.connect(voice.edge);
+      voice.room={reverb,wet,on:false};
+    }
+    const room=voice.room;
+    if(room&&room.on!==on){
+      room.on=on;
+      room.wet.gain.setTargetAtTime(on?roomMix.send:0,ctx.currentTime,.085);
+    }
+    return on?level*roomMix.trim:level;
+  }
+  const piano=channel('piano',30,pianoBuffer,{current:()=>tracks[selected],refresh:()=>syncLayer(piano),mix:pianoMix});
+  const layers=[channel('leaves',45,leavesLoop),hood,piano];
+  const pianoStatus=document.getElementById('piano-status');
+  const pianoLoading=new Set();
+  picker.value=selected;
+  picker.addEventListener('change',()=>{
+    if(!Object.hasOwn(tracks,picker.value)||picker.value===selected)return;
+    selected=picker.value;save(trackKey,selected);
+    pianoStatus.textContent='';
+    syncLayer(piano);
+  });
+  // Load on audible demand only. A late decode may populate the cache,
+  // but only the current choice may change the status or start a voice.
+  function pianoBuffer(){
+    const id=selected;
+    if(files.has(id))return files.get(id);
+    pianoStatus.textContent='Loading '+tracks[id].title+'…';
+    if(pianoLoading.has(id))return;
+    pianoLoading.add(id);
+    decode(id).then(()=>{
+      pianoLoading.delete(id);
+      if(selected!==id)return;
+      pianoStatus.textContent='';
+      syncLayer(piano);
+    },()=>{
+      pianoLoading.delete(id);
+      if(selected===id&&piano.check.checked&&piano.level&&audible())
+        pianoStatus.textContent=tracks[id].title+' unavailable. Switch it off and on to retry.';
+    });
+  }
+  let proximity=0;
+  function syncLayer(layer){
+    if(!ctx)return;
+    // The mastered recording is louder than the ambient stems.
+    const gain=layer===hood ? proximity : layer===piano ? tracks[selected].gain : 1;
+    if(layer===piano&&(!layer.check.checked||!layer.level||!audible()))pianoStatus.textContent='';
+    layer.voice(layer.check.checked&&layer.level?1:0,layer.level/100*gain,master);
+  }
+  function syncLayers(){
+    for(const layer of layers)syncLayer(layer);
+  }
+  function setHoodDistance(distance){
+    const gain=hoodGain(distance);
+    if(gain===proximity)return;
+    proximity=gain;
+    // Keep the same loop running even across the stockroom threshold.
+    // gatedLoop ramps its edge gain and ignores unchanged targets.
+    syncLayer(hood);
+  }
   const AudioCtor=window.AudioContext??window.webkitAudioContext;
   let ctx,master,windowGain,fxGain,dropTone,loopNodes=[],loader,requested=false,serial=0;
   let current='calendar',lastJob=null,phase='off';
@@ -133,21 +345,21 @@ const LabSound=(()=>{
     btn.title=states[state];
     live.textContent=states[state];
   }
-  function applyMix(view=current){
+  function applyMix(view=current,fade=.24){
     if(!ctx)return;
-    windowGain.gain.setTargetAtTime(mixFor(view),ctx.currentTime,.24);
+    windowGain.gain.setTargetAtTime(mixFor(view)*wind.level/100,ctx.currentTime,fade);
   }
   function applyVolume(){
     if(!ctx)return;
     const now=ctx.currentTime;
     master.gain.cancelScheduledValues(now);
-    master.gain.setTargetAtTime(audible()?volume/100:0,now,.045);
+    master.gain.setTargetAtTime(audible()?1:0,now,.045);
   }
   function gate(){
     if(!ctx)return;
     applyVolume();
     if(!audible())stopContact();
-    syncPen();syncMachines();
+    syncPen();syncMachines();syncLayers();syncDrill();
   }
   function soften({frequency,q,db}){
     const filter=ctx.createBiquadFilter();
@@ -158,7 +370,7 @@ const LabSound=(()=>{
     ctx=new AudioCtor();
     master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
     windowGain=ctx.createGain();windowGain.connect(master);
-    fxGain=ctx.createGain();fxGain.gain.value=.59;fxGain.connect(master);
+    fxGain=ctx.createGain();fxGain.gain.value=.59*effectsLevel;fxGain.connect(master);
     dropTone=soften(dropVoicing);dropTone.connect(fxGain);
     applyMix();
     ctx.addEventListener('statechange',()=>{
@@ -174,7 +386,8 @@ const LabSound=(()=>{
     if(!r.ok)throw new Error('Could not fetch '+id);
     const bytes=await r.arrayBuffer();
     const audio=await new Promise((ok,fail)=>ctx.decodeAudioData(bytes,ok,fail));
-    const data=ambient.includes(id)||id==='tap-flow'||id==='desk-pen'?softLoop(ctx,audio):audio;
+    const data=id==='blue-hour'?joinPiano(audio):
+      ambient.includes(id)||id==='tap-flow'||id==='desk-pen'?softLoop(ctx,audio):audio;
     files.set(id,data);
     return data;
   }
@@ -216,23 +429,40 @@ const LabSound=(()=>{
     for(const source of voices){try{source.stop(ctx.currentTime+.05);}catch{}}
     setTimeout(()=>{if(version===serial&&!requested&&ctx.state==='running')ctx.suspend().catch(()=>{});},220);
   }
-  const audible=()=>requested&&ctx&&!document.hidden&&ctx.state==='running'&&['on','partial'].includes(phase);
-  // A separate, reversible envelope per machine. The shared output
-  // still owns mute and volume, and repeated scene draws are idempotent.
-  function machineLoop(getBuffer,attack){
-    let voice=null,retire=null;
+  const audible=()=>requested&&ctx&&!away&&!document.hidden&&ctx.state==='running'&&['on','partial'].includes(phase);
+  // A reversible envelope per machine or optional layer. Rapid toggles
+  // reuse a fading voice, and steady scene redraws schedule nothing.
+  function gatedLoop(getBuffer,attack,player){
+    let voice=null,retire=null,cursor=0,cursorTrack;
     function stop(){
       clearTimeout(retire);retire=null;
       if(!voice)return;
+      // Resume the music after mute/backgrounding instead of replaying
+      // the opening. The other loops still restart at their usual offset.
+      if(player){
+        const {loopStart,loopEnd}=voice.source;
+        cursor+=ctx.currentTime-voice.started;
+        const length=loopEnd-loopStart;
+        if(cursor>=loopEnd)cursor=loopStart+(cursor-loopStart)%length;
+      }
       voice.source.stop(ctx.currentTime);
+      if(voice.room){
+        voice.room.reverb.disconnect();voice.room.wet.disconnect();
+      }
       voice.source.disconnect();voice.edge.disconnect();voice=null;
     }
-    return rate=>{
+    return (rate,level=.42,output=fxGain)=>{
       if(!ctx||away||document.hidden||ctx.state!=='running'){stop();return;}
-      if(!rate||!audible()){
+      const track=player?.current();
+      if(!rate||!audible()||(voice&&voice.track!==track)){
         if(voice&&retire===null){
           voice.edge.gain.setTargetAtTime(0,ctx.currentTime,.024);
-          retire=setTimeout(stop,160);
+          // Finish the release before starting the next song. A quick
+          // reversal cancels retirement and reuses this same voice.
+          retire=setTimeout(()=>{
+            stop();
+            if(player&&cursorTrack!==player.current())player.refresh();
+          },160);
         }
         return;
       }
@@ -242,24 +472,39 @@ const LabSound=(()=>{
         const source=ctx.createBufferSource(),edge=ctx.createGain();
         source.buffer=buffer;source.loop=true;edge.gain.value=0;
         if(rate!==1)source.playbackRate.value=rate;
-        source.connect(edge);edge.connect(fxGain);
-        voice={source,edge,rate};source.start(ctx.currentTime);
+        source.connect(edge);edge.connect(output);
+        if(player){
+          if(cursorTrack!==track){cursorTrack=track;cursor=0;}
+          source.loopStart=track.start;source.loopEnd=buffer.duration-track.trim;
+        }
+        voice={source,edge,rate,track,started:ctx.currentTime};source.start(voice.started,cursor);
       }else{
         if(rate!==voice.rate){
           voice.rate=rate;
           voice.source.playbackRate.setTargetAtTime(rate,ctx.currentTime,.085);
         }
-        if(retire===null)return;
       }
+      if(player)level=player.mix(voice,level);
+      if(retire===null&&voice.level===level)return;
       clearTimeout(retire);retire=null;
-      voice.edge.gain.setTargetAtTime(.42,ctx.currentTime,attack);
+      voice.level=level;
+      voice.edge.gain.setTargetAtTime(level,ctx.currentTime,attack);
     };
   }
-  const flow=machineLoop(()=>files.get('tap-flow'),.060);
-  const motor=machineLoop(()=>motorBuffer??=stirLoop(ctx),.055);
+  const flow=gatedLoop(()=>files.get('tap-flow'),.060);
+  const motor=gatedLoop(()=>motorBuffer??=stirLoop(ctx),.055);
+  let drillLevel=0,drillBuffer;
+  const drill=gatedLoop(()=>drillBuffer??=drillCall(ctx),.06);
+  function syncDrill(){
+    drill(effectsLevel&&drillLevel?1:0,drillLevel);
+  }
+  function setDrillSignal(level){
+    if(level===drillLevel)return;
+    drillLevel=level;syncDrill();
+  }
   function syncMachines(){
     flow(running?1:0);
-    motor(volume&&rpm?1+(rpm-450)/2500:0);
+    motor(effectsLevel&&rpm?1+(rpm-450)/2500:0);
   }
   function syncPen(){
     const buffer=files.get('desk-pen');
@@ -326,7 +571,7 @@ const LabSound=(()=>{
     source.start(when);return true;
   }
   function turnPage(){
-    if(free||current!=='calendar'||!audible()||!volume)return false;
+    if(free||current!=='calendar'||!audible()||!effectsLevel)return false;
     if(!files.has('turn-page'))files.set('turn-page',turnBuffer(ctx));
     return play('turn-page');
   }
@@ -335,6 +580,7 @@ const LabSound=(()=>{
     if(play('calendar',delay))heardDates.add(id);
   }
   window.addEventListener('after-hours',({detail})=>{
+    if(detail.view!=='safety')setDrillSignal(0);
     free=!!detail.free;
     running=free&&!!detail.glass?.running;
     const m=detail.glass?.magnet;
@@ -353,8 +599,8 @@ const LabSound=(()=>{
   });
   window.addEventListener('desk-ink-contact',({detail})=>{penContact=detail===true;syncPen();});
   document.addEventListener('visibilitychange',gate);
-  window.addEventListener('pagehide',()=>{away=true;syncMachines();stopContact();});
-  window.addEventListener('pageshow',()=>{away=false;syncMachines();});
+  window.addEventListener('pagehide',()=>{away=true;gate();});
+  window.addEventListener('pageshow',()=>{away=false;gate();});
   document.getElementById('quick-start').addEventListener('click',()=>stopContact());
   const preference='after-hours/sound/v1';
   function unlock(event){
@@ -384,7 +630,13 @@ const LabSound=(()=>{
       // A fresh context can run immediately only when browser policy allows.
       try{graph();if(ctx.state==='running')enable();}catch{ctx=null;}
     }else status('off');
-  }else{slider.disabled=btn.disabled=true;status('unavailable');}
-  return {play,turnPage,mark,stopContact};
+  }else{
+    for(const {slider,check} of [wind,...layers]){
+      slider.disabled=true;
+      if(check)check.disabled=true;
+    }
+    roomCheck.disabled=true;btn.disabled=true;status('unavailable');
+  }
+  return {play,turnPage,mark,stopContact,setHoodDistance,setDrillSignal};
 })();
 if(typeof module!=='undefined')module.exports=LabSound;

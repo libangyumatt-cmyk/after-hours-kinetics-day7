@@ -20,13 +20,14 @@ const FreeBenchUI=(()=>{
     if(view==='probe')return ['probe','timer','pipette'];
     return ['rack:mix','timer','probe','waste','pipette'];
   }
-  function panel(s,part,step,tool,screen,button,row,job,reduced){
+  function panel(s,part,step,tool,screen,button,row,job,reduced,iron,manual=true){
     const [zone,key]=part.split(':');
-    const get=tool.held?button('Set down pipette','dropTool'):button('Pick up pipette','hit','pipette');
+    const get=tool.held?button('Set down pipette','dropTool'):
+      button('Take P1','hit','pipette')+button('Take P2','hit','pipette:2');
     const full=s.waste===F.capacity.waste;
     const wasteButton=(kind,key)=>full?button('Waste jar full','free-open','waste'):
       button(s[kind][key].volume>F.capacity.waste-s.waste?'Fill waste jar':'Empty into waste','free-empty',kind+':'+key,{disabled:!s[kind][key].volume});
-    const summary=(kind,k)=>{const v=s[kind][k];return !v.volume?'Empty · holds up to '+F.capacity[kind]+' μL':v.volume+' μL · '+(v.quenched?'quenched':v.live?'reacting':'not reacting');};
+    const summary=(kind,k)=>{const v=s[kind][k];return !v.volume?'Empty · holds up to '+F.capacity[kind]+' μL':v.volume+' μL · '+(v.stocks?F.liquidName(v)+' · ':'')+(v.quenched?'quenched':v.live?'reacting':'not reacting');};
     if(zone==='stock')return screen(F.stores[key],key==='solvent'?'Solvent blank.':'Stock concentration: 2.00 mM.',row(get));
     if(zone==='rack'&&key==='mix'){
       const filled=F.keys.map(k=>button('Mix '+F.names.tube[k],'free-mix',k,{disabled:!s.tube[k].volume}));
@@ -38,9 +39,21 @@ const FreeBenchUI=(()=>{
     if(zone==='vials')return screen(F.names.vial[key],summary('vial',key),row(get+
       button('Quench '+F.names.vial[key],'free-quench',key,{disabled:!s.vial[key].volume||s.vial[key].quenched})+
       wasteButton('vial',key)));
-    if(zone==='timer')return screen('Bench timer','Time moves only when you advance it.',
-      '<div class="instrument-digits'+(job?.action==='wait'&&!reduced?' advancing':'')+'"><span id="panel-clock" aria-hidden="true">'+min(s.clock)+'</span> <small>min</small><span class="sr">Elapsed '+min(s.clock)+' minutes</span></div>'+
-      row('<label class="free-field">Advance by (min)<input type="number" inputmode="decimal" min="0.01" max="999.99" step="0.01" data-free-step aria-label="Minutes to advance" value="'+step+'"></label>'+button('Advance timer','free-wait','',{class:'primary'})));
+    if(zone==='timer'){
+      const reaction='<div class="instrument-digits'+(job?.action==='wait'&&!reduced?' advancing':'')+'"><span id="panel-clock" aria-hidden="true">'+min(s.clock)+'</span> <small>min</small><span class="sr">Elapsed '+min(s.clock)+' minutes</span></div>'+
+        row('<label class="free-field">Advance by (min)<input type="number" inputmode="decimal" min="0.01" max="999.99" step="0.01" data-free-step aria-label="Minutes to advance" value="'+step+'"></label>'+button('Advance timer','free-wait','',{class:'primary'}));
+      if(!iron)return screen('Bench timer','',reaction);
+      const left=IronLab.remaining(iron);
+      return screen('Elapsed time','',
+        '<div class="instrument-digits" id="lab-now">'+IronLab.labTime(IronLab.timerSeconds(iron))+'</div>'+button('Reset time','lab-zero')+
+        '<label id="lab-pace">Speed <input type="range" id="lab-rate" min="1" max="60" step="1" value="'+iron.rate+'" aria-label="Lab time speed"><output id="lab-multiplier" for="lab-rate">'+iron.rate+'×</output></label>'+
+        row('<label class="free-field">Lab minutes<input required type="number" inputmode="numeric" step="1" min="1" max="999" aria-label="Skip duration in lab minutes" data-lab-jump value="5"></label>'+
+          button('Skip ahead','lab-skip','',{class:'primary'}))+
+        '<details class="reaction-time" id="lab-reminder"'+(left===null?'':' open')+'><summary>Reminder · <span id="iron-timer">'+(left===null?'Off':left?IronLab.time(left):'Time up')+'</span></summary>'+
+        row('<label class="free-field">Lab minutes<input required type="number" inputmode="decimal" step="any" min="0.1" max="999" aria-label="Reminder in lab minutes" data-iron-minutes value="'+iron.minutes+'"></label>'+
+          button('Start','iron-start-timer')+button('Clear','iron-clear-timer'))+'</details>'+
+        (manual?'<details class="reaction-time"'+(job?.action==='wait'?' open':'')+'><summary>Reaction time · '+min(s.clock)+' min</summary>'+reaction+'</details>':''));
+    }
     if(zone==='waste'){
       const level=(s.waste/1000)+' / '+F.capacity.waste/1000+' mL';
       const action=full?button('Replace full jar','free-replace'):

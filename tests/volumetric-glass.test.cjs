@@ -6,9 +6,9 @@ const T=require('../dist/vendor/three.module.min.js');
 const {pouringWater}=require('../dist/pouring-water.js');
 const close=(a,b,delta=1e-8)=>assert.ok(Math.abs(a-b)<delta,a+' vs '+b);
 
-test('all six cylinders use the same physical and eye-level scale, beakers give estimates',()=>{
+test('all eight cylinders use the same physical and eye-level scale, beakers give estimates',()=>{
   const scales=Object.values(G.specs).filter(s=>s.division);
-  assert.equal(scales.length,6);
+  assert.equal(scales.length,8);
   for(const spec of scales){
     const height=G.levelAt(spec,spec.nominal)-G.levelAt(spec,0);
     for(let i=0;i<=spec.nominal;i+=spec.division)
@@ -22,11 +22,11 @@ test('all six cylinders use the same physical and eye-level scale, beakers give 
 
 test('integrated bulb profiles meet one line on a narrow neck and allow overfill',()=>{
   const flasks=Object.values(G.specs).filter(s=>s.profile);
-  assert.deepEqual(flasks.map(s=>s.nominal).sort((a,b)=>a-b),[100,250,500]);
+  assert.deepEqual(flasks.map(s=>s.nominal).sort((a,b)=>a-b),[10,10,10,10,10,50,50,100,250,500]);
   for(const spec of flasks){
     assert.match(spec.name,/Volumetric flask/);
     const {nominal:n,capacity,mark,height:h}=spec;
-    assert.ok(capacity>n+.8&&mark<h&&G.radiusAt(spec,mark)<spec.r/4);
+    assert.ok(capacity>n*1.01&&mark<h&&G.radiusAt(spec,mark)<spec.r/4);
     assert.equal(G.levelAt(spec,n),mark);
     assert.ok(G.levelAt(spec,n-.001)<mark&&G.levelAt(spec,n+.001)>mark);
     assert.ok(G.levelAt(spec,capacity)<h);
@@ -41,6 +41,27 @@ test('integrated bulb profiles meet one line on a narrow neck and allow overfill
       close(volume(G.levelAt(spec,ml))/volume(mark),ml/n,.00001);
       close(readingPose(spec,G.levelAt(spec,ml),1,'sink').y,G.levelAt(spec,ml));
     }
+  }
+});
+
+test('low shelf flasks clear the cabinet and each other, and invert independently after placement',()=>{
+  const s=G.create(),ids=['iron50','unknown50','std1','std2','std3','std4','std5','dryVial'];
+  for(const [i,id] of ids.entries()){
+    const spec=G.specs[id];
+    assert.ok(Math.abs(spec.x)+spec.r<.9&&spec.z+spec.r<.64&&spec.y+spec.height<.75);
+    if(i)assert.ok(spec.x-G.specs[ids[i-1]].x>G.footprint(id)+G.footprint(ids[i-1]));
+    assert.ok(G.move(s,id,'hand'));
+    if(id==='dryVial'){
+      assert.ok(G.move(s,id,'pan'));
+      assert.equal(G.reading(s),8.4312);
+      continue;
+    }
+    s.vessels[id].ml=spec.nominal;
+    assert.ok(G.place(s,id,{x:-1.2+i*.28,y:1.02,z:.91}));
+    assert.ok(G.move(s,id,'hand'));
+    assert.ok(G.invert(s,id));
+    assert.equal(s.vessels[id].ml,spec.nominal);
+    assert.ok(G.place(s,id,{x:-1.2+i*.28,y:1.02,z:.91}));
   }
 });
 

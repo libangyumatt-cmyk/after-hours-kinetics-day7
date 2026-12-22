@@ -1,109 +1,125 @@
+import {deskX,deskZ,stoolX,stoolZ,caseZ} from './room-layout.js?v=154';
 import * as T from './vendor/three.module.min.js';
 
-// Keep the old perimeter IDs so stored layouts need only rehome the
-// centre bay (4). Each glazed door covers one lower and one upper place.
+// Preserve all eight saved locations. The continuous centre shelf is
+// reserved for the VIS, which has always been stored as {slot:'vis'}.
 export const shelfSlots=[0,3,1,2,6,7,5,8];
+const bays=[...shelfSlots,'vis'],pitch=.5,base=.222;
 export function bayCentre(slot){
+  if(slot==='vis')return {x:0,y:base+2*pitch};
   const i=shelfSlots.indexOf(slot);
   if(i<0)return null;
-  return {x:(i%4<2?-1.304:1.304)+(i%2?.302:-.302),y:i<4?1.739:2.222};
+  const row=Math.floor(i/2)+(i>=4?1:0);
+  return {x:i%2?.358:-.358,y:base+row*pitch};
 }
-// The glass door provides a large target for a small instrument. Test
-// just in front of the handles, leaving the gap over the desk untouched.
+// The front of each glazed bay is tappable, including its shelf lip.
 export function shelfAt(ray,cases){
   const local=ray.clone().applyMatrix4(cases.matrixWorld.clone().invert());
   if(local.direction.z>=0||local.origin.z<.571)return null;
   const distance=(.571-local.origin.z)/local.direction.z;
   const p=local.at(distance,new T.Vector3());
-  for(const slot of shelfSlots){
+  for(const slot of bays){
     const {x,y}=bayCentre(slot);
-    if(Math.abs(x-p.x)<.293&&p.y>=y-.045&&p.y<y+.438)return {slot,distance};
+    if(Math.abs(x-p.x)<(slot==='vis'?.704:.348)&&p.y>=y-.066&&p.y<y+pitch-.066)return {slot,distance};
   }
   return null;
 }
 
-// Static furniture for the west wall and the open aisle. No bench hit targets.
+// Static furniture for the west wall and service aisle. No bench hit targets.
 export function buildAisleFurniture(h){
   const {world,box,tube,rod,ring,plane,tex,label,std,flat,steel,silver,darkSteel,charcoal,black}=h;
-  const cases=new T.Group();cases.name='West-wall instrument storage';
-  cases.position.set(-4.956,0,4.62);cases.rotation.y=Math.PI/2;world.add(cases);
+  const desk=new T.Group();desk.name='Calculation desk';
+  desk.position.set(deskX,0,deskZ);desk.rotation.y=Math.PI/2;world.add(desk);
+  const cases=new T.Group();cases.name='West equipment cabinet';
+  cases.position.set(deskX,0,caseZ);cases.rotation.y=Math.PI/2;world.add(cases);
   const frame=std(0x535365,.22,.59), lower=std(0x8c879c,.22,.48), upper=std(0xa09aaf,.17,.57);
   const edge=std(0x515361,.52,.44), counter=std(0x353442,.12,.57), inset=std(0x4f495e,.06,.72);
   const glaze=flat(0xc6b6da,{transparent:true,opacity:.13,depthWrite:false,side:T.DoubleSide});
   const trim=flat(0xc1bbd0);
-  const xl=-1.96,xr=1.96,len=xr-xl;
-  for(const x of [-1.305,1.305]){
-    box(1.29,.132,.67,black,x,.089,.324,cases,false);
-    box(1.29,.753,.696,frame,x,.482,.375,cases,false);
+  // A thin writing surface spans one drawer pedestal and an open sled leg.
+  // Retain its exact usable top, including the landing space at each end.
+  const oak=std(0x876e65,.06,.67),felt=std(0x625669,.07,.85);
+  box(4.008,.062,.765,counter,0,.947,.386,desk,false);
+  box(4.002,.023,.012,oak,0,.928,.767,desk,false);
+  box(3.65,.09,.063,frame,0,.871,.113,desk,false);
+  box(.88,.10,.554,charcoal,-1.32,.042,.357,desk,false);
+  box(.97,.845,.629,frame,-1.32,.492,.355,desk,false);
+  for(const [y,height] of [[.266,.34],[.571,.233],[.797,.183]]){
+    box(.934,height,.036,lower,-1.32,y,.685,desk,false);
+    box(.23,.022,.033,edge,-1.32,y+height*.26,.719,desk,false);
   }
-  box(len+.088,.088,.765,counter,0,.934,.386,cases,false);
-  box(len+.074,.021,.025,edge,0,.92,.767,cases,false);
-  box(len,.169,.061,edge,0,1.028,.073,cases,false);
-  // Two equipment cupboards with an open knee space and drawers in the middle.
-  const columns=[{x:-1.305,w:1.30},{x:1.305,w:1.30}];
-  for(const {x,w} of columns){
-    for(const u of [-.25,.25]){
-      const xx=x+u*w;
-      box(w/2-.042,.697,.048,lower,xx,.491,.748,cases,false);
-      box(w/2-.098,.583,.006,upper,xx,.474,.774,cases,false);
-      box(.024,.125,.040,steel,xx-Math.sign(u)*.229,.618,.790,cases,false);
-    }
-  }
-  // Recess with a shallower back plate: the stool can tuck clear of the aisle.
-  // Dark interior matches the other cabinets; the drawers sit above the knee opening.
-  box(1.19,.708,.040,black,0,.475,.094,cases,false);
-  box(1.19,.157,.055,lower,0,.805,.773,cases,false);
-  box(.286,.021,.043,silver,0,.807,.810,cases,false);
-  for(const x of [-.637,.637])box(.071,.655,.678,frame,x,.407,.374,cases,false);
-  label(.60,.129,'SUPPLIES','WEST WALL / 03','#dfd3eb','#453d50',-.8,1.365,.166,cases);
+  for(const z of [.097,.669])box(.064,.92,.059,edge,1.77,.45,z,desk,false);
+  box(.064,.048,.63,edge,1.77,.014,.383,desk,false);
+  box(2.6,.072,.042,frame,.465,.878,.640,desk,false);
+  box(1.23,.116,.53,counter,0,.853,.406,desk,false);
+  box(1.215,.105,.032,frame,0,.853,.687,desk,false);
+  box(.224,.018,.033,oak,0,.868,.707,desk,false);
+
+  // Clamp to the wall instead of occupying a spot on the table. Keep the
+  // arm and reflector outside the projection of the active and filed pages.
+  box(2.38,.88,.036,frame,-.04,1.59,-.022,desk,false);
+  box(2.335,.833,.016,felt,-.04,1.59,.001,desk,false);
+  box(2.375,.026,.066,oak,-.04,1.167,.016,desk,false);
+  label(.57,.142,'CALCULATION','WEST WALL / 03','#e5d7c3','#3a3743',-.841,1.852,.013,desk);
+  const brass=std(0xbf976f,.55,.36);
+  box(.128,.214,.047,charcoal,.987,1.55,.041,desk,false);
+  rod([.987,1.55,.074],[.795,1.88,.19],.023,brass,desk);
+  rod([.795,1.88,.19],[.63,1.81,.352],.023,brass,desk);
+  tube(.059,.044,brass,.63,1.81,.352,desk,false);
+  tube(.104,.136,charcoal,.63,1.733,.352,desk,false,32,.21);
+  ring(.205,.009,brass,.63,1.665,.352,desk);
+  tube(.202,.01,flat(0xffdfae),.63,1.663,.352,desk,false);
+  const writingLight=new T.PointLight(0xffd3a1,1.16,1.64,2);
+  writingLight.position.set(.53,1.583,.352);desk.add(writingLight);
 
   const supplies=new T.Group(),doors=new T.Group();cases.add(supplies,doors);
-  // Upper wall storage: each glazed door has a visible frame, shelf and labeled cases.
-  for(const x of [-1.304,1.304]){
-    box(1.230,.996,.061,frame,x,2.21,.045,cases,false);
-    for(const side of [-.604,.604])box(.057,1.022,.463,frame,x+side,2.210,.282,cases,false);
-    for(const y of [1.710,2.193,2.720])box(1.239,.058,.464,y===2.193?inset:frame,x,y,.274,cases,false);
-    for(const dx of [-.302,.302]){
-      // The local +Z axis faces into the room. Hang each leaf from its
-      // outer stile and keep the handle, frame and glass on the same pivot.
-      const door=new T.Group(),side=Math.sign(dx),d=-side*.298;
-      door.position.set(x+dx-d,0,.522);
-      doors.add(door);
-      for(const edgeX of [-.278,.278])box(.041,.980,.038,lower,d+edgeX,2.217,0,door,false);
-      for(const y of [1.747,2.689])box(.571,.045,.041,lower,d,y,0,door,false);
-      plane(.513,.884,glaze,d,2.217,-.018,door);
-      box(.021,.140,.031,steel,d-side*.211,2.194,.032,door,false);
-    }
-    for(let i=0;i<3;i++){
-      const xx=x-.374+i*.357;
-      box(.28,.230,.25,i!==1?inset:lower,xx,1.859,.286,supplies,false);
-      box(.285,.024,.255,edge,xx,1.979,.289,supplies,false);
-      box(.143,.036,.006,trim,xx,1.888,.416,supplies,false);
-    }
-    for(let i=0;i<2;i++){
-      const xx=x-.274+i*.511;
-      box(.373,.174,.257,i===0?lower:inset,xx,2.314,.274,supplies,false);
-      box(.14,.038,.008,trim,xx+.031,2.338,.407,supplies,false);
-    }
-    box(.61,.026,.073,flat(0xbcb5cd),x,1.679,.364,cases,false);
+  // Two continuous glass leaves on a single plinth. Keep the centre seam
+  // fine so it doesn't obscure the reader display behind it.
+  box(1.46,.16,.51,charcoal,0,.065,.258,cases,false);
+  box(1.5,2.53,.052,inset,0,1.431,.022,cases,false);
+  box(1.56,.096,.591,frame,0,2.716,.258,cases,false);
+  for(let i=0;i<5;i++){
+    const y=base+i*pitch;
+    box(1.46,.05,.46,i===2?edge:frame,0,y-.025,.278,cases,false);
+    if(i!==2)box(.028,.45,.433,frame,0,y+.225,.269,cases,false);
   }
-  // Keep the open centre useful but quiet: a single tray and a clipped inventory slip.
-  box(.43,.059,.32,inset,.73,.999,.278,cases,false);
-  for(const dx of [-.206,.206])box(.019,.026,.33,edge,.73+dx,1.033,.278,cases,false);
-  label(.51,.145,'INVENTORY','RETURN TO SHELF','#e5dceb','#494057',.03,2.48,.146,cases);
-  box(.217,.068,.027,steel,.03,2.380,.148,cases,false);
-  box(.377,.442,.020,upper,.03,2.134,.122,cases,false);
-  for(let i=0;i<4;i++)box(.258,.006,.006,frame,.030,2.241-i*.071,.135,cases,false);
+  let guidePlaque;
+  for(const side of [-1,1]){
+    box(.06,2.54,.53,lower,.753*side,1.434,.237,cases,false);
+    const door=new T.Group(),d=-side*.358;
+    door.position.set(side*.716,0,.522);
+    doors.add(door);
+    for(const x of [side*.334,-side*.347])box(x*side>0?.043:.012,2.51,.034,edge,d+x,1.413,0,door,false);
+    for(const y of [.178,2.648])box(.71,.048,.034,lower,d,y,0,door,false);
+    plane(.682,2.424,glaze,d,1.414,-.012,door);
+    if(side>0){
+      const plaque=guidePlaque=new T.Group();plaque.visible=false;plaque.name='Equipment guide plaque';plaque.position.set(-.386,2.38,.032);door.add(plaque);
+      box(.57,.183,.021,brass,0,0,0,plaque,false);
+      label(.536,.153,'EQUIPMENT GUIDE','DAY 00','#ebd6bd','#392b42',0,0,.013,plaque);
+    }
+    box(.027,.176,.036,silver,d-side*.277,1.067,.032,door,false);
+  }
+  label(.61,.113,'EQUIPMENT','WEST WALL / 03','#e5dcef','#454050',-.409,2.727,.559,cases);
+  const visLabel=label(.464,.102,'VIS 03','SPECTROMETER','#ece8f1','#423e52',0,base+pitch*2-.014,.548,cases);
+  for(const slot of shelfSlots){
+    const {x,y}=bayCentre(slot);
+    box(.418,.202,.264,lower,x,y+.101,.285,supplies,false);
+    box(.43,.024,.271,edge,x,y+.212,.285,supplies,false);
+    box(.145,.048,.006,trim,x,y+.119,.421,supplies,false);
+  }
+  // Writing tray
+  box(.43,.059,.32,inset,.73,.999,.278,desk,false);
+  for(const dx of [-.206,.206])box(.019,.026,.33,edge,.73+dx,1.033,.278,desk,false);
   // Reuse the same doors, lighting and fittings in both modes.
   // Only the contents differ. Show a small locator while carrying.
   const guides=new T.Group();cases.add(guides);
   const available=flat(0xc2e4dc);
-  const lips=shelfSlots.map(slot=>{
+  const lips=bays.map(slot=>{
     const {x,y}=bayCentre(slot);
-    return box(.22,.018,.006,available,x,y-.018,.547,guides,false);
+    return box(.22,.018,.006,available,x,y-.018,.551,guides,false);
   });
   guides.visible=false;
-  const lamp=new T.PointLight(0xcdbde4,9,5.0,2);lamp.position.set(-3.84,2.86,4.47);world.add(lamp);
+  const lamp=new T.PointLight(0xcdbde4,9,5.0,2);lamp.position.set(deskX+1.436,2.86,2.64);world.add(lamp);
 
   const shadow=tex(96,96,(g,w,h)=>{
     const fade=g.createRadialGradient(48,48,8,48,48,47);fade.addColorStop(0,'rgba(15,13,22,.40)');fade.addColorStop(.68,'rgba(15,13,22,.21)');fade.addColorStop(1,'rgba(15,13,22,0)');
@@ -128,14 +144,18 @@ export function buildAisleFurniture(h){
   stool('Bench stool, near the notebook',-1.26,1.95,-.13,seatDark);
   stool('Bench stool, near the probe',1.25,1.79,.09,seatPlum);
   stool('Balance stool',-1.17,6.76,-.21,seatDark);
-  stool('Storage counter stool',-3.67,4.53,.11,seatPlum);
+  stool('Calculation desk stool',stoolX,stoolZ,.11,seatPlum);
   function swing(slot,amount){
-    const i=shelfSlots.indexOf(slot)%4;
-    doors.children[i].rotation.y=(i%2?1:-1)*amount*1.69;
+    const {x}=bayCentre(slot);
+    for(const door of doors.children){
+      const side=Math.sign(door.position.x);
+      if(x===0||side*x>0)door.rotation.y=side*amount*Math.PI/2;
+    }
   }
-  return {cases,guides,supplies,doors,swing,show(free,holding,occupied){
+  return {desk,cases,guides,supplies,doors,guidePlaque,swing,show(free,holding,occupied){
     supplies.visible=!free;
+    visLabel.visible=free;
     guides.visible=!!(free&&holding);
-    if(guides.visible)lips.forEach((lip,i)=>{lip.visible=!occupied(shelfSlots[i]);});
+    if(guides.visible)lips.forEach((lip,i)=>{lip.visible=(holding.id==='vis')===(bays[i]==='vis')&&!occupied(bays[i]);});
   }};
 }

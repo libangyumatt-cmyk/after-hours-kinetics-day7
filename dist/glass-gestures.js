@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {bindContact} from './lab-walk.js?v=83';
-import {firstContact,projectedFoot,worktopAt} from './bench-placement.js?v=122';
+import {bindContact} from './lab-walk.js?v=189';
+import {firstContact,projectedFoot,worktopAt} from './bench-placement.js?v=189';
 
 // Lock a visible vessel on press. A narrow cylinder may be much smaller
 // than a fingertip. Prefer the real mesh, then a visible nearby centreline.
@@ -17,7 +17,7 @@ export function projectedGlass(piece,camera,rect,radius){
 }
 export function glassPicker(camera,canvas,world,pieces,specs){
   const ray=new T.Raycaster();
-  return (e,state,sash=null)=>{
+  return (e,state,sash=null,stock=false)=>{
     const rect=canvas.getBoundingClientRect(),point=new T.Vector2(e.clientX,e.clientY);
     const near=[];
     for(const [id,v] of Object.entries(state.vessels)){
@@ -27,7 +27,9 @@ export function glassPicker(camera,canvas,world,pieces,specs){
       const {a,b,r}=shape,axis=b.clone().sub(a);
       const t=T.MathUtils.clamp(point.clone().sub(a).dot(axis)/(axis.lengthSq()||1),0,1);
       const d=point.distanceTo(a.clone().lerp(b,t));
-      if(d<=(e.pointerType==='touch'?Math.max(21,r+10):r+5))
+      const cylinder=stock&&specs[id].shape==='cylinder';
+      const margin=e.pointerType==='touch'?Math.max(cylinder?24:21,r+10):r+(cylinder?8:5);
+      if(d<=margin)
         near.push({id,d,center:a.lerp(b,T.MathUtils.clamp(t,.12,.88))});
     }
     if(!near.length)return null;
@@ -162,7 +164,7 @@ export function bindGlass(canvas,{pair,enabled,pick,canUse,look,select,immediate
 
 // The loaded spoon tracks the captured contact. Commit at the low point,
 // never on release. A second stroke needs a real lift before another dip.
-export function bindScoop(canvas,marker,{enabled,pick,preview,load,heldDose,shake,stroke}){
+export function bindScoop(canvas,marker,{enabled,pick,preview,load,heldDose,shake,stroke,measure}){
   let start=null;
   function down(e){
     if(start||!enabled())return false;
@@ -175,10 +177,8 @@ export function bindScoop(canvas,marker,{enabled,pick,preview,load,heldDose,shak
     const depth=start.x-e.clientX,down=e.clientY-start.y;
     if(Math.hypot(depth,down)<7&&!start.dragged)return undefined;
     start.dragged=true;
-    if(depth<5||depth<Math.abs(down))return 0;
-    // A tapered spoon fills more slowly near its tip. Keep subpixel
-    // travel until the final balance tick, with no preset mass steps.
-    return Math.round(20000*Math.min(1,depth/120)**1.25)/10000;
+    if(depth<7||depth<Math.abs(down))return 0;
+    return measure(depth);
   }
   function move(e){
     if(!enabled())return cancel();

@@ -1,23 +1,47 @@
+import {finish,glazing} from './architectural-light.js?v=3';
+import {mountSafetyHall,nearEmergencyFixture} from './safety-hall.js?v=6';
+import {mountLabArchitecture} from './lab-architecture.js?v=3';
+import {hoodFittings} from './hood-fittings.js?v=1';
+import {stepBuilding,isBuilding} from './building-layout.js?v=7';
+import {mountTeachingBuilding} from './teaching-building.js?v=19';
+import {emergencyHall,stepEmergencyDoor} from './emergency-layout.js?v=1';
+import {extension,deskX,deskZ,glassZ,hoodX,hoodZ,hoodCase,moveDeskItems,portraitRoom} from './room-layout.js?v=189';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/geometry-utils.js';
-import {turnHead,limitTilt,stepInLab,bench,floorY,standingY,enterStandingView,walkScene,canWalk,attachWalkControls,bindContact} from './lab-walk.js?v=122';
+import {turnHead,limitTilt,stepInLab,stepToEmergencyHall,bench,floorY,standingY,enterStandingView,walkScene,canWalk,attachWalkControls,bindContact} from './lab-walk.js?v=207';
 import {tubeX,nearestTube,tubeSize,vialSize,mouth,fillHeight} from './bench-vessels.js?v=79';
-import {glassObserver} from './glass-reading.js?v=104';
+import {glassObserver} from './glass-reading.js?v=181';
 import {pouringWater} from './pouring-water.js?v=103';
-import {homes,assembly,mountBench,worktopAt,firstContact,clearLeads} from './bench-placement.js?v=122';
-import {bindGlass,bindScoop,glassPicker,projectedGlass,slideTarget} from './glass-gestures.js?v=122';
+import {freeSurface,sway,spillAngle} from './liquid-motion.js?v=1';
+import {homes,uvHome,timerScale,assembly,mountBench,worktopAt,firstContact,clearLeads} from './bench-placement.js?v=218';
+import {bindGlass,bindScoop,glassPicker,projectedGlass,slideTarget} from './glass-gestures.js?v=189';
 import {anchor,connectReader} from './bench-anchors.js?v=95';
-import {buildExterior,courtyardWindow} from './exterior.js?v=6';
-import {buildSunlight,lightingMode,setDaylightFill} from './daylight.js?v=94';
-import {buildServiceRoom,mountWallNotes} from './service-room.js?v=120';
-import {counterTools} from './counter-tools.js?v=107';
-import {showResidue} from './glass-residue.js?v=108';
-import {scoopRig} from './scoop-rig.js?v=102';
-import {buildAisleFurniture,shelfAt} from './aisle-furniture.js?v=97';
-import {eastWall} from './stock-shelves.js?v=129';
-import {mountStockroom} from './stockroom.js?v=129';
-import {mountSchedule} from './wall-schedule.js?v=130';
-import {buildVis} from './vis-scene.js?v=130.1';
+import {buildExterior,courtyardWindow,foliageShape,leaves} from './exterior.js?v=18';
+import {buildSunlight,lightingMode,setDaylightFill} from './daylight.js?v=97';
+import {leafFlight} from './spinach.js?v=188';
+import {buildServiceRoom,mountWallNotes} from './service-room.js?v=219';
+import {counterTools} from './counter-tools.js?v=108';
+import {instrumentHousings} from './instrument-housings.js?v=1';
+import {configureGraphics,readQuality} from './graphics-quality.js?v=2';
+import {showResidue} from './glass-residue.js?v=109';
+import {scoopRig} from './scoop-rig.js?v=137';
+import {powderFlight,panReadout,contactCues,shower,pipetteStroke} from './tool-motion.js?v=1';
+import {buildAisleFurniture,shelfAt} from './aisle-furniture.js?v=157';
+import {ironTags} from './stock-catalog.js?v=190';
+import {eastWall} from './stock-shelves.js?v=220';
+import {mountStockroom} from './stockroom.js?v=220';
+import {mountBurette,leadClearance} from './burette.js?v=181';
+import {mountSafetyScene} from './safety-scene.js?v=13';
+import {mountSchedule} from './wall-schedule.js?v=213';
+import {buildingPractice} from './beyond-scene.js?v=9';
+import {wasteStation} from './waste-station.js?v=212';
+import {createDryingStation} from './drying-station.js?v=170';
+import {disposablePipet,bulbPose} from './guided-extraction.js?v=195';
+import {vacuumOutlet,hoseReach} from './hood-vacuum.js?v=195';
+import {teachingStock} from './reagent-finish.js?v=1';
+import {benchOptics} from './bench-optics.js?v=1';
+import {buildVis} from './vis-scene.js?v=196';
+import {uvWand,uvBeam} from './uv-wand.js?v=179';
 
 const by=id=>document.getElementById(id);
 const stage=by('stage');
@@ -28,13 +52,14 @@ catch(e){by('renderer-note').textContent='3D is not available in this browser. T
 if(renderer)makeRoom(renderer);
 
 function makeRoom(renderer){
+  moveDeskItems(VisLab.world);
   const world=new T.Scene();
   world.background=new T.Color(0x141320); world.fog=new T.Fog(0x191824,10,21);
   renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.07;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));
+  const hardware=instrumentHousings();
   renderer.domElement.tabIndex=0;
   renderer.domElement.setAttribute('aria-label','Interactive 3D lab.');
   stage.insertBefore(renderer.domElement,by('fallback')); by('fallback').hidden=true;
@@ -66,15 +91,29 @@ function makeRoom(renderer){
   const ambient=new T.HemisphereLight(0xc6c7e7,0x77717d,1.74);world.add(ambient);
   const key=new T.SpotLight(0xffe3be,34,8,0.88,.7,1.9);
   key.position.set(-.45,2.55,.16);key.target.position.set(-.08,1,.46);
-  key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.bias=-.00042;key.shadow.normalBias=.014;key.shadow.camera.near=.28;key.shadow.camera.far=7;
+  key.castShadow=true;
+  key.shadow.bias=-.00034;key.shadow.normalBias=.011;key.shadow.camera.near=.28;key.shadow.camera.far=7;
   world.add(key,key.target);
   const fill=new T.DirectionalLight(0xc7c4eb,1.18);fill.position.set(2.6,3.8,5);world.add(fill);
   const cool=new T.PointLight(0xbaacdf,11,8,2);cool.position.set(-2.63,2.98,-1.7);world.add(cool);
   const rt=new T.PointLight(0xb1ced3,4,6,2);rt.position.set(3.4,2.55,-1.0);world.add(rt);
-  const env=tex(256,128,(g,w,h)=>{
-    const bg=g.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#a1a0bb');bg.addColorStop(.49,'#383442');bg.addColorStop(1,'#1d2025');g.fillStyle=bg;g.fillRect(0,0,w,h);
-    g.fillStyle='#e5ded6';g.fillRect(17,22,54,10);g.fillRect(107,29,13,36);g.fillStyle='#af9cd2';g.fillRect(187,33,42,19);
-  });env.mapping=T.EquirectangularReflectionMapping;world.environment=env;world.environmentIntensity=.70;
+  // Big, feathered sources read as fixture reflections in steel and glass,
+  // rather than little overbright square stamps.
+  const env=tex(512,256,(g,w,h)=>{
+    const bg=g.createLinearGradient(0,0,0,h);
+    bg.addColorStop(0,'#81859e');bg.addColorStop(.50,'#434454');bg.addColorStop(1,'#24232b');
+    g.fillStyle=bg;g.fillRect(0,0,w,h);
+    const source=(x,y,rx,ry,p)=>{g.save();g.translate(x,y);g.scale(rx,ry);
+      const r=g.createRadialGradient(0,0,0,0,0,1);r.addColorStop(0,p);r.addColorStop(.36,p);r.addColorStop(1,'transparent');
+      g.fillStyle=r;g.fillRect(-1,-1,2,2);g.restore();
+    };
+    source(w*.15,h*.19,w*.14,h*.30,'rgba(173,197,229,.74)');
+    source(w*.46,h*.18,w*.125,h*.078,'rgba(255,222,181,.83)');
+    source(w*.73,h*.28,w*.14,h*.076,'rgba(219,206,233,.54)');
+    source(w*.90,h*.44,w*.10,h*.23,'rgba(224,232,246,.55)');
+  });
+  env.mapping=T.EquirectangularReflectionMapping;world.environment=env;world.environmentIntensity=.77;
+
   function put(geom,mat,x,y,z,parent=world,shadow=true){
     const mesh=new T.Mesh(geom,mat);mesh.position.set(x,y,z);mesh.castShadow=shadow;mesh.receiveShadow=shadow;parent.add(mesh);return mesh;
   }
@@ -109,71 +148,119 @@ function makeRoom(renderer){
   const floorMap=tex(256,256,(g,w,h)=>{
     g.fillStyle='#494751';g.fillRect(0,0,w,h);grain(g,w,h,25,.1);g.strokeStyle='#22232d';g.lineWidth=5;g.strokeRect(0,0,w,h);
     g.strokeStyle='#65606b';g.lineWidth=1;g.strokeRect(3,3,w-6,h-6);
-  });floorMap.wrapS=floorMap.wrapT=T.RepeatWrapping;floorMap.repeat.set(13,12);
+  });floorMap.wrapS=floorMap.wrapT=T.RepeatWrapping;floorMap.repeat.set(13*(10.34+extension)/10.34,12);
   const wallMap=tex(128,128,(g,w,h)=>{
     g.fillStyle='#777780';g.fillRect(0,0,w,h);grain(g,w,h,18,.09);
     g.strokeStyle='#45454e';g.lineWidth=2;g.strokeRect(0,0,w,h);
     g.strokeStyle='#8f8b94';g.lineWidth=1;g.strokeRect(2,2,w-4,h-4);
   });wallMap.wrapS=wallMap.wrapT=T.RepeatWrapping;wallMap.repeat.set(18,8);
-  const wallMat=std(0x9893a5,.05,.88,{map:wallMap});
-  const floor=plane(10.34,11.31,std(0x9c95ab,0,.9,{map:floorMap}),0,floorY,2.93);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;
+  const wallMat=finish(std(0xa4b5b9,.055,.57,{map:wallMap,bumpMap:wallMap,bumpScale:.006}),'labWall');
+  const floor=plane(10.34+extension,11.31,std(0x9c95ab,0,.78,{map:floorMap,bumpMap:floorMap,bumpScale:.011}),-extension/2,floorY,2.93);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;
   // The original high sill hid the skyline from standing eye level.
   const {x:winX,z:wz,bottom:frameBot,top:frameTop,width}=courtyardWindow;
   const frameLeft=winX-width/2,frameRight=winX+width/2,winHeight=frameTop-frameBot;
   const winY=(frameBot+frameTop)/2;
   function backPanel(l,r,b,t){box(r-l,t-b,.18,wallMat,(l+r)/2,(b+t)/2,-2.79,world,false);}
-  backPanel(-5.1,frameLeft,-.08,4.67);backPanel(frameRight,5.1,-.08,4.67);
+  backPanel(-5.1-extension,frameLeft,-.08,4.67);backPanel(frameRight,5.1,-.08,4.67);
   backPanel(frameLeft,frameRight,-.08,frameBot);backPanel(frameLeft,frameRight,frameTop,4.67);
-  const outside=buildExterior();world.add(outside);
+  const quality=readQuality();
+  const outside=buildExterior(quality==='high');world.add(outside);
   const sideWall=std(0x626075,.08,.79);
   const eastInfill=eastWall({world,box},sideWall,charcoal);
-  box(.15,4.75,11.33,sideWall,-5.09,2.3,2.88,world,false);
-  box(.16,.14,11.28,charcoal,-5.09*.981,.08,2.90,world,false);
-  box(10.19,4.75,.18,wallMat,0,2.3,8.44,world,false);
-  box(10.17,.16,.15,darkSteel,0,.09,8.29,world,false);
-  box(10.23,.13,11.41,std(0x92909a,.03,.81),0,4.69,2.87,world,false);
-  const scenery={world,V,put,box,tube,rod,ring,plane,tex,label,std,flat,bone,charcoal,black,steel,silver,darkSteel,gray,lilac,soft};
+  box(.15,4.75,11.33,sideWall,-5.09-extension,2.3,2.88,world,false);
+  box(.16,.14,11.28,charcoal,-5.09*.981-extension,.08,2.90,world,false);
+  box(10.19+extension,4.75,.18,wallMat,-extension/2,2.3,8.44,world,false);
+  box(10.17+extension,.16,.15,darkSteel,-extension/2,.09,8.29,world,false);
+  box(10.23+extension,.13,11.41,std(0x92909a,.03,.81),-extension/2,4.69,2.87,world,false);
+  // Low-cost, baked contact shade is separate from the lamp's real shadow.
+  // Geometry and hit tests never see it; the floor still owns collisions.
+  const contactMap=tex(96,96,(g,w,h)=>{
+    const radius=g.createRadialGradient(w*.5,h*.5,0,w*.5,h*.5,w*.49);
+    radius.addColorStop(0,'rgba(20,15,24,.79)');
+    radius.addColorStop(.28,'rgba(20,15,24,.72)');
+    radius.addColorStop(.66,'rgba(20,15,24,.22)');
+    radius.addColorStop(1,'rgba(20,15,24,0)');
+    g.fillStyle=radius;g.fillRect(0,0,w,h);
+  });
+  const contactMat=flat(0xffffff,{map:contactMap,transparent:true,opacity:.49,depthWrite:false,
+    toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  function shadeFloor(parent,y,footprints){
+    const patches=new T.InstancedMesh(new T.PlaneGeometry(1,1),contactMat,footprints.length);
+    patches.name='Soft floor contact shadows';
+    patches.raycast=()=>{};patches.renderOrder=1;
+    const node=new T.Object3D();
+    node.rotation.x=-Math.PI/2;
+    for(const [i,[x,z,w,d]] of footprints.entries()){
+      node.position.set(x,y+.002,z);node.scale.set(w,d,1);node.updateMatrix();
+      patches.setMatrixAt(i,node.matrix);
+    }
+    patches.computeBoundingSphere();parent.add(patches);
+    return patches;
+  }
+  const scenery={hardware,foliageShape,leaves,finish,glazing,world,V,put,box,tube,rod,ring,plane,tex,label,std,flat,bone,charcoal,black,steel,silver,darkSteel,gray,lilac,soft,shadeFloor};
   const equipment=buildServiceRoom(scenery);
   const doorWall=mountWallNotes(scenery,true,eastInfill);
-  const storage=buildAisleFurniture(scenery),westDesk=storage.cases;
-  const schedule=mountSchedule(scenery,[...LabCourseCore.days,CalendarInk.vis],doorWall);
-  box(10.12,.17,.30,darkSteel,0,.1,-2.64,world,false);
+  const storage=buildAisleFurniture(scenery);
+  const schedule=mountSchedule(scenery,[...LabCourseCore.days,CalendarInk.vis,CalendarInk.iron,CalendarInk.clock,CalendarInk.chl,...CalendarInk.safety],doorWall);
+  box(10.12+extension,.17,.30,darkSteel,-extension/2,.1,-2.64,world,false);
   const railY=frameBot-.2;
-  box(10.0,.08,.18,charcoal,0,railY,-2.64,world,false);
-  for(let i=0;i<12;i++){box(.055,.06,.08,silver,-4.8+i*.85,railY+.03,-2.52,world,false);}
+  box(10.0+extension,.08,.18,charcoal,-extension/2,railY,-2.64,world,false);
+  for(let i=-2;i<12;i++){box(.055,.06,.08,silver,-4.8+i*.85,railY+.03,-2.52,world,false);}
   for(const x of [frameLeft,winX,frameRight])box(.061,winHeight+.04,.20,darkSteel,x,winY,wz+.07);
   for(const y of [frameBot-.01,frameTop+.01])box(width+.11,.075,.20,darkSteel,winX,y,wz+.07);
   box(width+.3,.08,.37,gray,winX,frameBot-.06,wz+.11);
-  const glassPane=plane(width-.02,winHeight-.04,flat(0x9eaccd,{transparent:true,opacity:.067,depthWrite:false}),winX,winY,wz+.013);
-  const winGlint=plane(.021,winHeight-.19,flat(0xc6bada,{transparent:true,opacity:.22,depthWrite:false}),winX-.6,winY,wz+.136);winGlint.rotation.z=-.044;
-  const hood=new T.Group();hood.position.set(2.95,1,-2.13);world.add(hood);
-  // The underside is visible from the side aisle.
-  box(1.94,1.02,1.00,charcoal,0,-.49,0,hood);
-  for(const x of [-.48,.48]){
-    box(.936,.85,.035,gray,x,-.445,.51,hood);
-    box(.26,.032,.046,darkSteel,x,-.14,.54,hood);
+  // Window material stays transparent. The trim has a narrow rubber
+  // weather seal and a brushed inner edge instead of a painted glint.
+  const windowSeal=std(0x353445,.05,.85);
+  for(const x of [frameLeft+.034,winX-.035,winX+.035,frameRight-.034]){
+    box(.013,winHeight-.11,.022,windowSeal,x,winY,wz+.157,world,false);
   }
-  box(2.0,.12,1.07,bone,0,.08,.0,hood);
-  box(2.03,1.99,.10,gray,0,1.05,-.52,hood);
-  box(.12,2.00,1.04,bone,-.98,1.04,0,hood);box(.12,2.00,1.04,bone,.98,1.04,0,hood);
-  box(2.14,.29,1.07,charcoal,0,1.99,0,hood);
-  box(1.9,.14,.04,steel,0,1.43,.51,hood);box(1.88,.06,.06,darkSteel,0,.51,.51,hood);
-  box(1.83,.035,.07,flat(0xc6cede),0,1.82,.26,hood,false);
-  plane(1.75,.83,flat(0xaba9c3,{transparent:true,opacity:.097,depthWrite:false,side:T.DoubleSide}),0,1.0,.52,hood);
-  label(.43,.10,'VENT 03','EXTRACTION','#e5e0e7','#373845',.63,1.98,.543,hood);
-  for(let i=0;i<11;i++)box(.08,.018,.02,darkSteel,-.78+i*.12,1.98,.551,hood);
-  box(1.75,.05,.41,charcoal,0,.35,-.10,hood);
-  for(let i=0;i<5;i++){
-    let x=-.7+i*.26;tube(.081,.28,i%2?gray:soft,x,.51,-.24,hood);
-    tube(.066,.071,steel,x,.686,-.24,hood);
+  for(const y of [frameBot+.032,frameTop-.032]){
+    box(width-.057,.016,.027,windowSeal,winX,y,wz+.152,world,false);
   }
-  const alcove=new T.Group();world.add(alcove);alcove.position.set(.25,1.0,-2.4);
-  box(1.26,.07,.52,steel,0,1.4,.0,alcove);
-  box(1.26,.07,.49,steel,0,.80,.0,alcove);
-  for(const x of [-.57,.57])box(.08,1.70,.1,charcoal,x,1.02,-.10,alcove);
-  for(let i=0;i<4;i++){box(.21,.24,.31,i%2?bone:soft,-.42+i*.25,.97,.04,alcove);box(.17,.022,.008,silver,-.42+i*.25,1.01,.20,alcove);}
+  const glassPane=plane(width-.02,winHeight-.04,glazing('lab'),winX,winY,wz+.013);
+  const hood=new T.Group();hood.position.set(hoodX,1,hoodZ);world.add(hood);
+  // Keep the baffle against the window wall. Extend the deck towards
+  // the standing bay and separate the return ledge from the working face.
+  const {width:span,front,clear,deck,back,rail}=hoodCase;
+  const sashY=.985;
+  const hoodMouth=hood.position.clone().add(V(0,(deck+sashY)/2,front));
+  const depth=front+.55,mid=front-depth/2,jamb=span/2-.085;
+  box(span-.2,1.02,depth-.10,charcoal,0,-.49,mid,hood);
+  for(const x of [-1,1]){
+    box((span-.24)/2,.85,.035,gray,x*(span-.20)/4,-.445,front-.04,hood);
+    box(.26,.032,.046,darkSteel,x*(span-.20)/4,-.14,front-.01,hood);
+  }
+  box(span-.02,.11,depth,darkSteel,0,.073,mid,hood);
+  box(clear+.04,.018,front-.025-back,gray,0,deck-.009,(back+front-.025)/2,hood);
+  box(clear,.02,rail-back,darkSteel,0,deck+.01,(rail+back)/2,hood);
+  box(span-.11,1.99,.10,charcoal,0,1.05,-.52,hood);
+  const baffle=tex(256,256,(g,w,h)=>{
+    const wash=g.createLinearGradient(0,0,0,h);
+    for(const [y,c] of [[0,'#e1e6ed'],[.19,'#a5b4c3'],[.69,'#838aa4'],[1,'#53576e']])wash.addColorStop(y,c);
+    g.fillStyle=wash;g.fillRect(0,0,w,h);
+    g.fillStyle='#505267';
+    for(const y of [26,139,224])for(let i=0;i<4;i++)g.fillRect(13+59*i,y,52,3);
+  });
+  const backPlate=plane(clear+.04,1.67,flat(0xffffff,{map:baffle,toneMapped:false}),0,.985,-.464,hood);
+  for(const side of [-1,1]){
+    box(.138,1.87,depth-.06,darkSteel,side*jamb,.99,mid,hood);
+    box(.131,1.765,.048,charcoal,side*jamb,.983,front-.032,hood);
+    box(.018,1.711,.018,steel,side*(jamb-.063),.984,front-.004,hood);
+    box(.025,1.68,depth-.15,gray,side*(jamb-.079),.985,mid+.009,hood);
+  }
+  box(span,.319,depth,charcoal,0,1.99,mid,hood);
+  box(span,.027,depth,darkSteel,0,2.146,mid,hood);
+  const fixture=box(clear,.046,.18,flat(0xdde8ef),0,1.81,.36,hood,false);
+  box(clear+.06,.046,.048,darkSteel,0,1.758,front-.039,hood);
+  const fittings=hoodFittings(scenery,hood,hoodCase,sashY,fixture,backPlate);
+  label(.48,.116,'VENT 03','EXTRACTION','#e5e0e7','#373845',.86,1.985,front+.003,hood);
+  for(let i=0;i<15;i++)box(.055,.081,.015,black,-1.08+i*.081,1.993,front+.003,hood);
+  box(.062,.022,.012,status,.42,1.992,front+.004,hood,false);
+  for(const y of [.37,.51])tube(.042,.041,steel,-jamb,y,front+.006,hood).rotation.x=Math.PI/2;
+  const labArchitecture=mountLabArchitecture(scenery,{window:courtyardWindow,hood,hoodCase,extension});
   const table=new T.Group();world.add(table);
-  const workSurface=std(0x9b94a7,.09,.63,{map:benchTop});
+  const workSurface=finish(std(0x98b4b9,.075,.49,{map:benchTop}),'epoxy');
   const slab=[charcoal,charcoal,workSurface,black,charcoal,charcoal];
   // Trim only the unused corner behind the probe.
   for(const [left,rightEdge,back] of [[-bench.right,bench.cutX,bench.back],[bench.cutX,bench.right,bench.cutZ]]){
@@ -195,6 +282,13 @@ function makeRoom(renderer){
   box(1.19,.66,1.24,black,2.51,.414,.305,table);
   label(.54,.115,'KINETICS','WORKSTATION 01','#d8cbdf','#30303c',-1.10,.89,1.445,table);
 
+  shadeFloor(world,floorY,[
+    ...[-3.42,3.42].flatMap(x=>[(x>0?bench.cutZ:bench.back)+.2,1.36].map(z=>[x,z,.47,.47])),
+    [-2.39,.20,2.05,2.08],[2.51,.305,1.64,1.72],
+    [hoodX,hoodZ+.18,2.75,1.42],[deskX+.39,-.51,1.10,4.42],
+    [deskX+.29,4.62,1.07,2.13],[deskX+.25,2.47,1.08,1.72],
+    [-3.9,7.74,3.12,1.16],[-.70,7.88,3.12,1.26]
+  ]);
   const lamp=new T.Group();world.add(lamp);
   tube(.25,.059,darkSteel,-2.06,1.095,-.59,lamp);
   tube(.16,.035,steel,-2.06,1.142,-.59,lamp);
@@ -216,6 +310,7 @@ function makeRoom(renderer){
   function hitbox(part,w,h,d,x,y,z,g=world){
     const o=box(w,h,d,new T.MeshBasicMaterial({visible:false}),x,y,z,g,false);o.userData.part=part;hits.push(o);
     const point=V(x,y+h*.37,z+d*.35);anchors[part]={group:g,point};
+    return o;
   }
   const {pieces,service,sink,instrument,cabinet,stream,screen:balanceScreen,accessories}=equipment;
   const {bin,grains,guardDoor,kit,stirrer,rodHome,paper,scoop,heap,jar,paperHome,jet,faucet,shield,stationery}=accessories;
@@ -223,11 +318,90 @@ function makeRoom(renderer){
   const specs=Glassware.specs;
   for(const [id,{group,height}] of Object.entries(pieces)){
     group.userData.vessel=id;
-    const width=Math.max(.14,specs[id].r*2);
+    const width=Math.max(specs[id].tag?.185:.14,specs[id].r*2);
     hitbox('glass:'+id,width,height,width,0,height/2,0,group);
     anchors['glass:'+id].point.set(0,height/2,0);
   }
+  const wand=uvWand(scenery,world),uvFixture=wand.group;
+  uvFixture.position.set(uvHome.x,1.059,uvHome.z);
+  uvFixture.userData.assembly='uv';
+  const uvTarget=hitbox('glass:uv',.565,.202,.19,0,.086,0,uvFixture);
+  const beamRoot=new T.Group();
+  world.add(beamRoot);
+  const shineUV=uvBeam(beamRoot);
+  const uvButton=by('uv-band'),lensPoint=V(),samplePoint=V(),viewPoint=V(),sightUV=new T.Raycaster();
+  const uvAim=new T.Vector2(0,-.12),lastCamera=new T.Matrix4(),lastProjection=new T.Matrix4();
+  const uvAxis=V(-1,0,0),uvDirection=V(),uvFrom=V();
+  const uvBands=['UV off','Long UV','Short UV'];
+  let uvMode=0,uvSample='',uvWorld=null;
+  function switchUV(mode,id){
+    uvMode=mode;
+    uvSample='';
+    if(id){
+      const p=pieces[id];
+      viewPoint.set(0,Math.max(.04,p.level||0),0);
+      p.group.localToWorld(viewPoint).project(camera);
+      uvAim.set(viewPoint.x,viewPoint.y);
+    }else if(!mode)uvAim.set(0,-.12);
+    lastCamera.elements[15]=0;
+    uvButton.textContent=uvBands[mode];
+    uvButton.setAttribute('aria-description',['Switch to long UV','Switch to short UV','Turn off'][mode]);
+    wand.set(mode);
+    if(!mode){
+      if(uvWorld)ClockLab.aimUV(uvWorld,null,0);
+      shineUV();
+    }
+    frames();
+  }
+  function cycleUV(){
+    if(!placement.inHand('uv')||!walkActive())return;
+    switchUV((uvMode+1)%3);
+    LabSound.play('tare');
+  }
+  uvButton.onclick=cycleUV;
+  function showUV(state){
+    uvFixture.visible=!!state&&(placement.installed('uv')||placement.stored('uv'));
+    const using=!!state&&placement.inHand('uv');
+    uvButton.hidden=!using;
+    if(!using||uvWorld!==current.practical){
+      if(uvMode||uvSample)switchUV(0);
+      uvWorld=using?current.practical:null;
+      return;
+    }
+    if(!uvMode)return;
+    if(!walkActive()||state!==uvWorld.glass){
+      ClockLab.aimUV(uvWorld,null,0);
+      shineUV();lastCamera.elements[15]=0;
+      return;
+    }
+    // Tapping glass sets a screen direction. Turning or walking sweeps the
+    // same beam across the room rather than pinning it to the old sample.
+    if(!lastCamera.equals(camera.matrixWorld)||!lastProjection.equals(camera.projectionMatrix)){
+      lastCamera.copy(camera.matrixWorld);lastProjection.copy(camera.projectionMatrix);
+      sightUV.setFromCamera(uvAim,camera);sightUV.far=5.8;
+      const hit=firstContact(sightUV,world,'uv');
+      uvSample=pieces[hit?.id]?hit.id:'';
+      ClockLab.aimUV(uvWorld,uvSample,uvMode);
+      if(hit)samplePoint.copy(hit.point);
+      else sightUV.ray.at(2.4,samplePoint);
+    }
+    if(uvSample&&pieces[uvSample]){
+      const p=pieces[uvSample];
+      samplePoint.set(0,Math.max(.035,p.level||0)+.008,0);
+      p.group.localToWorld(samplePoint);
+    }
+    uvFrom.copy(uvFixture.position);
+    uvDirection.subVectors(samplePoint,uvFrom).normalize();
+    uvFixture.quaternion.setFromUnitVectors(uvAxis,uvDirection);
+    lensPoint.copy(wand.tip);uvFixture.localToWorld(lensPoint);
+    shineUV(lensPoint,samplePoint,uvSample?specs[uvSample].r*.84:.06,uvMode,!!uvSample);
+  }
+  hitbox('glass:notes',.34,.27,.045,0,0,.026,accessories.notes);
+  const vacuum=vacuumOutlet(scenery,hood,hitbox);
+  scenery.vacuum=vacuum;
+  const hoodReturn=hitbox('glass:cabinet',clear,.46,rail-back,0,.396,(back+rail)/2,hood);
   hitbox('glass:cabinet',1.86,1.96,.55,0,1.68,.34,cabinet);
+  hitbox('glass:cabinet',1.80,.55,.55,0,.48,.34,cabinet);
   hitbox('glass:sink',1.12,.17,.55,0,.925,.501,sink);
   anchors['glass:sink'].point.set(.27,1.07,.42);
   anchors['glass:empty']={group:sink,point:V(-.38,1.00,.65)};
@@ -242,9 +416,12 @@ function makeRoom(renderer){
   hitbox('glass:pad',.34,.10,.25,.605,1.071,.61,service);
   hitbox('glass:stand',.40,.09,.15,1.70,1.062,.76,service);
   hitbox('glass:rod',.143,.72,.155,rodHome.x,rodHome.y+.33,rodHome.z,service);
+  const jarHome=jar.position.clone();
+  hitbox('glass:jar',.26,.18,.26,jarHome.x,jarHome.y-.07,jarHome.z,kit);
+  const jarRest=ring(.132,.006,silver,jarHome.x,jarHome.y-.154,jarHome.z,kit);
   hitbox('glass:salt',.25,.19,.25,0,-.07,0,jar);
   hitbox('glass:salt',.35,.086,.096,.009,0,0,scoop);
-  const deskHome=new T.Group();deskHome.position.set(.01,.980,.387);westDesk.add(deskHome);
+  const deskHome=new T.Group();deskHome.position.set(.01,.980,.387);storage.desk.add(deskHome);
   const pageY=.039,pageW=PaperProjection.width,pageD=PaperProjection.depth;
   const sheet=by('desk-sheet'), underSheet=by('desk-under-sheet');
   const pageCorners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z])=>V(x*pageW/2,pageY,z*pageD/2));
@@ -319,7 +496,7 @@ function makeRoom(renderer){
   const pen=rod([.22,.061,-.24],[.37,.061,.10],.017,darkSteel,notes);
   rod([.218,.061,-.24],[.19,.061,-.30],.011,silver,notes);
   hitbox('book',.88,.15,.62,0,.052,0,notes);
-  const parts={magnet:auxiliary.plate};
+  const parts={magnet:auxiliary.plate,uv:uvFixture};
   function appliance(id,y){
     const group=new T.Group();
     group.position.set(homes[id].x,y,homes[id].z);
@@ -328,12 +505,13 @@ function makeRoom(renderer){
     world.add(group);
     return group;
   }
-  const props=appliance('stock',1.07),bottleSize={};
+  const props=appliance('stock',1.07),bottleSize={},stocks=[];
   const bottle=(x,z,r,h,c,tag,key,g=props,subtitle='STOCK')=>{
-    tube(r,h,std(c,.25,.55),x,h/2,z,g);
-    tube(r*.72,.055,steel,x,h+.011,z,g);
+    const shell=tube(r,h,std(c,.25,.55),x,h/2,z,g);
+    const lid=tube(r*.72,.055,steel,x,h+.011,z,g);
     tube(r*.56,.013,black,x,h+.042,z,g,false,26);
-    label(r*1.57,h*.30,tag,subtitle,'#ede2eb','#42404e',x,h*.49,z+r+.001,g);
+    const print=label(r*1.57,h*.30,tag,subtitle,'#ede2eb','#42404e',x,h*.49,z+r+.001,g);
+    stocks.push(teachingStock(shell,lid,print,r,h));
     hitbox('stock:'+key,2*r+.035,h+.08,2*r+.025,x,h/2,z,g);
     stockPoint[key]=anchor(g,x,h+.051,z);
     bottleSize[key]={r,h};
@@ -341,7 +519,10 @@ function makeRoom(renderer){
   box(1.37,.045,.61,black,.08,.018,0,props);box(1.37,.025,.07,darkSteel,.08,.062,.30,props);
   bottle(-.36,-.02,.13,.37,0x6d757d,'A','A');
   bottle(.04,.07,.15,.46,0x645a76,'B','B');
-  bottle(.48,-.048,.14,.34,0x73768a,'SOL','solvent');
+  const solvent=new T.Group();props.add(solvent);
+  bottle(.48,-.048,.14,.34,0x73768a,'SOL','solvent',solvent);
+  const liquidJet=tube(.009,1,flat(0xd8d9e7),0,0,0,world,false);
+  liquidJet.visible=false;
   const referenceBottle=new T.Group();referenceBottle.visible=false;props.add(referenceBottle);
   // Leave the notebook clear on days with a fourth bottle.
   referenceBottle.position.set(-.80,0,.18);
@@ -382,18 +563,23 @@ function makeRoom(renderer){
   // Keep the mixer hint above the short tubes without moving its button.
   anchors['rack:mix'].point.set(0,.139+tubeSize.rim*tubeSize.vertical,0);
   const timer=appliance('timer',1.071);timer.rotation.y=.077;
-  box(.72,.31,.43,charcoal,0,.159,0,timer);
-  box(.74,.045,.46,darkSteel,0,.042,0,timer);
-  box(.69,.034,.42,gray,0,.318,-.01,timer);
-  box(.58,.216,.023,black,-.026,.186,.228,timer);
+  timer.scale.setScalar(timerScale);
+  hardware.bevel(box(.72,.31,.43,charcoal,0,.159,0,timer),.031);
+  hardware.bevel(box(.74,.045,.46,darkSteel,0,.042,0,timer),.014);
+  hardware.bevel(box(.69,.034,.42,gray,0,.318,-.01,timer),.012);
+  hardware.bevel(box(.65,.246,.023,black,0,.18,.228,timer),.009);
   const buttonCap=tube(.058,.054,lilac,.26,.355,.095,timer);
+  hardware.grip(buttonCap,32);hardware.trim(timer,'timer');
   const timerCanvas=document.createElement('canvas');timerCanvas.width=512;timerCanvas.height=160;
   const tg=timerCanvas.getContext('2d'),timerMap=new T.CanvasTexture(timerCanvas);timerMap.colorSpace=T.SRGBColorSpace;
-  const timerFace=plane(.555,.177,new T.MeshBasicMaterial({map:timerMap}),-.032,.183,.244,timer);
-  hitbox('timer',.75,.41,.48,0,.19,.013,timer);
+  const timerFace=plane(.625,.207,new T.MeshBasicMaterial({map:timerMap}),0,.18,.244,timer);
+  hitbox('timer',.79,.43,.51,0,.20,.013,timer);
+  anchors.timer.point.y=.455; // keep the label clear of the cap
   let lastTimer='';
-  function showTimer(n,progress=1,delta=0,unit='min',archive=null){
-    const running=progress<1,key=n+':'+Math.round(progress*36)+':'+delta+':'+unit+':'+(archive?.age??'');
+  function showTimer(n,progress=1,delta=0,unit='min',archive=null,iron=null){
+    const left=iron?IronLab.remaining(iron):null;
+    if(iron){n=Math.floor(IronLab.timerSeconds(iron));unit=iron.rate+'×';}
+    const running=!iron&&progress<1,key=n+':'+Math.round(progress*36)+':'+delta+':'+unit+':'+(archive?.age??'')+':'+(left??'');
     if(key===lastTimer)return;lastTimer=key;
     const glow=running?Math.sin(progress*Math.PI):0;
     tg.fillStyle='#201c1e';tg.fillRect(0,0,512,160);
@@ -402,11 +588,12 @@ function makeRoom(renderer){
       air.addColorStop(0,'rgba(222,137,67,'+(.29*glow)+')');air.addColorStop(1,'rgba(180,92,51,0)');
       tg.fillStyle=air;tg.fillRect(0,0,512,160);
     }
-    tg.fillStyle='#bba999';tg.font='bold 21px monospace';tg.fillText(archive?'C1_E1  /  STAGE TIME':'REACTION TIMER',26,35);
-    tg.font='bold 82px monospace';tg.fillStyle=running?'#ffe2b0':'#f3d7a8';
-    if(archive)tg.fillText(archive.age.toFixed(4),24,116,355);
-    else tg.fillText((n/100).toFixed(2),24,116);
-    tg.font='28px monospace';tg.fillText(unit,399,111);
+    tg.fillStyle='#bba999';tg.font='bold 21px monospace';tg.fillText(iron?(left===0?'ELAPSED   ·   REMINDER DUE':'ELAPSED   /   HH:MM:SS'):archive?'C1_E1  /  STAGE TIME':'REACTION TIMER',26,35);
+    tg.font='bold 96px monospace';tg.fillStyle=running?'#ffe2b0':'#f3d7a8';
+    if(iron)tg.fillText(IronLab.labTime(n),18,124,368);
+    else if(archive)tg.fillText(archive.age.toFixed(4),20,124,365);
+    else tg.fillText((n/100).toFixed(2),20,124,365);
+    tg.font='bold 36px monospace';tg.fillText(unit,400,119,103);
     if(running){
       tg.fillStyle='#e8c39a';tg.font='bold 20px monospace';tg.fillText('+'+(delta/100).toFixed(2),390,34);
       tg.fillStyle='#6e4934';tg.fillRect(25,137,461,5);
@@ -435,7 +622,9 @@ function makeRoom(renderer){
     return put(new T.LatheGeometry(profile,40),new T.MeshPhysicalMaterial({color:0xded5e9,metalness:.12,roughness:.13,opacity:.17,transparent:true,side:T.DoubleSide,depthWrite:false,clearcoat:.8,envMapIntensity:1.7}),0,0,0,outer,false);
   }
   const waste=appliance('waste',1.071);
-  tube(.267,.048,black,0,.024,0,waste,false,36);ring(.255,.008,darkSteel,0,.052,0,waste);
+  const wastePad=new T.Group();waste.add(wastePad);
+  tube(.267,.048,black,0,.024,0,wastePad,false,36);ring(.255,.008,darkSteel,0,.052,0,wastePad);
+  const collection=wasteStation(scenery,waste,stage);
   const wasteGlass=new T.Group();wasteGlass.position.y=.050;waste.add(wasteGlass);
   const wasteBody=glass(.222,.408,wasteGlass);wasteBody.renderOrder=4;
   ring(.218,.017,darkSteel,0,.403,0,wasteGlass);ring(.223,.006,silver,0,.413,0,wasteGlass);
@@ -515,13 +704,14 @@ function makeRoom(renderer){
   const probe=appliance('probe',1.067);probe.rotation.y=-.058;
   // Keep the display at its physical size while trimming the case and vents.
   probe.scale.set(.85,.92,.69);
-  box(1.45,.52,.98,bone,0,.278,0,probe);
-  box(1.47,.058,1.0,darkSteel,0,.073,0,probe);
-  box(1.47,.048,1.01,steel,0,.54,0,probe);
-  box(1.42,.392,.06,charcoal,0,.294,.497,probe);
-  box(1.102,.319,.031,black,-.118,.311,.537,probe);
+  hardware.bevel(box(1.45,.52,.98,bone,0,.278,0,probe),.046);
+  hardware.bevel(box(1.47,.058,1.0,darkSteel,0,.073,0,probe),.017);
+  hardware.bevel(box(1.47,.048,1.01,steel,0,.54,0,probe),.016);
+  hardware.bevel(box(1.42,.392,.06,charcoal,0,.294,.497,probe),.023);
+  hardware.bevel(box(1.102,.319,.031,black,-.118,.311,.537,probe),.012);
   for(let i=0;i<6;i++)box(.030,.013,.68,darkSteel,.48+i*.043,.568,-.12,probe);
   const dial=tube(.095,.05,darkSteel,.568,.313,.563,probe);dial.rotation.x=Math.PI/2;
+  hardware.grip(dial,44);hardware.trim(probe,'probe');
   const dialEdge=ring(.082,.006,silver,.568,.313,.591,probe);dialEdge.rotation.x=0;
   box(.005,.042,.012,bone,.568,.36,.601,probe);
   const dialLamp=sphere(.017,status.clone(),.57,.185,.537,probe,false);
@@ -626,48 +816,71 @@ function makeRoom(renderer){
     smap.needsUpdate=true;
   }
 
-  const pipette=new T.Group();world.add(pipette);
-  const tipMat=new T.MeshPhysicalMaterial({color:0xe1d8e8,transparent:true,opacity:.66,roughness:.20,depthWrite:false,clearcoat:.65});
-  tube(.022,.115,tipMat,0,.058,0,pipette,false,22,.004);
-  tube(.026,.086,silver,0,.154,0,pipette,true,24,.019);
-  tube(.046,.177,bone,0,.270,0,pipette);
-  tube(.050,.124,lilac,0,.414,0,pipette);
-  const plunger=new T.Group();plunger.position.y=.468;pipette.add(plunger);
-  tube(.020,.071,darkSteel,0,.019,0,plunger);
-  tube(.048,.040,bone,0,.069,0,plunger);
-  for(let i=0;i<12;i++){
-    const a=i*Math.PI/6;
-    box(.006,.029,.006,darkSteel,.047*Math.sin(a),.069,.047*Math.cos(a),plunger,false);
+  function makePipette(slot){
+    const pipette=new T.Group();world.add(pipette);
+    const tipMat=new T.MeshPhysicalMaterial({color:0xe1d8e8,transparent:true,opacity:.66,roughness:.20,depthWrite:false,clearcoat:.65});
+    tube(.022,.115,tipMat,0,.058,0,pipette,false,22,.004);
+    tube(.026,.086,silver,0,.154,0,pipette,true,24,.019);
+    tube(.046,.177,bone,0,.270,0,pipette);
+    const band=slot?new T.MeshStandardMaterial({color:0x88b6af,roughness:.5}):lilac;
+    hardware.grip(tube(.050,.124,band,0,.414,0,pipette),36);
+    hardware.trim(pipette,'pipette');
+    const plunger=new T.Group();plunger.position.y=.468;pipette.add(plunger);
+    tube(.020,.071,darkSteel,0,.019,0,plunger);
+    tube(.048,.040,bone,0,.069,0,plunger);
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      box(.006,.029,.006,darkSteel,.047*Math.sin(a),.069,.047*Math.cos(a),plunger,false);
+    }
+    hardware.bevel(box(.105,.038,.068,band,.014,.457,0,pipette),.011);
+    hardware.bevel(box(.086,.102,.025,charcoal,0,.363,.043,pipette),.008);
+    const dialMap=tex(384,410,()=>{}),dialCtx=dialMap.image.getContext('2d');
+    plane(.074,.088,new T.MeshBasicMaterial({map:dialMap,toneMapped:false}),0,.363,.057,pipette);
+    let shownVolume=-1;
+    function showPipetteVolume(n){
+      if(n===shownVolume)return;shownVolume=n;
+      const light=dialCtx.createLinearGradient(0,0,0,410);light.addColorStop(0,'#25252a');light.addColorStop(1,'#171721');
+      dialCtx.fillStyle=light;dialCtx.fillRect(0,0,384,410);
+      dialCtx.fillStyle='#d3ba95';dialCtx.font='bold 139px monospace';dialCtx.textAlign='center';dialCtx.fillText(String(n).padStart(3,'0'),192,222);
+      dialCtx.fillStyle='#e8dccb';dialCtx.font='bold 79px monospace';dialCtx.fillText('µL',192,337);
+      dialCtx.strokeStyle='#82758b';dialCtx.lineWidth=10;dialCtx.strokeRect(9,9,366,392);dialMap.needsUpdate=true;
+    }
+    const chargeMaterial=new T.MeshBasicMaterial({color:0xb5ace2,opacity:.75,transparent:true,depthWrite:false});
+    const charge=tube(.009,.063,chargeMaterial,0,.056,0,pipette,false,16,.004);charge.visible=false;
+    if(!slot)hitbox('dial:increment',.119,.091,.133,0,.542,.02,pipette);
+    pipette.traverse(o=>{o.castShadow=false;});
+    plunger.name='Teaching plunger';charge.name='Teaching charge';
+    pipette.userData.assembly='pipette';
+    return {pipette,plunger,charge,chargeMaterial,showPipetteVolume};
   }
-  box(.105,.038,.068,lilac,.014,.457,0,pipette);
-  box(.086,.102,.025,charcoal,0,.363,.043,pipette);
-  const dialMap=tex(384,410,()=>{}),dialCtx=dialMap.image.getContext('2d');
-  plane(.074,.088,new T.MeshBasicMaterial({map:dialMap,toneMapped:false}),0,.363,.057,pipette);
-  let shownVolume=-1;
-  function showPipetteVolume(n){
-    if(n===shownVolume)return;shownVolume=n;
-    const light=dialCtx.createLinearGradient(0,0,0,410);light.addColorStop(0,'#25252a');light.addColorStop(1,'#171721');
-    dialCtx.fillStyle=light;dialCtx.fillRect(0,0,384,410);
-    dialCtx.fillStyle='#d3ba95';dialCtx.font='bold 139px monospace';dialCtx.textAlign='center';dialCtx.fillText(String(n).padStart(3,'0'),192,222);
-    dialCtx.fillStyle='#e8dccb';dialCtx.font='bold 79px monospace';dialCtx.fillText('µL',192,337);
-    dialCtx.strokeStyle='#82758b';dialCtx.lineWidth=10;dialCtx.strokeRect(9,9,366,392);dialMap.needsUpdate=true;
-  }
-  const chargeMaterial=new T.MeshBasicMaterial({color:0xb5ace2,opacity:.75,transparent:true,depthWrite:false});
-  const charge=tube(.009,.063,chargeMaterial,0,.056,0,pipette,false,16,.004);charge.visible=false;
-  hitbox('dial:increment',.119,.091,.133,0,.542,.02,pipette);
-  pipette.traverse(o=>{o.castShadow=false;});
+  const pipettes=[makePipette(0),makePipette(1)];
+  const pipette=pipettes[0].pipette,second=pipettes[1].pipette;
+  second.visible=false;
+  const activeSlot=()=>current.free&&current.tool?.slot===1?1:0;
   const drop=sphere(.017,new T.MeshPhysicalMaterial({color:0xcac3e4,roughness:.13,metalness:.20,clearcoat:1,transparent:true,opacity:.76}),0,0,0,world,false);drop.visible=false;
   const rest=appliance('pipette',1.061);
-  pipette.userData.assembly='pipette';
+  hardware.trim(rest,'stand');
   const pipetteHome=anchor(rest,.02,.055,.02);
-  box(.38,.034,.28,darkSteel,0,.029,0,rest);
+  const dockX=[-.092,.092],docks=dockX.map(x=>anchor(rest,x,.055,.02));
+  hardware.bevel(box(.38,.034,.28,darkSteel,0,.029,0,rest),.013);
   rod([0,.05,-.08],[0,.47,-.08],.022,steel,rest);
-  box(.29,.036,.13,gray,0,.466,-.025,rest);
+  hardware.bevel(box(.29,.036,.13,gray,0,.466,-.025,rest),.009);
   hitbox('pipette',.38,.69,.31,0,.345,.003,rest);
   anchors.pipette.point.y=.62;
+  anchors['pipette:2']={group:rest,point:V(dockX[1],.62,.112)};
   // Keep the room in batches; reserve separate draws for movable or transparent objects.
   // Keep the entire reference assembly together when a lesson hides its bottle.
-  const animated=new Set([eastInfill,auxiliary.group,storage.doors,storage.guides,storage.supplies,...Object.values(parts),wiring.leads,...Object.values(pieces).map(p=>p.group),kit,stirrer,paper,scoop,jet,shield,stationery,faucet,stream,balanceScreen,pipette,drop,notes,parkPen,discardDeck,referenceBottle]);
+  const animated=new Set([collection.stand,accessories.cellLabel,liquidJet,eastInfill,auxiliary.group,storage.doors,storage.guides,storage.supplies,...Object.values(parts),wiring.leads,...Object.values(pieces).map(p=>p.group),kit,stirrer,paper,scoop,jet,shield,stationery,faucet,stream,balanceScreen,pipette,second,drop,notes,parkPen,discardDeck,referenceBottle]);
+  animated.add(fittings.root);
+  animated.add(labArchitecture.root);
+  animated.add(labArchitecture.service);
+  animated.add(beamRoot);
+  animated.add(eastInfill.userData.exitPanel);
+  animated.add(eastInfill.userData.labWall);
+  animated.add(doorWall.userData.exitHinge);
+  animated.add(accessories.notes);
+  animated.add(accessories.lowDoors);
+  animated.add(accessories.lowTargets);
   for(const part of [...Object.values(react),...Object.values(vials)]){
     animated.add(part.body);animated.add(part.freeLabel);animated.add(part.lessonLabel);if(part.aLabel)animated.add(part.aLabel);
     if(part.replayLabel)animated.add(part.replayLabel);
@@ -677,7 +890,7 @@ function makeRoom(renderer){
   const batches=new Map();
   world.traverse(o=>{
     if(!o.isMesh||o.isInstancedMesh||!o.material.visible||Array.isArray(o.material)||o.material.transparent||moving(o))return;
-    const key=[o.material.uuid,o.castShadow,o.receiveShadow].join('-');
+    const key=[o.material.uuid,o.castShadow,o.receiveShadow,o.parent===schedule.wall].join('-');
     if(!batches.has(key))batches.set(key,[]);batches.get(key).push(o);
   });
   for(const batch of batches.values()){
@@ -687,9 +900,12 @@ function makeRoom(renderer){
     next.forEach(g=>g.dispose());
     if(!geometry)continue;
     const out=put(geometry,batch[0].material,0,0,0,world,false);
+    // Keep the calendar backing and binding rings removable with the page.
+    if(batch[0].parent===schedule.wall)schedule.wall.attach(out);
     out.castShadow=batch[0].castShadow;out.receiveShadow=batch[0].receiveShadow;
     batch.forEach(o=>o.removeFromParent());
   }
+  const burette=mountBurette(scenery,hitbox,liquidSurface);
   // The numbered tabs belong to the recorded timeline, not the stock tray.
   const feedStrip=new T.Group();world.add(feedStrip);feedStrip.visible=false;
   feedStrip.position.set(-.06,1.076,.203);
@@ -708,13 +924,23 @@ function makeRoom(renderer){
     hitbox('feed:'+(i+1),.148,.105,.19,x,.04,0,feedStrip);
     return key;
   });
+  const safetyRoom=mountSafetyScene(scenery,hood,hoodCase,doorWall);
+  const safetyHall=mountSafetyHall(scenery);
+  const practice=buildingPractice(scenery,frames);
+  const activeRun=()=>current.view==='safety'?window.BeyondBench?.run:null;
+  const wing=mountTeachingBuilding(scenery);
+  if(window.SafetyDrills3D)window.SafetyDrills3D.nearEmergencyFixture=nearEmergencyFixture;
+  const hallAccessible=()=>!!current.free||!!activeRun();
+  const exteriorPosition=()=>!!current.free&&isBuilding(walkPosition??camera.position)&&!store.inside();
+
   const camera=new T.PerspectiveCamera(38,1,.07,75);
   const cur=V(0,0,0),up=V(0,1,0),right=V(1,0,0);
   const lookMatrix=new T.Matrix4(), destinationFacing=new T.Quaternion();
   const presets={
-    room:[V(.79,standingY,3.91),V(.15,1.15,.21)],
-    desk:[V(-2.55,2.13,4.23),V(-4.48,1.14,4.62)],
-    cabinet:[V(-3.14,1.78,4.48),V(-3.14,1.65,7.75)],
+    room:[V(.79,standingY,3.91),V(.15,1.51,.21)],
+    orientation:[V(-1.53,standingY,3.55),V(deskX+.45,1.49,3.55)],
+    desk:[V(deskX+1.95,2.13,deskZ-.39),V(deskX+.445,1.14,deskZ)],
+    cabinet:[V(-3.50,1.78,glassZ),V(deskX+.376,1.65,glassZ)],
     sink:[V(.89,1.95,6.14),V(.90,1.02,7.73)],
     pan:[V(-1.09,1.69,6.43),V(-1.15,1.18,7.78)],
     service:[V(.03,standingY,2.19),V(.02,1.03,7.52)],
@@ -730,12 +956,38 @@ function makeRoom(renderer){
   let aspect=1,orbit=0,tilt=0,basePitch=0,panStart=null, dragging=false, scheduled=false;
   let current=window.afterHours?.picture()??{view:'calendar',clock:0,tubes:{control:null,spike:null},job:null};
   let lastView=current.view,lastReset=current.cameraReset,small=false;
-  const viewport=by('viewport'),guide=by('lab-guide'),settings=by('lab-settings');
+  const viewport=by('viewport'),guide=by('lab-guide'),settings=by('lab-settings'),noteEditor=by('note-editor');
   const viewEl=renderer.domElement,defaultLabel=viewEl.getAttribute('aria-label');
+  const liftUI=document.createElement('button');
+  liftUI.type='button';liftUI.className='building-lift-control';liftUI.hidden=true;
+  liftUI.addEventListener('click',()=>{
+    if(!exteriorPosition()||!walkActive())return;
+    const n=Number(liftUI.dataset.destination);
+    if(wing.act(n,walkPosition??camera.position,performance.now()))frames();
+  });
+  viewport.append(liftUI);
+
+  const saltFinish=accessories.jarBody.material,curcuminFinish=std(0x354554,.26,.26);
+  const saltTags=Object.keys(Glassware.salts).map(name=>[name,label(.168,.064,...ironTags[name],'#dcf1ad','#384541',0,-.083,.124,accessories.jar)]);
+  let crystals;
+  let fineMotion=quality==='high';
+  const contacts=contactCues(sound=>LabSound.play(sound));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)contacts.clear();});
+  let displayPan=panReadout();
   const spoon=scoopRig(accessories,service,camera,viewEl);
   const walkable=()=>walkScene(current);
-  const walkActive=()=>!crashed&&canWalk(current)&&!settings.open&&!guide.open&&!viewport.classList.contains('holding-book');
+  const walkActive=()=>!crashed&&canWalk(current)&&!window.BeyondBench?.blocked&&!settings.open&&!noteEditor.open&&!guide.open&&!viewport.classList.contains('holding-book');
   let walkPosition=null,entryY=standingY,entryTime=0,looking=false;
+  // Keep the last physical stance through close-ups, turns and lens changes.
+  // Each walk step and the stockroom handoff supply a new position object.
+  let stance=presets.room[0],lastListener;
+  function updateListener(){
+    if(walkPosition)stance=walkPosition;
+    const listener=store.inside()?null:stance;
+    if(listener===lastListener)return;
+    lastListener=listener;
+    LabSound.setHoodDistance(listener?hoodMouth.distanceTo(listener):Infinity);
+  }
   const walkStart=V(0,0,0),gaze=V(0,0,-1);
   const pickButton=by('pick-glass'),pair=Glassware.pickupPair();
   let pickTimer;
@@ -751,29 +1003,57 @@ function makeRoom(renderer){
       entryY=cur.y;
       entryTime=performance.now();
     }
-    walkPosition=stepInLab(walkPosition??walkStart,gaze,direction,seconds);
-    if(current.free)store.cross(walkPosition,gaze,direction);
+    const origin=walkPosition??walkStart;
+    const doorAllowsPassage=doorWall.userData.exitHinge.rotation.y>=emergencyHall.clearAngle;
+    const next=hallAccessible()?(isBuilding(origin)?stepBuilding(origin,gaze,direction,seconds,{
+      labDoorOpen:doorAllowsPassage,lift:activeRun()?null:wing.status,entryOpen:wing.entryOpen()
+    }):stepToEmergencyHall(origin,gaze,direction,seconds,doorAllowsPassage)):stepInLab(origin,gaze,direction,seconds);
+    if(activeRun()&&!activeRun().permits(next,origin))return;
+    walkPosition=next;
+    if(current.free&&!isBuilding(walkPosition))store.cross(walkPosition,gaze,direction);
     window.afterHours?.setWalking(true);
     frames();
   });
   function updateWalkNav(){
     const enabled=walkActive();
-    walkControls.update(enabled,!!current.free);
-    if(!enabled){scoopInput.cancel();glassInput.cancel();cancelLook();placement.cancel();}
+    walkControls.update(enabled,!!current.free||current.view==='safety');
+    if(!enabled){hoodControls.cancel();scoopInput.cancel();glassInput.cancel();store.drag.cancel();cancelLook();placement.cancel();}
+    viewport.toggleAttribute('data-bench-busy',!!(placement.holding()||store.busy()));
     by('carried-kit').hidden=!enabled||!placement.holding();
     viewEl.setAttribute('aria-label',!enabled?defaultLabel:
       'Interactive 3D lab. Drag to look, tap to use, move with WASD or arrow keys. Home resets the view.');
   }
   // Book lowering and the tour finish independently of the simulation.
   const overlays=new MutationObserver(()=>{updateWalkNav();frames();});
+  overlays.observe(noteEditor,{attributes:true,attributeFilter:['open']});
   overlays.observe(settings,{attributes:true,attributeFilter:['open']});
   overlays.observe(guide,{attributes:true,attributeFilter:['open']});
   overlays.observe(viewport,{attributes:true,attributeFilter:['class']});
   const exploring=()=>looking||!!walkPosition;
   const panorama=()=>current.view==='room'||current.view==='service'||exploring();
+  const guideSticky=by('guide-sticky');
+  const guideMount=new T.Group(),glassMount=new T.Group();
+  guideMount.name='Instrument guide samples';guideMount.visible=false;storage.cases.add(guideMount);
+  glassMount.name='Glassware guide samples';glassMount.visible=false;cabinet.add(glassMount);
+  window.BeyondBench?.bind({
+    stop(){walkControls.stop();cancelLook();},clear:practice.clear,use:practice.use,point:practice.point,
+    turn(sign){walkControls.stop();orbit+=sign*Math.PI/2;tilt=0;looking=true;frames();}
+  });
+  window.addEventListener('after-hours-safety',()=>frames());
+  window.addEventListener('after-hours-safety-reset',()=>{
+    if(current.view==='safety'){
+      orbit=0;tilt=0;looking=false;walkPosition=null;cancelLook();walkControls.stop();
+    }
+    safetyRoom.reset();frames();
+  });
+  window.afterHoursEquipmentGuide={camera,world,landing:contacts.arm,mountFor:kind=>kind==='glassware'?glassMount:guideMount,frame:frames,get ready(){return !crashed&&current.view==='orientation';}};
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const hoodControls=fittings.connect(stage,camera,labArchitecture,frames,reduced,
+    ()=>current.free&&walkActive()&&!store.busy()&&!current.eyeLevel&&!current.scan&&!current.selected&&
+      !current.bookOpen&&!store.inside()&&!panStart&&!glassInput.active()&&!placement.active()&&!store.drag.active());
   const q=V(0,0,0);
-  let crashed=false,lastFrame=0,slowFrames=0,lowered=false;
+  let teachingDoors=false,crashed=false,lastFrame=0,slowFrames=0,lowered=false;
+  window.addEventListener('iron-tick',frames);
   function frames(){
     if(!scheduled&&!crashed){scheduled=true;requestAnimationFrame(frame);}
   }
@@ -781,81 +1061,133 @@ function makeRoom(renderer){
   function resize(){
     const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;
     aspect=w/h;small=aspect<.92;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,lowered?.87:small?1.16:1.25));
+    renderer.setPixelRatio(resolution(small,lowered));
     renderer.setSize(w,h,false);camera.aspect=aspect;camera.updateProjectionMatrix();frames();
   }
   function pipettePose(now,t){
-    const j=current.job,k=j?.key??'control',home=pipetteHome();
-    pipette.scale.copy(rest.scale);
-    if(!placement.ready('pipette')){
-      pipette.position.copy(home);
-      pipette.rotation.set(.09,0,-.07);
-      pipette.quaternion.premultiply(rest.quaternion);
-      drop.visible=false;
-      return;
+    const j=current.job,k=j?.key??'control',slot=activeSlot();
+    const {pipette,plunger,charge,chargeMaterial}=pipettes[slot];
+    const home=current.free?docks[slot]():pipetteHome(),holding=current.tool?.held;
+    const tint={A:0xa7d5d8,B:0xb399d1,solvent:0xe0e0eb,ref:0xa8d6bf,control:0x91c8c2,spike:0xc4a4df};
+    const liquidColor=data=>data.pigment?0x517435:tint[data.reagent??data.key]??0xc6b9db;
+    anchors.pipette.point.x=current.free&&!holding?dockX[0]:0;
+    // The occupied docks follow the same stand through drag, carry and storage.
+    // Only the selected instrument ever leaves it for an animation.
+    for(let i=0;i<(current.free?2:1);i++){
+      const model=pipettes[i],body=model.pipette;
+      const tip=current.free?FreeBench.pipetteAt(current.tool,i):current.tool;
+      body.scale.copy(rest.scale);
+      body.position.copy(i===slot?home:docks[i]());
+      body.rotation.set(.09,0,current.free?0:-.07);
+      body.quaternion.premultiply(rest.quaternion);
+      model.plunger.rotation.y=0;
+      model.plunger.position.y=.468;
+      model.showPipetteVolume(tip?.volume??250);
+      model.charge.visible=!!tip?.load;
+      model.charge.scale.y=1;model.charge.position.y=.056;
+      if(tip?.load)model.chargeMaterial.color.setHex(liquidColor(tip.load));
     }
-    const holding=current.tool?.held;
+    if(!placement.ready('pipette')){drop.visible=false;return;}
     const depth=1.86,fy=Math.tan(T.MathUtils.degToRad(camera.fov)/2)*depth;
-    const hand=camera.localToWorld(V(fy*aspect*(small?(current.free?.12:.65):.79),-fy*.62,-depth));
+    // Near the hood the usual grip point lies behind the worktop. Bring
+    // it forward along the sight line without enlarging the instrument.
+    const nearby=current.free?1-T.MathUtils.smoothstep(camera.position.distanceTo(hoodMouth),1.3,2.6):0;
+    const grip=1-nearby*.83;
+    const handX=small?(current.free?.12:.65):.79;
+    const hand=camera.localToWorld(V(fy*aspect*handX,-fy*(.62+.12*nearby),-depth).multiplyScalar(grip));
     const lean=new T.Quaternion().setFromEuler(new T.Euler(-.155,-.12,-.16));
     const facing=camera.quaternion.clone().multiply(lean);
     const vertical=new T.Quaternion();
     const ease=x=>x*x*(3-2*x);
-    charge.visible=!!current.tool?.load;
-    showPipetteVolume(current.tool?.volume??250);
-    const tint={A:0xa7d5d8,B:0xb399d1,solvent:0xe0e0eb,ref:0xa8d6bf,control:0x91c8c2,spike:0xc4a4df};
-    const liquidColor=data=>tint[data.reagent??data.key]??0xc6b9db;
-    if(charge.visible)chargeMaterial.color.setHex(liquidColor(current.tool.load));
-    plunger.rotation.y=j?.action==='dial'&&t<1?j.direction*t*Math.PI*.50:0;
-    plunger.position.y=.468;
+    if(j?.action==='dial'&&t<1)plunger.rotation.y=j.direction*t*Math.PI*.50;
     if(holding||j?.action==='lower'&&t<1){
       drop.visible=false;
       const kind=j?.action;
       if(!reduced.matches&&t<1&&(kind==='lift'||kind==='lower')){
         const f=ease(kind==='lift'?t:1-t);
         q.copy(home).lerp(hand,f);q.y+=.24*Math.sin(f*Math.PI);
+        pipette.scale.multiplyScalar(T.MathUtils.lerp(1,grip,f));
         pipette.position.copy(q);pipette.quaternion.copy(vertical).slerp(facing,f);return;
       }
       if(holding&&!reduced.matches&&t<1&&['aspirate','transfer','aspirateSample','depositSample','discard'].includes(kind)){
         const fill=kind==='aspirate'||kind==='aspirateSample';
         const vessel=current.free&&pieces[j.glassId];
         const opening=vessel?vessel.group.localToWorld(V(0,vessel.height,0)):
+          j.bottle?V(j.bottle.x,j.bottle.y+.254,j.bottle.z):
           kind==='aspirate'?stockPoint[j.reagent]():
           kind==='discard'?wasteOpening():
           mouth(kind==='depositSample'||j.vial?vials[k]:react[k],V(0,0,0));
         const down=opening.clone().add(V(0,fill?-.041:.034,0)), above=opening.clone().add(V(0,.23,0));
+        const tube=j.glassId==='organic1'||j.glassId==='organic2';
+        const underSash=tube&&hoseReach(current.glass?.vessels[j.glassId]);
+        if(underSash)above.y=opening.y+.065;
         if(vessel&&fill){
           // Approach the actual meniscus, keeping the barrel out of a narrow neck.
           const level=vessel.level;
-          down.y=opening.y-T.MathUtils.clamp(vessel.height-level+.008,.02,.17);
+          if(tube){
+            // Follow the receding surface without entering the solid bed.
+            const bottom=vessel.bed.visible?vessel.bed.position.y+vessel.bed.scale.y*.5:.034;
+            down.y=opening.y-vessel.height+Math.max(bottom+.001,level-.004);
+          }else down.y=opening.y-T.MathUtils.clamp(vessel.height-level+.008,.02,.17);
         }
         const aboveTime=.34,nadir=.49,leave=.66,depart=.79;
+        const strokePose=fineMotion?pipetteStroke(t,fill):null;
+        if(strokePose)plunger.position.y-=.022*strokePose.press;
+        else if(t>=nadir&&t<leave)plunger.position.y-=.022*Math.sin((t-nadir)/(leave-nadir)*Math.PI);
         let f=0;
-        if(t<aboveTime){f=ease(t/aboveTime);q.copy(hand).lerp(above,f);q.y+=.16*Math.sin(f*Math.PI);}
+        if(t<aboveTime){f=ease(t/aboveTime);q.copy(hand).lerp(above,f);q.y+=(underSash?.04:.16)*Math.sin(f*Math.PI);}
         else if(t<nadir){f=1;q.copy(above).lerp(down,ease((t-aboveTime)/(nadir-aboveTime)));}
-        else if(t<leave){f=1;q.copy(down);plunger.position.y-=.022*Math.sin((t-nadir)/(leave-nadir)*Math.PI);}
+        else if(t<leave){f=1;q.copy(down);}
         else if(t<depart){f=1;q.copy(down).lerp(above,ease((t-leave)/(depart-leave)));}
-        else{f=1-ease((t-depart)/(1-depart));q.copy(hand).lerp(above,f);q.y+=.13*Math.sin(f*Math.PI);}
+        else{f=1-ease((t-depart)/(1-depart));q.copy(hand).lerp(above,f);q.y+=(underSash?.04:.13)*Math.sin(f*Math.PI);}
+        pipette.scale.multiplyScalar(T.MathUtils.lerp(grip,1,f));
         pipette.position.copy(q);pipette.quaternion.copy(facing).slerp(vertical,f);
-        chargeMaterial.color.setHex(liquidColor(j));charge.visible=fill?t>=.51:t<.55||!!current.tool.load;
-        if(!fill&&t>.52&&t<.71){
-          drop.visible=true;drop.position.set(down.x,opening.y-(t-.52)*.75,down.z);
-          drop.material.color.setHex(liquidColor(j));drop.scale.set(.77,1.15,.77);
+        chargeMaterial.color.setHex(liquidColor(j));
+        if(strokePose){
+          const {stroke,fall}=strokePose;
+          const fraction=fill?stroke:current.tool.load?1:1-stroke;
+          charge.visible=fraction>.001;
+          charge.scale.y=fraction;charge.position.y=.0245+.0315*fraction;
+          if(!fill&&fall>0&&fall<1){
+            // A pendant bead grows at the tip and then separates. The tip
+            // stays down until the bead has cleared the receiver rim.
+            const grow=T.MathUtils.smoothstep(fall,0,.31);
+            const free=Math.max(0,(fall-.27)/.73);
+            drop.visible=true;drop.position.copy(down);
+            drop.position.y-=.011*grow+free*free*.116;
+            drop.material.color.setHex(liquidColor(j));
+            drop.scale.set(.76*grow,(1.06+.44*free)*grow,.76*grow);
+          }
+        }else{
+          charge.visible=fill?t>=.51:t<.55||!!current.tool.load;
+          if(!fill&&t>.52&&t<.71){
+            drop.visible=true;drop.position.set(down.x,opening.y-(t-.52)*.75,down.z);
+            drop.material.color.setHex(liquidColor(j));drop.scale.set(.77,1.15,.77);
+          }
         }
         return;
       }
       if(holding){
+        pipette.scale.multiplyScalar(grip);
         pipette.position.copy(hand);pipette.quaternion.copy(facing);return;
       }
     }
-    pipette.position.copy(home);pipette.rotation.set(.09,0,-.07);drop.visible=false;
+    drop.visible=false;
   }
   const slots={
     plate:auxiliary.place,dryer:auxiliary.deck,
     sink:sink.position.clone().add(V(0,.823,.407)),
     pan:instrument.position.clone().add(V(0,.245,-.022))
   };
-  const tiltedWater=pouringWater(pieces.beaker.water.material,Glassware);
+  // A single moving surface per quality tier, allocated on demand. Static
+  // glass and eye-level measurements keep the calibrated original geometry.
+  const movingLiquid=pieces.beaker.water.material;
+  let tiltedWater,lastMoving,plainSurface,fineSurface,inertia;
+  function remainingTip(t,draw){
+    if(reduced.matches)return 0;
+    if(!fineMotion)return Number(t<(draw?.51:.56));
+    return 1-pipetteStroke(t,draw).received;
+  }
   const originalScreen=balanceScreen.material.map;
   // Repaint a single full-height LCD texture as the mass settles.
   const readingTexture=tex(512,120,()=>{});
@@ -883,7 +1215,7 @@ function makeRoom(renderer){
     shield.scale.y=scale;shield.position.y=.20*(1-scale);
     if(load&&current.tool?.held&&current.job?.glassId===load)
       guardUntil=Math.max(guardUntil,current.job.at+1000);
-    if(action&&(action.destination==='pan'||load&&action.destination===load)){
+    if(action&&(action.source==='pan'||action.destination==='pan'||load&&action.destination===load)){
       guardUntil=Math.max(guardUntil,action.start+action.duration);
     }
     const remaining=guardUntil-now;
@@ -891,6 +1223,7 @@ function makeRoom(renderer){
     return remaining>0&&!reduced.matches;
   }
   function opening(id){
+    if(id==='burette')return service.worldToLocal(burette.mouth());
     if(id==='drain')return sink.position.clone().add(V(-.32,.831,.54));
     if(id==='waste')return service.worldToLocal(wasteOpening());
     if(id==='solidWaste')return bin.clone().add(V(0,.25,0));
@@ -910,14 +1243,16 @@ function makeRoom(renderer){
     if(p.lastML===ml)return;
     p.lastML=ml;
     const level=p.level=Glassware.levelAt(spec,ml);
-    if(spec.shape==='beaker'){
+    if(spec.chl||spec.shape==='beaker'||spec.shape==='cell'){
       water.scale.y=Math.max(.0001,level-.034);
       water.position.y=.034+water.scale.y/2;
       return;
     }
+    liquidSurface(water,level,reading,spec);
+  }
+  function liquidSurface(water,level,reading,spec,bottom=spec.profile?.[0].y??.034){
     // Revolve the wetted inner profile and a concave surface into a
     // reusable buffer. The lowest point coincides with the reading.
-    const bottom=spec.profile?.[0].y??.034;
     const rise=Math.min(.0045,level-bottom,(spec.height-level)*.5);
     const edge=level+rise,radius=Glassware.radiusAt(spec,edge);
     const section=[[0,bottom]];
@@ -968,30 +1303,77 @@ function makeRoom(renderer){
   // The rear station faces the opposite direction. Keep both the mesh and
   // its pour target in that same parent space, even across the room.
   function restingPoint(id,v){
+    if(v.slot==='buret')return service.worldToLocal(burette.base(specs[id].shape==='beaker'?.01:specs[id].profile?.013:0));
+    if(v.slot==='oven'||v.slot==='cooler')return service.worldToLocal(drying.seat(v.slot).add(V(0,-.010,0)));
+    if(v.slot==='vis')return service.worldToLocal(spectroscopy.seat());
     if(v.slot!=='table')return slots[v.slot]??pieces[id].home;
     const {x,y,z}=v.point;
-    const bottom={beaker:.010,flask:.013,cylinder:-.0005}[specs[id].shape];
+    const bottom={extract:.010,beaker:.010,flask:.013,cylinder:-.0005,cell:0}[specs[id].shape];
     return service.worldToLocal(V(x,y-bottom,z));
   }
   let lastGlass=null;
+  // A readable trace of fine powder, tapering to normal bulk scale.
+  // See the compact bed through the translucent solution, below the
+  // graduation marks (renderOrder 4). The thin wall residue is separate.
+  const goldenPowder=flat(0xb96b20,{transparent:true,opacity:.91,depthWrite:false});
+  const palePowder=flat(0xfff3d5,{transparent:true,opacity:.88,depthWrite:false});
+  const greenPowder=flat(0x75aa88,{transparent:true,opacity:.92,depthWrite:false});
+  for(const p of Object.values(pieces))p.bed.renderOrder=3;
+  const powderSize=g=>current.glass?.yellowPaper?g*180:g+.40*(1-Math.exp(-g/.004));
+  const amberClock=new T.Color(0xb7550b),inkClock=new T.Color(0x151132),blueClock=new T.Color(0x438fff);
+  const bulbTool=disposablePipet(service);
+  let wastePending=0;
   function drawGlass(now,t){
     const state=current.free&&current.glass;
+    showUV(state);
+    pieces.cell.group.visible=accessories.cellLabel.visible=!!state;
+    accessories.notes.visible=!!state;
+    accessories.lowDoors.visible=!state;
+    const solidJar=current.practical&&VisBench.atBalance(current.practical);
+    const yellow=!!solidJar&&state?.scoop==='hand';
+    accessories.jarBody.material=yellow?curcuminFinish:saltFinish;
+    const fe=yellow&&Glassware.salts[solidJar.name];
+    for(const [name,tag] of saltTags)tag.visible=!!fe&&solidJar.name===name;
+    accessories.curcumin.visible=yellow&&!fe;
+    accessories.tag.visible=!yellow;
+    accessories.powder.material.color.setHex(fe?0xaac975:yellow?0xebb449:0xf1e6da);
+    heap.material.color.setHex(state?.ironPaper||state?.unknownIronPaper?0x9ab660:state?.yellowPaper?0xe9ae32:0xf1e6da);
+    store.restoreBottle();store.tilt(null);
+    wastePending=burette.emptying(now,!!state&&placement.inHand('burette'),wasteOpening());
+    if(!state)burette.draw(null);
+    if(current.practical&&current.job?.bottle&&t<1)store.borrow(current.job.bottle.name,true);
+    liquidJet.visible=false;solvent.visible=true;
+    jar.visible=true;
+    jarRest.visible=!!state;
     const returning=state!==lastGlass;
+    if(fineMotion&&crystals)crystals.mesh.visible=false;
+    if(returning){contacts.clear();displayPan=panReadout();}
     lastGlass=state;
+    if(fineMotion&&returning)optics.reset();
     const guardMoving=updateGuard(state,now,current.motion);
     auxiliary.reset(!!state);
     stationery.visible=!state;
     kit.visible=stirrer.visible=paper.visible=scoop.visible=!!state;
+    if(!state)accessories.showLeaves(0,null);
     faucet.scale.y=state?1.37:1;
     stream.visible=!!state?.running;
-    tiltedWater.mesh.visible=false;jet.visible=false;pendingAmount=0;
+    bulbTool.pip.visible=false;
+    if(tiltedWater)tiltedWater.mesh.visible=false;
+    jet.visible=false;jet.scale.x=jet.scale.z=1;pendingAmount=0;
     for(const p of Object.values(pieces)){
+      const spec=specs[p.group.userData.vessel];
+      if(spec.tag||spec.labOnly)p.group.visible=!!state;
+      if(p.riding){
+        p.riding=false;
+        p.group.quaternion.identity();
+        delete p.group.userData.assembly;
+      }
       if(p.original){p.original.visible=!state;p.calibrated.visible=!!state;}
       if(p.plug)p.plug.visible=false;
     }
     if(!state){
       for(const p of Object.values(pieces)){
-        p.group.position.copy(p.home);p.group.rotation.z=0;p.group.scale.setScalar(1);
+        p.group.position.copy(p.guidedHome);p.group.rotation.copy(cabinet.rotation);p.group.scale.setScalar(1);
         p.bed.visible=p.water.visible=p.halo.visible=false;
         if(p.film)p.film.visible=false;
       }
@@ -1020,27 +1402,53 @@ function makeRoom(renderer){
     const blend=returning||reduced.matches?1:1-Math.exp(-Math.min(.08,(now-lastPose)/1000)*17);
     lastPose=now;
     const pipId=t<1&&!reduced.matches&&current.tool?.held?current.job?.glassId:null;
-    const action=current.motion;
-    const progress=action&&!reduced.matches?T.MathUtils.clamp((now-action.start)/action.duration,0,1):1;
+    const filling=panStart?.charge&&liveCharge(panStart)&&now-panStart.at>=150;
+    if(filling)advanceCharge(panStart,now);
+    const streamOn=filling&&panStart.sent&&state.burette.ml<50&&(panStart.name||state.vessels[held]?.ml);
+    const action=streamOn?{source:panStart.name?'bottle':held,destination:'burette',amount:0}:current.motion;
+    const progress=streamOn?.5:action&&!reduced.matches?T.MathUtils.clamp((now-action.start)/action.duration,0,1):1;
     const active=progress<1,source=active?action.source:null,dest=active?action.destination:null;
+    const bulb=source==='bulb'?bulbPose(progress):null;
+    const upperFlow=source==='separator'&&action.draining?.pigment&&state.vessels.separator.ml<action.draining.organic;
+    if(source==='filter'||upperFlow)jet.material.color.copy(pieces[source].water.material.color);
+    else jet.material.color.setHex(0xb5dae7);
     const reach=T.MathUtils.smoothstep(progress,0,.28)*(1-T.MathUtils.smoothstep(progress,.72,1));
     const flow=T.MathUtils.smoothstep(progress,.28,.72);
-    pendingAmount=active?action.amount*(1-flow):0;
-    let moving=active||guardMoving;
+    const dosing=source==='scoop'&&dest==='pan';
+    const dust=!action?.leaves&&(dosing||source==='paper'||source==='jar')?
+      powderFlight(progress,dosing?.32:.285,.72):null;
+    pendingAmount=active?action.amount*(1-(dust?.landed??flow)):0;
+    const docked=buretteDocked();
+    const flowing=burette.draw(placement.installed('burette')||placement.stored('burette')?state:null,
+      (dest==='burette'?pendingAmount:0)-wastePending,docked,current.eyeLevel==='burette');
+    let moving=active||guardMoving||flowing||burette.busy()||!!panStart?.charge;
     function follow(obj,target){
       if(obj.position.distanceTo(target)<.001||!obj.position.lengthSq())obj.position.copy(target);
       else{obj.position.lerp(target,blend);moving=true;}
     }
     const inverting=source==='stopper';
+    const movingId=pieces[source]?source:inverting?dest:slide?.id??(pieces[held]?held:lastMoving);
     const receiverId=pipId||dest,receiver=pieces[receiverId];
     const target=receiver?restingPoint(receiverId,state.vessels[receiverId]).clone():null;
     const extend=pipId?T.MathUtils.smoothstep(t,0,.29)*(1-T.MathUtils.smoothstep(t,.79,1)):reach;
     if(receiver&&state.vessels[receiverId].slot==='cabinet'){
       // Draw the receiver clear of the shelf above it while pouring.
-      target.z+=.48*extend;
+      target.addScaledVector(V(0,0,1).applyQuaternion(cabinet.quaternion),.48*extend);
       target.y=T.MathUtils.lerp(target.y,T.MathUtils.clamp(target.y,1.04,1.74-receiver.height/2),extend);
     }
-    const mouth=receiver?target.clone().add(V(0,receiver.height,0)):active?opening(dest):null;
+    const puttingBack=source==='pan'&&dest==='bag';
+    const mouth=puttingBack?slots.pan:receiver?target.clone().add(V(0,receiver.height,0)):active?opening(dest):null;
+    const leafy=active&&action.leaves&&(!puttingBack||store.held()==='Spinach');
+    // Hold the open bag just outside the shield, with its zip facing up.
+    const bagLip=leafy&&puttingBack?slots.pan.clone().add(V(.29,.211,.414)):null;
+    if(bagLip)store.tilt(service.localToWorld(bagLip.clone()),reach,true,flow<1?action.amount:0);
+    const powderPour=source==='bottle'&&action.powder;
+    if(source==='bottle'&&mouth&&(!leafy||store.held()==='Spinach')){
+      const lip=service.localToWorld(mouth.clone());
+      store.tilt(lip,reach);
+      liquidJet.visible=!powderPour&&progress>=.28&&progress<=.72;
+      liquidJet.scale.y=.218;liquidJet.position.copy(lip);liquidJet.position.y+=.106;
+    }
     const stirring=source==='rod';
     const rodScale=small?.31:.47;
     if(stirring){
@@ -1063,7 +1471,7 @@ function makeRoom(renderer){
       const vessel=state.vessels[id],slot=vessel.slot;
       const sliding=slide?.id===id;
       p.halo.visible=sliding||hovered==='glass:'+id&&current.markerIds.includes(hovered);
-      p.group.rotation.z=0;
+      p.group.rotation.set(0,specs[id].chl?Math.PI:slot==='cabinet'?cabinet.rotation.y:0,0);
       const size=slot==='hand'?gripScale*(small?.62:1):1;
       p.group.scale.setScalar(id===source?T.MathUtils.lerp(size,1,reach):size);
       if(slot==='dryer'){
@@ -1081,41 +1489,160 @@ function makeRoom(renderer){
         p.group.rotation.z=angle;
         const pivot=V(0,p.height*size*.5,0).applyAxisAngle(V(0,0,1),angle);
         p.group.position.copy(hand).lerp(middle.sub(pivot),reach);
+      }else if(id==='separator'&&id===source){
+        // The opening is below the valve. Hold the funnel upright while
+        // transferring, even if the bottom phase alone fills the receiver.
+        const lip=mouth.clone().add(V(0,.15,0));
+        p.group.position.copy(hand).lerp(lip.clone().add(V(0,-.1,0)),reach);
+        jet.visible=progress>=.28&&progress<=.72;
+        jet.position.copy(mouth).lerp(lip,.5);jet.scale.y=.15;
       }else if(id===source){
-        const angle=reach*(1.55+.54*flow);
-        const lipRadius=specs[id].profile?Glassware.radiusAt(specs[id],p.height)+.006:specs[id].r;
+        const canTilt=fineMotion&&!specs[id].chl&&specs[id].shape!=='cell'&&dest!=='solidWaste';
+        const angle=reach*(canTilt?spillAngle(specs[id],vessel.ml+pendingAmount,Glassware)+.021:1.55+.54*flow);
+        const lipRadius=id==='filter'?.046:specs[id].profile?Glassware.radiusAt(specs[id],p.height)+.006:specs[id].r;
         const lip=mouth.clone().add(V(0,dest==='drain'?.46:.24,0));
-        const origin=lip.clone().sub(V(-lipRadius,p.height,0).applyAxisAngle(V(0,0,1),angle));
+        const origin=lip.clone().sub(V(-lipRadius,id==='filter'?.316:p.height,0).applyAxisAngle(V(0,0,1),angle));
         p.group.rotation.z=angle;
         p.group.position.copy(slot==='sink'?slots.sink:hand).lerp(origin,reach);
         jet.visible=dest!=='solidWaste'&&progress>=.28&&progress<=.72;
         jet.position.copy(mouth).lerp(lip,.5);jet.scale.y=lip.y-mouth.y;
+        if(jet.visible&&canTilt){
+          const width=T.MathUtils.clamp(.28+.057*Math.sqrt(action.amount),.3,1.14);
+          jet.scale.x=jet.scale.z=width*Math.sqrt(4*flow*(1-flow));
+          jet.material.color.copy(p.water.material.color);
+        }
       }else if(sliding){
         p.group.position.copy(restingPoint(id,slide));
         p.group.position.y+=.055;
+      }else if(slot==='buret'){
+        // The removable receiver keeps its own identity and its seat on the
+        // base. Follow the identical transform even in the small carry pose.
+        p.group.position.copy(restingPoint(id,vessel));
+        if(placement.holding()==='burette'){
+          p.riding=true;
+          p.group.userData.assembly='burette';
+          p.group.scale.copy(burette.stand.scale);
+          service.getWorldQuaternion(p.group.quaternion).invert().multiply(burette.stand.quaternion);
+        }
       }else if(p===receiver)p.group.position.copy(target);
       else follow(p.group,slot==='hand'?hand:restingPoint(id,vessel));
+      p.showNote?.(vessel.note,slot,camera.position);
       const draw=pipId===id&&current.job.action==='aspirateSample';
-      const beforeTip=pipId===id&&t<(draw?.51:.56)?current.job.volume*(draw?1:-1)/1000:0;
-      const solidTransfer=source==='paper'||dest==='solidWaste';
+      const beforeTip=pipId===id?current.job.volume*(draw?1:-1)/1000*
+        remainingTip(t,draw):0;
+      const solidTransfer=powderPour||source==='paper'||source==='jar'||dest==='solidWaste';
       const delta=source===id?pendingAmount:dest===id?-pendingAmount:0;
-      const ml=vessel.ml+beforeTip+(solidTransfer?0:delta);
+      let ml=vessel.ml+beforeTip+(solidTransfer?0:delta);
+      if(bulb){
+        if(id===action.from)ml+=action.ul*(1-bulb.draw)/1000;
+        if(id===action.to)ml-=action.ul*(1-bulb.empty)/1000;
+      }
+      if(panStart?.pour===id&&Glassware.liquids.includes(panStart.name)&&livePour(panStart)){
+        const ms=Math.max(0,now-panStart.at);
+        const next=current.recreate&&!current.practical.ironRun&&!current.practical.clockRun&&!current.practical.chlRun&&Glassware.stocks.includes(panStart.name)?VisBench.dose(current.practical,id,ms,panStart.name):
+          ml+Glassware.stockDose(state,panStart.name,id,ms)/1000;
+        if(ms>=180&&next>vessel.ml){
+          ml=next;
+          const lip=p.group.localToWorld(V(0,p.height,0));
+          store.tilt(lip,1);
+          liquidJet.visible=ml<specs[id].capacity;
+          liquidJet.scale.y=.218;liquidJet.position.copy(lip);liquidJet.position.y+=.106;
+        }
+        moving=true;
+      }
+      // A full pour clears the source contents before its last frame.
+      if((source!==id||vessel.ml)&&!(bulb&&id===action.from&&!vessel.ml)){
+        const sol=vessel.solution;
+        p.water.material.color.setHex(sol?.iron||sol?.unknownIron?0xa9c76f:sol?.curcumin?0xe9b133:0x85b8c5);
+        const pigment=Pigments.color(sol,ClockLab.uvAt(current.practical,vessel));
+        if(pigment)p.water.material.color.setHex(pigment);
+        const tone=ClockLab.optical(sol,ClockLab.uvAt(current.practical,vessel));
+        if(tone){
+          const mat=p.water.material;
+          mat.color.lerp(amberClock,tone.brown).lerp(inkClock,tone.blue).lerp(blueClock,tone.glow);
+          if(mat.emissive)mat.emissive.copy(blueClock).multiplyScalar(tone.glow*.86);
+        }else p.water.material.emissive?.setHex(0);
+      }
       const dissolving=(stirring||inverting)&&dest===id;
-      const grams=(vessel.solid||0)*(dissolving?1-flow:1)+(solidTransfer?delta:0);
+      const grams=dissolving?T.MathUtils.lerp(vessel.solid||0,action.remaining,flow):
+        (vessel.solid||0)+(solidTransfer&&!leafy?delta:0);
       p.bed.visible=grams>0;
       if(p.bed.visible){
-        const size=Math.cbrt(grams),radius=Math.min(specs[id].r*.65,.044*size);
+        const iron=vessel.ironSolid||vessel.unknownIronSolid||dissolving&&(vessel.solution?.iron||vessel.solution?.unknownIron);
+        p.bed.material=iron?greenPowder:vessel.curcuminSolid||dissolving&&vessel.solution?.curcumin?goldenPowder:palePowder;
+        const size=Math.cbrt(powderSize(grams)),radius=Math.min(specs[id].r*.65,.054*size);
         const h=Math.min(.035,.021*size);
         p.bed.scale.set(radius,h,radius);
         p.bed.position.y=.032+h/2;
       }
-      if(p.group.rotation.z>.02&&ml>0){
+      if((id==='organic1'||id==='organic2')&&p.bed.visible){
+        // Set the solid bed below the supernatant, including the final draw.
+        p.bed.position.y=.032+p.bed.scale.y/2;
+      }
+      if(!fineMotion&&p.group.rotation.z>.02&&ml>0){
+        // Keep v239's original single pouring mesh. No sway or surface
+        // integration while carrying an upright vessel in Low.
+        tiltedWater=plainSurface??=pouringWater(movingLiquid,Glassware);
         p.water.visible=false;
+        tiltedWater.mesh.material.color.copy(p.water.material.color);
         tiltedWater.show(p.group,specs[id],ml);
       }else liquidLevel(id,ml);
+      if(fineMotion&&id===movingId){
+        const rotating=Math.abs(p.group.rotation.z)>.0001;
+        const calm=returning||reduced.matches||current.eyeLevel===id||ml<=0||
+          specs[id].chl||specs[id].shape==='cell'||!!p.riding||rotating;
+        inertia??=sway();
+        const wave=inertia(p.group.position,now,calm||id!==lastMoving);
+        lastMoving=id;
+        if(wave.active)moving=true;
+        if(ml>0&&(rotating||wave.active)){
+          tiltedWater=fineSurface??=freeSurface(movingLiquid,Glassware);
+          p.water.visible=false;
+          tiltedWater.mesh.material.color.copy(p.water.material.color);
+          tiltedWater.show(p.group,specs[id],ml,wave.sx,wave.sz);
+        }
+      }
+      if(fineMotion&&p.reflection)p.reflection(vessel,ml,sliding||id===held||id===source||!!current.eyeLevel);
+      if((id==='organic1'||id==='organic2')&&p.bed.visible&&ml){
+        const base=.032+p.bed.scale.y;
+        p.level=base+(specs[id].height-.016-base)*ml/specs[id].capacity;
+        p.water.scale.y=p.level-base;p.water.position.y=(base+p.level)/2;
+      }
+      if(p.showKit){
+        if(slot==='table'&&id==='tlc'){
+          const at=p.group.getWorldPosition(V());
+          p.group.rotation.y=Math.atan2(camera.position.x-at.x,camera.position.z-at.z)-Math.PI;
+        }
+        const shown=leafy&&id===dest?{...vessel,leaves:Math.max(0,vessel.leaves-action.amount+leafFlight(action,flow).landed/2)}:vessel;
+        p.showKit(shown,ClockLab.uvAt(current.practical,vessel),p,{
+          ml,drain:id==='separator'&&id===source?action.draining:null,
+          opening:id===source?T.MathUtils.smoothstep(progress,.235,.28)-T.MathUtils.smoothstep(progress,.72,.765):0,
+          suction:source==='vacuum'&&dest===id?flow:1
+        });
+        if(vessel.agitate||vessel.plate?.inJar||vessel.vents&&vessel.rest<120)moving=true;
+      }
       showResidue(p,specs[id],vessel,ml,grams,action?.source==='wash'&&id===action.destination?progress:0,id===source?flow:1);
     }
+    if(bulb){
+      const a=pieces[action.from],b=pieces[action.to],tool=bulbTool.pip;
+      const foot=.032+(a.bed.visible?a.bed.scale.y:0);
+      const level=Math.max(foot+.001,a.level-.009);
+      const side=1-bulb.pickup+bulb.away;
+      tool.visible=true;tool.scale.setScalar(.89);
+      tool.position.copy(a.group.position).lerp(b.group.position,bulb.over);
+      tool.position.x-=.17*side;
+      tool.position.y+=.315-(.315-level)*bulb.dip-.039*bulb.lower+.042*Math.sin(Math.PI*bulb.over);
+      tool.position.z-=.24*side;
+      bulbTool.fill(bulb,(bulb.draw-bulb.empty)*action.ul/3000,a.water.material.color);
+      if(bulb.empty>0&&bulb.empty<1){
+        const bottom=b.group.position.y+Math.max(.032,b.level);
+        jet.visible=true;jet.material.color.copy(a.water.material.color);
+        jet.position.copy(tool.position);jet.position.y=(bottom+tool.position.y)/2;
+        jet.scale.y=tool.position.y-bottom;
+      }
+    }
     if(auxiliary.update(state,pieces,now,reduced.matches,hand,gripScale,wipePoint,follow))moving=true;
+    hoodReturn.position.y=specs[held]?.chl?.396:-40;
     if(pieces[held])anchors['glass:cabinet']={group:service,point:pieces[held].home};
     if(stream.visible){
       const placed=Glassware.at(state,'sink');
@@ -1129,14 +1656,15 @@ function makeRoom(renderer){
     paper.scale.setScalar(held==='paper'?T.MathUtils.lerp(gripScale,1,reach):1);
     paper.rotation.z=0;
     grains.visible=false;
-    if(source==='paper'||dest==='solidWaste'){
+    if(!leafy&&(!fineMotion||!dust)&&(powderPour||source==='paper'||source==='jar'||dest==='solidWaste')){
       grains.position.copy(mouth);
       const fall=receiver?receiver.height-.034:0;
       grains.visible=flow>0&&flow<1;
       grains.children.forEach((grain,i)=>{
+        grain.material=powderPour?(Glassware.salts[store.held()]?greenPowder:goldenPowder):heap.material;
         const drop=T.MathUtils.clamp((flow-i*.022)*1.65,0,1);
         grain.visible=drop>0&&drop<1;
-        const start=source==='paper'?.135:.24;
+        const start=source==='paper'?.135:source==='jar'?.165:.24;
         grain.position.y=start-(start+fall+.01)*drop*drop;
       });
     }
@@ -1150,13 +1678,53 @@ function makeRoom(renderer){
       follow(paper,state.paper==='hand'?hand:state.paper==='pan'?slots.pan:paperHome);
     }
     const spoonAction=source==='scoop'?action:null;
-    if(spoon.draw(state,now,returning||reduced.matches,scoopPreview,spoonAction,progress,reach,flow,mouth))moving=true;
-    const mass=source==='paper'?pendingAmount:state.solid-(source==='scoop'&&dest==='pan'?pendingAmount:0);
+    const origin=solidJar?service.worldToLocal(V(solidJar.x,solidJar.y+.158,solidJar.z)):undefined;
+    if(spoon.draw(state,now,returning||reduced.matches,scoopPreview,spoonAction,progress,reach,dust?.sent??flow,mouth,origin,fineMotion))moving=true;
+    if(solidJar&&spoon.lifted){
+      jar.visible=true;
+      store.borrow(solidJar.name);
+    }
+    if(!spoon.lifted){
+      // A bulk pour pivots around the jar's low lip over the same live
+      // mouth as a paper transfer. Keep the rear socket free for return.
+      if(source==='jar'){
+        const angle=reach*1.94;
+        const lip=mouth.clone().add(V(0,.165,0)).sub(V(-.11,0,0).applyAxisAngle(V(0,0,1),angle));
+        jar.position.copy(hand).lerp(lip,reach);
+        jar.rotation.set(0,0,angle);
+        jar.scale.setScalar(T.MathUtils.lerp(gripScale,1,reach));
+      }else{
+        follow(jar,state.jar?hand:jarHome);
+        jar.rotation.set(0,state.jar?Math.PI+camera.rotation.y:0,0);
+        jar.scale.setScalar(state.jar?gripScale:1);
+      }
+      accessories.powder.position.y=-.066-.009*(1-Math.exp(-(state.drawn-(source==='jar'?pendingAmount:0))/12));
+    }
+    const mass=leafy?0:source==='paper'?action.amount*(1-dust.sent):state.solid-(dest==='pan'?pendingAmount:0);
+    accessories.showLeaves(state.paperLeaves||0,leafy&&action,mouth,flow,bagLip);
     heap.position.x=source==='paper'?-.105*reach:0;
-    heap.visible=mass>0;heap.scale.setScalar(Math.min(1.32,Math.cbrt(mass/3)));
+    heap.visible=mass>0;heap.scale.setScalar(Math.min(1.32,Math.cbrt(powderSize(Math.max(0,mass))/3)));
     heap.position.y=.0075+.0275*heap.scale.y;
+    if(fineMotion&&dust&&dust.u>0&&dust.u<1){
+      crystals??=shower(service,0xffffff);
+      const from=dosing?scoop.localToWorld(V(-.146,.01,.02)):
+        source==='paper'?paper.localToWorld(V(-.151,.027,0)):jar.localToWorld(V(-.11,0,0));
+      service.worldToLocal(from);
+      const to=dest==='pan'?slots.pan.clone().add(V(0,.009+.053*heap.scale.y,0)):mouth.clone();
+      if(receiver)to.y-=Math.max(0,receiver.height-Math.max(.038,receiver.level||0));
+      crystals.mesh.material.color.copy(heap.material.color);
+      crystals.show(dust.u,from,to,dosing?.028:Math.min(.025,(specs[dest]?.r??.05)*.36),.0038);
+    }
+    const seated=id=>(id==='paper'?paper:pieces[id].group).position.distanceToSquared(slots.pan)<.000004;
+    contacts.update(state,(id,slot)=>{
+      if(slot==='pan')return seated(id);
+      if(id==='paper')return paper.position.distanceToSquared(paperHome)<.000004;
+      if(slot==='dryer')return true;
+      return pieces[id].group.position.distanceToSquared(restingPoint(id,state.vessels[id]))<.000004;
+    });
     const pendingMass=dest==='pan'||state.vessels[dest]?.slot==='pan'?pendingAmount:0;
-    const reading=Glassware.displayMass(Glassware.reading(state)-pendingMass,state.unit);
+    const net=displayPan(panLoad,Glassware.reading(state)-pendingMass,state.offset,seated);
+    const reading=Glassware.displayMass(net,state.unit);
     if(reading!==readingText){
       const lcd=readingTexture.image.getContext('2d');
       lcd.fillStyle='#283639';lcd.fillRect(0,0,512,120);
@@ -1185,32 +1753,71 @@ function makeRoom(renderer){
     }
     return true;
   });
-  let spectroscopy;
+  const drying=createDryingStation(scenery,IronLab);
+  let extractionView=false;
+  const spectroscopy=buildVis(scenery,pipette,stage,frames,drying,equipment.extractionPiece,()=>store.pickup);
+  parts.vis=spectroscopy.freeReader;
+  parts.burette=burette.stand;
   const kineticsKit=[...Object.values(parts),notes,pipette,drop,wiring.leads,feedStrip];
+  let hoseFlask,hoseAttached,hoseAt=-Infinity;
+  function paintRoom(now,drill,inHall){
+    try{
+      const lens=store.frame(now,!!current.free,inHall);
+      if(drill?.s.handoff)eastInfill.userData.hatchPanel.visible=false;
+      store.render(renderer,lens);
+    }catch(e){store.reset(false);crashed=true;updateWalkNav();renderer.domElement.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The 3D view could not start. The controls still work.';by('look-help').hidden=true;window.afterHours?.graphicsFallback();return;}
+    updateListener();
+  }
   function frame(now){
     scheduled=false;if(crashed)return;
     observer.restore();
+    // Past the return shutters no lab mesh or camera can be seen. Keep
+    // elapsed-time state live, but don't pose the whole building, redraw
+    // instruments or project hundreds of interaction anchors on each step.
+    if(current.free&&store.privateFrame()){
+      lastFrame=now;
+      window.afterHours.settleWater();
+      store.tilt(null);
+      paintRoom(now,null,false);
+      return;
+    }
     const vis=current.view==='vis';
-    if(vis&&!spectroscopy)spectroscopy=buildVis(scenery,pipette,stage);
-    const calendarShot=vis?spectroscopy.pose(aspect):current.view==='calendar'?schedule.camera(stage.clientWidth,stage.clientHeight):null;
+    spectroscopy.storage(!!current.free,current.practical,placement.stored('vis'),now);
+    if(window.SafetyDrills3D&&!window.SafetyDrills3D.nearEmergencyFixture)window.SafetyDrills3D.nearEmergencyFixture=nearEmergencyFixture;
+    const safety=window.SafetyDrills3D?.snapshot();
+    const inSafety=current.view==='safety'&&!!safety;
+    const drill=activeRun();
+    const practiceShot=drill?practice.pose(drill,small,p=>{
+      walkPosition=p;entryY=standingY;entryTime=-1000;orbit=tilt=0;looking=false;walkControls.stop();
+    },aspect):null;
+    const hallOpen=hallAccessible();
+    const wingFrame=wing.frame(hallOpen,walkPosition??camera.position,now,now-lastFrame,reduced.matches);
+    if(walkPosition&&wingFrame.rideY!==undefined)walkPosition.y=wingFrame.rideY;
+
+    const calendarShot=practiceShot??(inSafety?safetyRoom.pose(safety,small):current.view==='vis'?spectroscopy.pose(aspect):current.view==='calendar'?schedule.camera(stage.clientWidth,stage.clientHeight):null);
+    const pickupShot=!!calendarShot?.pickup;
+    store.showPickup(pickupShot);
     const [eye,originalCenter]=presets[current.view]??presets.room;
     const desired=calendarShot?.eye??eye.clone(), center=calendarShot?.target??originalCenter.clone();
-    const atPaper=current.view==='desk'&&current.deskOpen;
-    const roomLens=small?55:T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(3.77/(4.06*aspect))),49,66);
-    const fov=calendarShot?calendarShot.fov:current.view==='scan'?(small?57:36):current.view==='service'?(small?56:T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(4.58/(5.27*aspect))),48,63)):current.view==='room'?roomLens:(small?43:38);
+    const ironArea=vis&&IronGuideUI.active?IronGuide.area(IronGuideUI.run):-1;
+    const atPaper=ironArea===4||current.view==='desk'&&current.deskOpen;
+    const writingSheet=ironArea===4?by('iron-sheet'):sheet;
+    const portrait=small&&current.view==='room'?portraitRoom(aspect):null;
+    const roomLens=portrait?portrait.fov:T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(3.77/(4.06*aspect))),49,66);
+    let fov=calendarShot?calendarShot.fov:current.view==='orientation'?(small?68:54):current.view==='scan'?(small?57:36):current.view==='service'?(small?56:T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(4.58/(5.27*aspect))),48,63)):current.view==='room'?roomLens:(small?43:38);
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     if(atPaper){
       const w=stage.clientWidth,h=stage.clientHeight, [px]=PaperProjection.size(w,h);
       const d=h*pageW/(2*Math.tan(T.MathUtils.degToRad(fov*.5))*px);
-      center.copy(deskHome.localToWorld(V(0,pageY,0)));
-      desired.copy(center).add(V(.245*d,.970*d,0));
-      const shift=small?.048:.327;
-      center.z+=shift;desired.z+=shift;
+      // Keep the writing angle and room for the preceding page in desk space.
+      const shift=ironArea===4?0:small?.048:.327;
+      center.copy(deskHome.localToWorld(V(-shift,pageY,0)));
+      desired.copy(deskHome.localToWorld(V(-shift,pageY+.970*d,.245*d)));
     }
-    if(small&&!vis&&!atPaper&&current.view!=='service'&&current.view!=='scan'&&current.view!=='calendar'){
+    if(small&&current.view!=='vis'&&!atPaper&&current.view!=='service'&&current.view!=='scan'&&current.view!=='calendar'&&current.view!=='orientation'&&!inSafety&&!drill){
       const extra=current.view==='room'?1.14:current.view==='prep'?1.38:1.11;
       desired.sub(center).multiplyScalar(extra).add(center);
-      if(current.view==='room')desired.y=standingY;
+      if(portrait){desired.y=standingY;center.x=portrait.aimX;center.y=1.15;}
     }
     if(current.free&&['cabinet','sink'].includes(current.view)){
       const width={cabinet:2.08,sink:1.42}[current.view];
@@ -1242,19 +1849,28 @@ function makeRoom(renderer){
       right.copy(look).cross(up).normalize();look.applyAxisAngle(right,tilt);
       if(walkable()){
         gaze.copy(look);
-        if(walkPosition)desired.set(walkPosition.x,desired.y,walkPosition.z);
+        if(walkPosition)desired.set(walkPosition.x,desired.y+walkPosition.y-standingY,walkPosition.z);
       }
       aim.copy(desired).add(look);
-    }else if(!atPaper){
+    }else if(!atPaper&&!inSafety){
       const shift=desired.clone().sub(center).applyAxisAngle(up,orbit);desired.copy(center).add(shift);
     }
     destinationFacing.setFromRotationMatrix(lookMatrix.lookAt(desired,aim,up));
     const cameraMoving=cur.distanceToSquared(desired)>.000014||camera.quaternion.angleTo(destinationFacing)>.003;
+    const teaching=current.view==='orientation'&&guideMount.children.length>0;
+    guideMount.visible=glassMount.visible=teaching;
+    if(storage.guidePlaque)storage.guidePlaque.visible=false;
+    if(teaching!==teachingDoors){
+      teachingDoors=teaching;storage.swing('vis',teaching?1.24:0);
+    }
     const firstFrame=lastFrame===0,gap=now-lastFrame;lastFrame=now;
     // A slightly longer lean into the desk; looking up and the other views keep the usual pace.
     const cameraEaseMs=atPaper?148:124;
     const smooth=1-Math.exp(-Math.max(16,Math.min(gap,650))/cameraEaseMs);
-    if(!firstFrame&&cameraMoving&&!reduced.matches){
+    // The Guided stations are on opposite counters. Cut directly between
+    // them instead of flying the eye through the lamp or the equipment.
+    const stationCut=(current.view==='orientation'&&!walkPosition&&cur.distanceToSquared(desired)>3.3**2)||(ironArea>=0||pickupShot||vis&&PigmentGuideUI.active)&&cur.distanceToSquared(desired)>2.4**2;
+    if(!firstFrame&&cameraMoving&&!reduced.matches&&!stationCut&&!drill){
       // Translation is already integrated in real time. Avoid coasting after release.
       if(walkPosition)cur.copy(desired);else cur.lerp(desired,smooth);
       // Follow the pointer directly. Reserve easing for preset transitions.
@@ -1263,7 +1879,40 @@ function makeRoom(renderer){
     }
     else{cur.copy(desired);camera.quaternion.copy(destinationFacing);}
     camera.position.copy(cur);camera.updateMatrixWorld();
-    const j=current.job,t=j?Math.min(1,Math.max(0,(now-j.at)/(({aspirate:1080,transfer:1000,aspirateSample:980,depositSample:980,discard:940,wait:920,lift:560,lower:420,bookLift:340,bookLower:370,dial:210})[j.action]??670))):1;
+    // Clear the old indoor fog only around the ground-level front forecourt.
+    // Blend at its edges so there is no lighting cut on the walk to the doors.
+    const entryClarity=mode==='daylight'?
+      (1-T.MathUtils.smoothstep(Math.abs(cur.y+2.4),.78,2.05))*
+      (1-T.MathUtils.smoothstep(Math.hypot(cur.x-23.8,(cur.z-4.49)*1.32),5.4,11.5)):0;
+    world.fog.near=10+entryClarity*16;
+    world.fog.far=21+entryClarity*28;
+    if(current.view==='orientation')window.afterHoursEquipmentGuide?.inspectFrame?.(now);
+    const hinge=doorWall.userData.exitHinge;
+    // Use the physical player stance, not the viewing direction or zoom.
+    const pos=walkPosition??camera.position;
+    const carrier=drill?.s.phase==='escort'?BeyondModel.pathAt(drill.s.distance):null;
+    const sensor=carrier&&Math.abs(carrier[0]-5)<1.18?{x:carrier[0],z:carrier[1]}:pos;
+    const exitDoor=stepEmergencyDoor(hinge.rotation.y,Math.abs(pos.y-standingY)<1.25?sensor:null,gap,hallOpen,reduced.matches);
+    hinge.rotation.y=exitDoor.angle;
+    eastInfill.userData.exitPanel.visible=!hallOpen;
+    const inHall=exteriorPosition();
+    viewport.toggleAttribute('data-emergency-hall',inHall);
+    if(inHall)viewport.dataset.buildingFloor=pos.y<standingY-2?'01 · ENTRANCE':'02 · TEACHING';
+    else if(viewport.dataset.buildingFloor)delete viewport.dataset.buildingFloor;
+    if(equipment.coatRack)equipment.coatRack.visible=hallOpen;
+    const zone=inHall&&walkActive()?wing.zone(pos):null;
+    const destination=zone?.inside?(zone.floor===1?2:1):zone?.floor;
+    liftUI.hidden=!zone||wing.status.moving;
+    if(zone){
+      const caption=zone.inside?(destination===1?'Lift · 01 Lobby':'Lift · 02 Teaching'):'Call lift';
+      if(liftUI.textContent!==caption)liftUI.textContent=caption;
+      liftUI.dataset.destination=destination;
+    }
+    const hallMoving=safetyHall.frame((hallOpen||inSafety&&safety.id===211)&&!store.inside(),!!drill||safety?.id===211,drill?.s.rinse??safety?.rinse,now,reduced.matches,
+      drill?.s.id==='exposure'&&drill.s.phase==='water'&&drill.s.arrived);
+    const safetyMoving=(drill&&practice.frame(camera,now,hinge.rotation.y>=emergencyHall.clearAngle,reduced.matches))||hallMoving;
+    const labSafetyMoving=safetyRoom.frame(inSafety?safety:null,camera,stage,now,reduced.matches);
+    const j=current.job,t=j?Math.min(1,Math.max(0,(now-j.at)*(j.rate||1)/(({aspirate:1080,transfer:1000,aspirateSample:980,depositSample:980,discard:940,wait:920,lift:560,lower:420,bookLift:340,bookLower:370,dial:210})[j.action]??670))):1;
     const deskDay=current.course?.day??0;
     if(deskDay!==lastDeskDay){
       lastDeskDay=deskDay;
@@ -1284,23 +1933,33 @@ function makeRoom(renderer){
     const archive=current.lessonDisplay?.rig==='archive'?current.lessonDisplay:null;
     referenceBottle.visible=current.lessonDisplay?.mode==='pipette'&&!archive&&!['branch','stress'].includes(current.lessonDisplay?.rig);
     const atService=current.view==='service'&&!(current.free&&exploring());
-    pipette.visible=!((current.view==='calendar'||atService||scanning)&&current.tool?.held);
+    const hideHand=(current.view==='calendar'||atService||scanning)&&current.tool?.held;
+    pipette.visible=!(hideHand&&activeSlot()===0);
+    second.visible=!!current.free&&!(hideHand&&activeSlot()===1);
     const movingKit=placement.update(now);
     auxiliary.syncPlate();
     wiring.update(placement.ready('probe'),placement.ready('vials'));
     const glassAnimating=drawGlass(now,t);
+    drying.draw(current.free?current.glass:ironArea===3?IronGuideUI.run.glass:null);
+    by('dry-progress').toggleAttribute('data-focused',!!current.free&&
+      current.glass.vessels.dryVial.slot==='cooler'&&!current.eyeLevel&&!current.selected&&
+      !store.inside()&&walkActive()&&drying.focused(camera));
     // A previous selection may still be in memory after walking around.
     // Don't offer a shortcut across the room to a vessel behind the viewer.
     const tools=by('glass-tools');
     if(!tools.hidden&&!current.eyeLevel){
-      const selected=pieces[current.readable];
-      const p=selected?.group.localToWorld(V(0,selected.height/2,0)).project(camera);
-      tools.toggleAttribute('data-away',placement.holding()||!!p&&current.glass.vessels[current.readable].slot!=='hand'&&
+      const selected=current.readable==='burette'?burette.reader:pieces[current.readable];
+      const p=selected?.group.localToWorld(V(0,selected===burette.reader?1.21:selected.height/2,0)).project(camera);
+      tools.toggleAttribute('data-away',placement.holding()||!!p&&current.glass.vessels[current.readable]?.slot!=='hand'&&
         (p.z< -1||p.z>1||Math.abs(p.x)>1.16||Math.abs(p.y)>1.22));
     }else tools.removeAttribute('data-away');
     pipettePose(now,t);
+    const tipOut=j?remainingTip(t,false):0;
+    const tipIn=j?remainingTip(t,true):0;
     const read=current.eyeLevel;
-    const bending=observer.apply(read,current.glass?.vessels[read]?.slot,pieces[read],specs[read],gap,reduced.matches||!current.free);
+    const tubeRead=read==='burette';
+    const bending=observer.apply(read,tubeRead?read:current.glass?.vessels[read]?.slot,
+      tubeRead?burette.reader:pieces[read],tubeRead?burette.reader.spec:specs[read],gap,reduced.matches||!current.free);
     dockLabel.visible=!current.free&&!archive;freeDockLabel.visible=!!current.free||!!archive;
     for(const k of ['control','spike']){
       react[k].freeLabel.visible=vials[k].freeLabel.visible=!!current.free;
@@ -1314,18 +1973,19 @@ function makeRoom(renderer){
       react[k].lessonLabel.visible=vials[k].lessonLabel.visible=inUse&&!current.free&&!aSpike&&!archive;
       react[k].pivot.rotation.z=mix&&(!j.keys||j.keys.includes(k))?Math.sin(t*Math.PI*3)*.115*(1-t):0;
       const b=current.bases?.[k],v=b?b.A+b.B+b.solvent:0;
-      const change=j?.action==='transfer'&&j.key===k&&t<.56&&!reduced.matches;
-      const previous=change?(j.volume??0):0;
-      const pull=j?.action==='aspirateSample'&&!j.vial&&j.key===k&&t<.51&&!reduced.matches?j.volume:0;
+      const change=j?.action==='transfer'&&j.key===k;
+      const previous=change?(j.volume??0)*tipOut:0;
+      const pull=j?.action==='aspirateSample'&&!j.vial&&j.key===k?j.volume*tipIn:0;
       const pouring=current.motion?.destination==='rack:'+k?pendingAmount*1000:0;
       const actual=Math.max(0,v-pouring-previous-(current.removed?.[k]??0)+pull);
       react[k].fill.joint.visible=actual>0;
       react[k].fill.level(fillHeight(actual,FreeBench.capacity.tube,tubeSize.fill));
       if(current.free){
-        const incoming=j?.action==='depositSample'&&j.key===k&&t<.56&&!reduced.matches;
-        const outgoing=j?.action==='aspirateSample'&&j.vial&&j.key===k&&t<.51&&!reduced.matches;
+        const incoming=j?.action==='depositSample'&&j.key===k;
+        const outgoing=j?.action==='aspirateSample'&&j.vial&&j.key===k;
         const added=current.motion?.destination==='vials:'+k?pendingAmount*1000:0;
-        const volume=(incoming?j.previousVolume:current.tubes[k]?.volume??0)+(outgoing?j.volume:0)-added;
+        const filled=current.tubes[k]?.volume??0;
+        const volume=(incoming?T.MathUtils.lerp(filled,j.previousVolume,tipOut):filled)+(outgoing?j.volume*tipIn:0)-added;
         vials[k].fill.joint.visible=volume>0;vials[k].fill.level(fillHeight(volume,FreeBench.capacity.vial,vialSize.fill));
       }else{
         vials[k].fill.joint.visible=sampled&&!(j?.action==='depositSample'&&j.key===k&&t<.56&&!reduced.matches);
@@ -1349,8 +2009,12 @@ function makeRoom(renderer){
         head.seat.material.color.setHex(active?0xffffff:selected?head.color:!sampled?0x484754:0x716878);
       }
     }
-    const wasteVolume=Math.max(0,(current.waste??0)-(current.motion?.destination==='waste'?pendingAmount*1000:0)-
-      (j?.action==='discard'&&t<.56&&!reduced.matches?j.volume:0));
+    const carryingWaste=placement.holding()==='waste';
+    wastePad.visible=!carryingWaste;
+    const outbound=collection.update(now,camera,!!current.free,carryingWaste,walkActive(),current.collection,reduced.matches,(current.waste??0)>0);
+    if(collection.busy())frames();
+    const wasteVolume=Math.max(0,outbound+(current.waste??0)-wastePending*1000-(current.motion?.destination==='waste'?pendingAmount*1000:0)-
+      (j?.action==='discard'?j.volume*tipOut:0));
     wasteFill.joint.visible=wasteVolume>0;
     wasteFill.level(fillHeight(wasteVolume,FreeBench.capacity.waste,.305));
     const isTick=j?.action==='wait'&&t<1&&!reduced.matches;
@@ -1361,9 +2025,9 @@ function makeRoom(renderer){
     feedStrip.visible=!!archive;
     if(archive)feedLamps.forEach((lamp,i)=>{lamp.material=archive.readings.length&&archive.index===2?steel:i===archive.index?lilac:i<archive.index?steel:darkSteel;});
     const clock=current.lessonDisplay?Math.round(current.lessonDisplay.age*100):current.clock;
-    showTimer(isTick?Math.round(T.MathUtils.lerp(j.from,j.to,t*t*(3-2*t))):clock,isTick?t:1,isTick?j.to-j.from:0,current.lessonDisplay&&!archive?'a.u.':'min',archive);
-    parkPen.visible=!sheet.hasAttribute('data-inking');
-    deskFace.visible=!atPaper||sheet.hidden;
+    showTimer(isTick?Math.round(T.MathUtils.lerp(j.from,j.to,t*t*(3-2*t))):clock,isTick?t:1,isTick?j.to-j.from:0,current.lessonDisplay&&!archive?'a.u.':'min',archive,current.ironClock);
+    parkPen.visible=!writingSheet.hasAttribute('data-inking');
+    deskFace.visible=!atPaper||writingSheet.hidden;
     const archived=Math.min(5,Number(sheet.dataset.archived)||0);
     discardDeck.visible=archived>0;
     const olderLeaves=Math.max(0,archived-1);
@@ -1371,25 +2035,47 @@ function makeRoom(renderer){
     looseSheet.position.y=olderLeaves*.007+.006;
     if(archived)paintArchive(sheet.dataset.archivePreview);
     if(!vis)positionMarkers();
-    positionCalendar();positionPaper(atPaper,cameraMoving);
+    positionCalendar();positionGuideEntries();positionPaper(atPaper,cameraMoving,writingSheet);
     guideFrame(now,!reduced.matches&&t<1);
     // The projected sheet already shows the newest archived page in the close-up.
     looseSheet.visible=archived>0&&!(atPaper&&!archiveSheet.hidden&&archiveSheet.hasAttribute('data-anchored'));
     const masked=vis?kineticsKit.filter(o=>o.visible):null;
     if(masked)for(const o of masked)o.visible=false;
     if(spectroscopy){
-      if(spectroscopy.group.visible!==vis)renderer.shadowMap.needsUpdate=true;
+      // Evict the static spectrometer shadow on the extraction bench.
+      // No per-frame shadow passes for the animated glass.
+      const extracting=!!calendarShot?.extraction;
+      if(spectroscopy.group.visible!==vis||extracting!==extractionView)renderer.shadowMap.needsUpdate=true;
+      extractionView=extracting;
       spectroscopy.group.visible=vis;
       if(vis&&spectroscopy.draw(camera,now,current.bookOpen))frames();
+      if(!extracting){
+        const filter=current.free&&current.glass.vessels.filter;
+        const seated=hoseReach(slide?.id==='filter'?slide:filter);
+        const attached=!!filter?.hose&&seated;
+        if(!seated||hoseFlask!==filter||reduced.matches)hoseAt=-Infinity;
+        else if(hoseAttached!==attached)hoseAt=now;
+        hoseFlask=filter;hoseAttached=attached;
+        const travel=T.MathUtils.smoothstep(now-hoseAt,0,340);
+        if(travel<1)frames();
+        const barb=(attached||travel<1)&&pieces.filter.group.getObjectByName('vacuum barb');
+        vacuum(!!current.free,barb,attached?1-travel:travel,attached&&current.motion?.source==='vacuum');
+      }
     }
+    const tutorialMask=teaching?[storage.supplies,...Object.entries(pieces).filter(([id])=>!specs[id].chl).map(([,node])=>node.group)].filter(node=>node.visible):[];
+    // The drill observation bay replaces the solid panel and schedule only for this draw.
+    if(drill?.s.id==='exit'||drill?.s.final)tutorialMask.push(eastInfill.userData.labWall,schedule.wall);
+    for(const node of tutorialMask)node.visible=false;
+    hoodControls.update(now,!!current.free&&!store.inside()&&!drill&&!inSafety&&!vis&&current.view!=='calendar');
     const start=performance.now();
-    try{renderer.render(world,store.frame(now,!!current.free));}catch(e){store.reset(false);crashed=true;updateWalkNav();renderer.domElement.hidden=true;by('fallback').hidden=false;by('renderer-note').textContent='The 3D view could not start. The controls still work.';by('look-help').hidden=true;window.afterHours?.graphicsFallback();return;}
+    try{paintRoom(now,drill,inHall);}
+    finally{for(const node of tutorialMask)node.visible=true;}
     if(masked)for(const o of masked)o.visible=true;
     if(performance.now()-start>95)slowFrames++;
     if(slowFrames>=2&&!lowered){lowered=true;resize();}
-    if(bending||movingKit||glassAnimating||(entering||cameraMoving||t<1||scanning||calendarMarking)&&!reduced.matches)frames();
+    if(wingFrame.moving||safetyMoving||labSafetyMoving||exitDoor.moving||bending||movingKit||glassAnimating||(entering||cameraMoving||t<1||scanning||calendarMarking)&&!reduced.matches)frames();
   }
-  function positionPaper(show,cameraInFlight){
+  function positionPaper(show,cameraInFlight,sheet){
     if(!show||sheet.hidden){
       delete sheet.dataset.anchored;delete underSheet.dataset.anchored;delete archiveButton.dataset.anchored;delete archiveSheet.dataset.anchored;return;
     }
@@ -1403,7 +2089,9 @@ function makeRoom(renderer){
     if(quad.some(v=>v[2]<-1||v[2]>1)||width<47){delete sheet.dataset.anchored;delete underSheet.dataset.anchored;return;}
     const matrix=PaperProjection.matrix(quad.map(p=>p.slice(0,2)),pw,ph);
     if(matrix){
-      stage.style.setProperty('--paper-matrix','matrix3d('+matrix.join(',')+')');sheet.dataset.anchored='';underSheet.dataset.anchored='';
+      stage.style.setProperty('--paper-matrix','matrix3d('+matrix.join(',')+')');sheet.dataset.anchored='';
+      if(sheet.id==='iron-sheet')return;
+      underSheet.dataset.anchored='';
       const ar=discardDeck.localToWorld(V(.282,.043,.045)).project(camera);
       const wide=w>755&&w/h>1.28;
       const ax=Math.max(wide?38:19,(ar.x+1)*w*.5),ay=Math.max(105,Math.min(h-100,(1-ar.y)*h*.5));
@@ -1437,7 +2125,7 @@ function makeRoom(renderer){
   // Keep a narrow wash on the sides too: the cap alone can be edge-on.
   const wash=new T.MeshBasicMaterial({color:0xffe4c9,transparent:true,depthWrite:false,toneMapped:false});
   const controls={
-    'rack:mix':[0,.144,.181,.097],timer:[.26,.39,.095,.084],
+    'rack:mix':[0,.144,.181,.097],timer:[.26,.39,.095,.084*timerScale],
     probe:[.568,.313,.605,.112],
     desk:[0,.099,0,.33],book:[0,.142,0,.34]
   };
@@ -1473,7 +2161,7 @@ function makeRoom(renderer){
     if(!cue&&!lastCue&&!viewport.hasAttribute('data-cue-busy'))return;
     viewport.toggleAttribute('data-cue-busy',!!cue&&busy);
     const active=cue&&!busy&&!current.bookOpen&&!current.deskOpen&&!current.selected&&
-      !settings.open&&!guide.open&&!viewport.classList.contains('holding-book');
+      !settings.open&&!noteEditor.open&&!guide.open&&!viewport.classList.contains('holding-book');
     const ids=active?cue.parts.filter(id=>anchors[id]&&current.markerIds.includes(id)):[];
     const signature=ids.join('|');
     if(signature!==lastCue){cueStart=now;lastCue=signature;}
@@ -1521,13 +2209,30 @@ function makeRoom(renderer){
   }
   function positionMarkers(){
     const active=current.markerIds??[],w=stage.clientWidth,h=stage.clientHeight,placed=[];
+    const reading=by('equipment-status');
+    const labelControl=by('pending-note').hidden?by('flask-label'):by('pending-note');
+    const labelVisible=current.free&&labelControl.offsetHeight>0;
+    const labelRight=labelVisible?labelControl.offsetLeft+labelControl.offsetWidth+12:0;
+    const labelBottom=labelVisible?labelControl.offsetTop+labelControl.offsetParent.offsetTop+labelControl.offsetHeight:0;
+    const readingBottom=current.free&&(labelVisible||reading.hasAttribute('data-solute'))&&reading.offsetHeight?
+      reading.offsetTop+reading.offsetHeight:0;
     const closeToScale=exploring()&&camera.position.distanceTo(instrument.getWorldPosition(V(0,0,0)))<2.85;
     // Keep floating equipment labels off the glass and its touch margin.
     const glassAreas=current.free?store.areas({left:0,top:0,width:w,height:h}):[];
     if(current.free)for(const [id,v] of Object.entries(current.glass.vessels)){
-      if(v.slot!=='table')continue;
+      // A repositioned stand can project over the balance. Keep both
+      // receiving vessels touchable even when their silhouettes line up.
+      if(v.slot!=='table'&&!['buret','pan'].includes(v.slot))continue;
       const bounds=projectedGlass(pieces[id],camera,{left:0,top:0,width:w,height:h},specs[id].r);
       if(bounds)glassAreas.push(bounds);
+    }
+    // A narrow viewport can put Tare over the loaded spoon. Keep a
+    // finger-width target around the actual bowl, including while dipping.
+    if(current.free&&small&&current.glass.scoop==='hand'&&
+      !(current.motion?.destination==='pan'&&performance.now()<current.motion.start+current.motion.duration)){
+      const tip=scoop.localToWorld(V(-.109,0,0)).project(camera);
+      const point={x:(tip.x+1)*w/2,y:(1-tip.y)*h/2};
+      glassAreas.push({a:point,b:point,r:24});
     }
     const panel=by('scoop-adjust').hidden?by('pip-controls'):by('scoop-adjust');
     let keepClear=null;
@@ -1539,6 +2244,9 @@ function makeRoom(renderer){
     // drag handle priority so collision avoidance doesn't push it into the sky.
     const buttons=by('markers').children;
     const relocated=placement.moved('timer');
+    let dockRow;
+    const leafBack=by('return-leaf');
+    leafBack.hidden=true;
     // Keep the LCD and its one key together above the lid, including on phones.
     if(active.includes('probe:mode')&&placement.available('probe')&&!current.eyeLevel){
       const p=probe.localToWorld(V(0,.58,-.38)).project(camera);
@@ -1562,11 +2270,11 @@ function makeRoom(renderer){
     }else lcd.hidden=scanKey.hidden=true;
     for(const b of relocated?[...buttons].sort((a,b)=>(b.dataset.part==='timer')-(a.dataset.part==='timer')):buttons){
       const id=b.dataset.part,anchor=anchors[id];
-      if(id.startsWith('probe:'))continue;
+      if(id.startsWith('probe:')||b===leafBack)continue;
       if(!placement.available(id)||!active.includes(id)||!anchor){b.hidden=true;continue;}
       if(current.eyeLevel){
         // The handle itself can be above the frame while water is running.
-        if(id==='glass:tap'&&current.glass.vessels[current.eyeLevel].slot==='sink'){
+        if(id==='glass:tap'&&current.glass.vessels[current.eyeLevel]?.slot==='sink'){
           b.hidden=false;b.classList.remove('direct');
           b.style.left=(w-60)+'px';b.style.top='81px';continue;
         }
@@ -1607,8 +2315,8 @@ function makeRoom(renderer){
         // A tap on the basin drains a loaded vessel. Keep the alternative
         // placement visible so users can dilute without pouring it away.
         const refill=key==='sink'&&active.includes('glass:drain');
-        const direct=key==='salt'||!!pieces[key]||panorama()&&!closeToScale&&restLimit===null&&
-          !refill&&!['tap','tare','unit','solidWaste','rod','plate','cloth','rinse','bar','speed','motor'].includes(key);
+        const direct=key==='notes'||key==='salt'||key==='jar'&&!current.glass.jar||!!pieces[key]||panorama()&&!closeToScale&&restLimit===null&&
+          !refill&&!['uv','buret','valve','jar','tap','tare','unit','solidWaste','rod','plate','cloth','rinse','bar','speed','motor'].includes(key);
         b.classList.toggle('direct',direct);
         b.toggleAttribute('data-table',isTablePart(id));
         if(direct){
@@ -1621,6 +2329,20 @@ function makeRoom(renderer){
       if(px.z<-1||px.z>1||!besidePan&&panorama()&&(Math.abs(orbit)>.4||Math.abs(tilt)>.25)&&(Math.abs(px.x)>1.11||Math.abs(px.y)>1.12)){b.hidden=true;continue;}
       b.hidden=false;
       let x=T.MathUtils.clamp((px.x+1)*w/2,Math.max(40,b.offsetWidth/2+4),w-Math.max(40,b.offsetWidth/2+4));
+      // Reserve the pair as one row so a nearby mixer cannot split the two labels.
+      const paired=current.free&&!current.tool?.held&&(id==='pipette'||id==='pipette:2');
+      let offset=0;
+      if(paired){
+        if(dockRow){
+          b.style.left=(dockRow.x-dockRow.offset)+'px';b.style.top=dockRow.y+'px';
+          continue;
+        }
+        const center=rest.localToWorld(V(0,.62,.112)).project(camera);
+        const side=Math.sign(px.x-center.x)||(id==='pipette'?-1:1);
+        const spread=T.MathUtils.clamp(Math.abs(px.x-center.x)*w/2,26,w/2-30);
+        offset=side*spread;
+        x=T.MathUtils.clamp((center.x+1)*w/2,spread+28,w-spread-28);
+      }
       // Keep the longer Return paper label clear of the numeric display.
       let lift=gear&&panorama()&&!closeToScale?45:14;
       if(id.startsWith('rack:')||id.startsWith('vials:'))lift=25;
@@ -1628,6 +2350,16 @@ function makeRoom(renderer){
         const cap=stockPoint[id.slice(6)]().project(camera);
         lift=Math.max(lift,(cap.y-px.y)*h/2+32);
       }
+      // The pocket wand lies below the upright equipment. On a narrow
+      // bench view, label its near edge instead of stacking over the window.
+      if(id==='glass:uv'&&small&&x>154&&(1-px.y)*h/2+34<h-160)lift=-34;
+      if(id==='glass:valve'){
+        // The stopcock control must not cover the thin inlet or its scale.
+        const side=x>w/2?-1:1,half=b.offsetWidth/2;
+        x=T.MathUtils.clamp(x+side*(half+24),half+4,w-half-4);
+        lift=0;
+      }
+      if(id==='glass:buret')lift=-25;
       if(id==='glass:solidWaste')lift=52;
       if(id==='glass:pan')lift=46;
       if(id==='glass:plate')lift=-30;
@@ -1641,7 +2373,13 @@ function makeRoom(renderer){
       if(id==='glass:pad'&&small&&besidePan)lift=exploring()?36:55;
       let y=T.MathUtils.clamp((1-px.y)*h/2-lift,74,h-(gear&&small?125:88));
       if(restLimit!==null)y=Math.max(74,Math.min(y,restLimit));
-      const hw=b.offsetWidth/2,halfH=b.offsetHeight/2;
+      // Keep the pair fixed as leaves are added and removed, even at
+      // zero. Reserve both tap targets as a single collision rectangle.
+      const leafRow=id==='glass:pan'&&active.includes('glass:leafBack');
+      if(leafRow)leafBack.hidden=false;
+      const extra=leafRow?leafBack.offsetWidth+6:0;
+      const hw=(b.offsetWidth+extra)/2+Math.abs(offset),halfH=b.offsetHeight/2;
+      if(leafRow)x=T.MathUtils.clamp(x,hw+4,w-hw-4);
       if(id==='glass:unit'&&!closeToScale){
         const tare=placed.find(a=>a.id==='glass:tare');
         if(tare&&tare.x-tare.hw>hw*2+10){
@@ -1651,8 +2389,11 @@ function makeRoom(renderer){
       }
       if(keepClear&&x+hw>keepClear.left-5&&x-hw<keepClear.right+5&&y+halfH>keepClear.top-5&&y-halfH<keepClear.bottom+5)
         y=Math.max(74,keepClear.top-halfH-8);
-      const gap=current.cue?Math.max(40,2*halfH+5):0;
-      const overlaps=left=>placed.some(a=>Math.abs(a.x-left)<a.hw+hw+4&&Math.abs(a.y-y)<(gap||(a.id==='probe'&&current.free?42:35)))||
+      const nearValve=id==='glass:valve'||placed.some(a=>a.id==='glass:valve'&&Math.abs(a.x-x)<a.hw+hw+4);
+      const gap=paired||!leafBack.hidden?48:nearValve?Math.max(46,halfH+25):current.cue||(labelVisible||readingBottom)&&gear?Math.max(40,2*halfH+5):0;
+      const overlaps=left=>labelVisible&&gear&&left-hw<labelRight&&y-halfH<labelBottom+5||
+        readingBottom&&gear&&y-halfH<readingBottom+4&&left+hw>reading.offsetLeft-4||
+        placed.some(a=>Math.abs(a.x-left)<a.hw+hw+4&&Math.abs(a.y-y)<(gap||(a.id==='probe'&&current.free?42:35)))||
         glassAreas.some(({a,b,r})=>left+hw>=Math.min(a.x,b.x)-r-8&&left-hw<=Math.max(a.x,b.x)+r+8&&
           y+halfH>=b.y-r-6&&y-halfH<=a.y+r+6);
       // Keep the stand and stock labels out of the feedback strip when
@@ -1670,14 +2411,31 @@ function makeRoom(renderer){
       // source. Try free space beside the row before stacking downwards.
       if(gap&&overlaps(x)){
         for(;y<h-88;y+=gap){
-          const spot=[x,...placed.flatMap(a=>[a.x+a.hw+hw+6,a.x-a.hw-hw-6])]
+          const spot=[x,...(labelVisible?[labelRight+hw]:[]),...placed.flatMap(a=>[a.x+a.hw+hw+6,a.x-a.hw-hw-6])]
             .find(cx=>cx-hw>=3&&cx+hw<=w-3&&!overlaps(cx)&&
               (!keepClear||cx+hw<keepClear.left-5||cx-hw>keepClear.right+5||y+halfH<keepClear.top-5));
           if(spot!==undefined){x=spot;break;}
         }
       }
-      placed.push({id,x,y,hw});b.style.left=x+'px';b.style.top=y+'px';
+      if(paired)dockRow={x,y,offset};
+      placed.push({id,x,y,hw});b.style.left=(x+offset-extra/2)+'px';b.style.top=y+'px';
+      if(leafRow){
+        leafBack.style.left=(x+(b.offsetWidth+6)/2)+'px';
+        leafBack.style.top=b.style.top;
+      }
     }
+  }
+  function positionGuideEntries(){
+    const w=stage.clientWidth,h=stage.clientHeight;
+    guideSticky.hidden=!w||!h||current.view!=='calendar'||current.bookOpen||settings.open;
+    if(guideSticky.hidden)return;
+    const [x,y,z]=schedule.anchor;
+    const point=schedule.wall.localToWorld(V(w<655?x:x+1.025,w<655?y-.80:y-.47,z+.024));
+    const c=point.clone().applyMatrix4(camera.matrixWorldInverse),p=point.project(camera);
+    const sx=(p.x+1)*w/2,sy=(1-p.y)*h/2;
+    const visible=c.z<-.18&&p.z<1&&sx>68&&sx<w-68&&sy>48&&sy<h-46;
+    guideSticky.style.left=(visible?sx:w*.50)+'px';
+    guideSticky.style.top=(visible?sy:h-58)+'px';
   }
   function positionCalendar(){
     if(current.view!=='calendar'||by('wall-days').hidden)return;
@@ -1701,7 +2459,7 @@ function makeRoom(renderer){
     // Use actual surfaces for grabbing. Enlarged tap volumes remain available
     // to a stationary finger, but empty space between bottles still turns the head.
     const models=[...Object.values(parts),notes];
-    if(!current.tool?.held)models.push(pipette);
+    if(!current.tool?.held)models.push(pipette,second);
     const hits=ray.intersectObjects(models,true);
     for(const hit of hits){
       let node=hit.object;
@@ -1709,14 +2467,17 @@ function makeRoom(renderer){
       while(node.visible&&node.parent!==world)node=node.parent;
       if(!node.visible)continue;
       if(node===notes)return null;
-      if(node===pipette)return placement.ready('pipette')?'pipette':null;
+      if(node===pipette||node===second)return placement.ready('pipette')?(node===second?'pipette:2':'pipette'):null;
       const id=node.userData.assembly;
       if(!placement.ready(id))return null;
+      if(id==='uv')return 'glass:uv';
       if(id==='magnet')return 'glass:plate';
+      if(id==='burette')return 'glass:burette';
       if(id==='probe'&&current.free?.channel){
         const local=node.worldToLocal(hit.point);
         return local.x<.43&&local.z>.48?'probe:scan':'probe:mode';
       }
+      if(id==='pipette'&&current.free)return !current.tool?.held&&node.worldToLocal(hit.point).x>0?'pipette:2':'pipette';
       if(assembly(part)===id&&id!=='stock')return part;
       const x=node.worldToLocal(hit.point).x;
       if(id==='stock')return x<-.16?'stock:A':x<.26?'stock:B':'stock:solvent';
@@ -1727,7 +2488,7 @@ function makeRoom(renderer){
     return null;
   }
   function canGrab(){
-    if(store.busy()||!current.free||!walkActive()||current.scan||current.tool?.held||Glassware.held(current.glass))return false;
+    if(current.practical?.scanning||store.drag.active()||store.busy()||!current.free||!walkActive()||current.scan||current.tool?.held||Glassware.held(current.glass))return false;
     const now=performance.now(),m=current.motion,j=current.job;
     if(m&&now<m.start+m.duration)return false;
     return reduced.matches||!j||now>=j.at+({lower:420,mix:670,discard:940,transfer:1000,depositSample:980}[j.action]??0);
@@ -1736,6 +2497,7 @@ function makeRoom(renderer){
     return part?.startsWith('glass:')&&current.glass?.vessels[part.slice(6)]?.slot==='table';
   }
   function lookAround(dx,dy){
+    if(activeRun()?.s.id==='response')return;
     window.afterHours.leaveEyeLevel();
     if(!looking){
       looking=true;
@@ -1763,7 +2525,7 @@ function makeRoom(renderer){
     look:lookAround,select:id=>window.afterHours.hit('glass:'+id),
     offer(id,e){
       if(current.glass.vessels[id].slot==='plate')return;
-      window.afterHours.inspectGlass(id);
+      if(window.afterHours.inspectGlass(id)){pickup.cancel();return;}
       // Keep the optional action away from the second tap.
       const rect=viewEl.getBoundingClientRect();
       pickButton.style[e.clientX-rect.left>rect.width/2?'left':'right']='12px';
@@ -1783,7 +2545,7 @@ function makeRoom(renderer){
       if(fromPlate)window.afterHours.suspendPlate(true);
       slide={id,origin,slot:vessel.slot,point:origin,valid:false};
       stage.classList.add('placing-kit');
-      hint.textContent='Drag to move · Release to set down';hint.hidden=false;
+      hint.hidden=true;
       frames();
     },
     move(id,e){
@@ -1792,8 +2554,8 @@ function makeRoom(renderer){
       const point=dock?{slot:'plate'}:slideFoot.at(id,slide.origin,e,current.glass.vessels[id].slot==='plate');
       slide.valid=!!point;
       if(point){slide.point=point;slide.slot=dock?'plate':'table';}
-      hint.textContent=dock?'Release on stir plate':'No space here · Release to return';
-      hint.hidden=!!point&&!dock;
+      hint.textContent='No space here';
+      hint.hidden=!!point||dock;
       frames();
     },
     end(id,commit){
@@ -1803,23 +2565,37 @@ function makeRoom(renderer){
       frames();
     }
   });
+  const storageBay=()=>exteriorPosition()?wing.instrumentStorage.target(ray.ray):shelfAt(ray.ray,storage.cases);
   const placement=mountBench({
-    storage:{...storage,sound:id=>LabSound.play(id),look:lookAround,bar:by('carried-kit'),message:by('carry-label'),cancel:by('cancel-kit'),
+    storage:{...storage,remote:wing.instrumentStorage,sound:id=>LabSound.play(id),look:lookAround,bar:by('carried-kit'),message:by('carry-label'),cancel:by('cancel-kit'),
+      stowBurette:()=>Glassware.stowBurette(current.glass),
       selectingVials:()=>current.markerIds.includes('probe:mode')&&placement.ready('probe'),
       changed(){
+        if(uvMode&&!placement.inHand('uv'))switchUV(0);
+        if(placement.holding()==='waste')showWasteVolume();
+        if(placement.holding()==='burette')showCharge();
         pickup.cancel();
         window.afterHours.equipmentChanged();
       }
     },
     stage,parts,camera,frames,renderer,reduced,canGrab:()=>!current.eyeLevel&&!glassInput.active()&&canGrab(),
+    clearSite:(id,p)=>id!=='burette'||clearLeads({x:p.x,y:p.z>bench.front?1.02:1.059,z:p.z},leadClearance,wiring.leads),
     occupied:()=>current.free?Glassware.onTable(current.glass).concat(store.occupied()):[],
-    locked:id=>id==='magnet'&&current.free&&!!(current.glass.magnet.on||Glassware.at(current.glass,'plate')),
+    locked:id=>id==='vis'&&current.practical?.inserted||id==='magnet'&&current.free&&!!(current.glass.magnet.on||Glassware.at(current.glass,'plate')),
     pick:e=>{
       const part=pointedPart(e);
       const hit=firstContact(ray,world);
-      const bay=shelfAt(ray.ray,westDesk);
+      const bay=storageBay();
       if(bay&&bay.distance<=5.8&&(!hit||hit.distance>=bay.distance-.01)){
         return placement.inSlot(bay.slot);
+      }
+      if(exteriorPosition()||part==='glass:valve')return null;
+      if(part==='glass:burette'&&inletReachable(hit))return part;
+      // Keep the small margin around the selector usable against a window
+      // or wall, but never pick through a foreground object.
+      if(part==='glass:uv'&&placement.installed('uv')){
+        const target=ray.intersectObject(uvTarget,false)[0];
+        if(target&&target.distance<=5.8&&target.distance<=(hit?.distance??Infinity))return part;
       }
       if(hit?.kit&&hit.distance<=5.8){
         if(placement.stored(hit.kit))return hit.kit;
@@ -1829,13 +2605,20 @@ function makeRoom(renderer){
       // A drag on just the padded target still turns the view.
       if(assembly(part)&&(!hit||worktopAt(hit.point))&&
           camera.position.distanceTo(parts[assembly(part)].position)<5.8){
-        return {part,margin:true};
+        return {part,margin:part!=='glass:burette'};
       }
       return null;
     },
-    restore:by('restore-layout'),open:part=>window.afterHours?.hit(part)
+    restore:by('restore-layout'),open:part=>part==='vis'?(current.practical?window.afterHours.hit('vis:scan'):spectroscopy.power()):window.afterHours?.hit(part)
   });
   const store=mountStockroom(scenery,eastInfill,{
+    practice:()=>current.recreate,
+    dragReady:()=>!panStart&&canGrab(),turn:lookAround,
+    preview(active,valid){
+      stage.classList.toggle('placing-kit',active);
+      if(!valid)hint.textContent='No space here';
+      hint.hidden=valid;frames();
+    },
     camera,canvas:viewEl,viewport,frames,reduced,firstContact,pair:Glassware.pickupPair(),
     clearTable:(p,r)=>placement.fitsGlass(p,r)&&clearLeads(p,r,wiring.leads)&&
       Glassware.onTable(current.glass).every(v=>Math.hypot(v.x-p.x,v.z-p.z)>=v.r+r),
@@ -1850,13 +2633,35 @@ function makeRoom(renderer){
       gaze.set(Math.cos(yaw),0,Math.sin(yaw));
       window.afterHours.setWalking(true);
     },
-    ready:()=>walkActive()&&!!current.free&&!current.eyeLevel&&!current.tool?.held&&
+    ready:()=>!current.practical?.scanning&&walkActive()&&!!current.free&&!current.eyeLevel&&!current.tool?.held&&
       !Glassware.held(current.glass)&&!current.scan&&!placement.holding()&&!placement.active()&&
-      !glassInput.active()&&(!current.motion||performance.now()>=current.motion.start+current.motion.duration),
-    stop(){walkControls.stop();cancelLook();pickup.cancel();placement.forget();}
+      !glassInput.active()&&(!current.motion||current.motion.source==='bottle'||performance.now()>=current.motion.start+current.motion.duration),
+    stop(){walkControls.stop();cancelLook();pickup.cancel();placement.forget();window.afterHours.cancelNote();}
   });
+  const buretteDocked=()=>placement.installed('burette')&&placement.settled('burette');
   placement.sync(current);
-  window.afterHours.bindEquipment(placement.available);
+  store.sync(current.practical);
+  window.afterHours.bindEquipment(id=>(!current.practical||!store.busy())&&placement.available(id),store.held,buretteDocked,store.transit,placement.holding,hoseReach);
+  function showCharge(){
+    by('carry-label').textContent='Burette · '+current.glass.burette.ml+' mL';
+  }
+  function showWasteVolume(){
+    by('carry-label').textContent='Waste jar · '+current.waste/1000+' / '+FreeBench.capacity.waste/1000+' mL';
+  }
+  function deliverWaste(){
+    if(!walkActive()||!current.free||placement.holding()!=='waste'||collection.busy()||placement.active())return;
+    const amount=window.afterHours.collectWaste();
+    if(amount)collection.start(amount,reduced.matches);
+    showWasteVolume();
+    frames();
+  }
+  collection.action.onclick=()=>{
+    if(collection.action.hidden)return;
+    const p=collection.contact();
+    const sight=new T.Raycaster(camera.position,p.sub(camera.position).normalize());
+    sight.camera=camera;
+    if(collection.hit(firstContact(sight,world,'waste'),camera.position))deliverWaste();
+  };
   window.addEventListener('blur',store.clearPair);
   document.addEventListener('visibilitychange',store.clearPair);
   window.addEventListener('blur',pickup.cancel);
@@ -1870,8 +2675,17 @@ function makeRoom(renderer){
   let scoopPreview=0;
   const measure=by('scoop-amount'),saltMarker=by('markers').querySelector('[data-part="glass:salt"]');
   const scoopInput=bindScoop(viewEl,saltMarker,{
-    enabled:()=>current.free&&walkActive()&&!panStart&&current.glass.scoop==='hand'&&
+    enabled:()=>current.free&&!store.inside()&&walkActive()&&!panStart&&current.glass.scoop==='hand'&&
       (!current.motion||performance.now()>=current.motion.start+current.motion.duration),
+    measure:depth=>{
+      const active=current.practical&&VisBench.atBalance(current.practical);
+      if(active&&Glassware.salts[active.name]){
+        if(depth<7)return 0;
+        const u=Math.min(1,(depth-7)/Math.min(150,viewEl.clientWidth*.36));
+        return Math.round(1+2499*u*u)/10000;
+      }
+      return (active?VisCore.scoopTicks(-depth,viewEl.clientWidth):Glassware.scoopTicks(depth,viewEl.clientWidth))/10000;
+    },
     pick:spoon.pick,heldDose:()=>current.glass.dose,
     stroke(dy){spoon.stroke(dy);frames();},
     shake(){
@@ -1898,20 +2712,77 @@ function makeRoom(renderer){
     if(Glassware.onTable(current.glass).some(p=>Math.hypot(p.x-hit.point.x,p.z-hit.point.z)<p.r+.10))return null;
     return service.worldToLocal(hit.point.clone());
   }
+  // Acquire the actual glass on press, before a fingertip can drift across
+  // a narrow rim. A staged bottle never owns a pouring gesture.
+  function stockTarget(e){
+    const part=pointedPart(e),hit=firstContact(ray,world,guardDoor);
+    if(['glass:valve','glass:tare','glass:unit'].includes(part))return null;
+    const v=current.glass.vessels[hit?.id];
+    const id=(v&&['table','plate','pan','sink','buret'].includes(v.slot)?hit.id:null)||
+      tablePick(e,current.glass,guardDoor,true)||
+      (part==='glass:burette'&&inletReachable(hit)?'burette':null);
+    if(!id||current.eyeLevel&&current.eyeLevel!==id)return null;
+    const pos=id==='burette'?burette.mouth():pieces[id].group.getWorldPosition(V());
+    return camera.position.distanceTo(pos)<=5.8?id:null;
+  }
+  function inletReachable(hit){
+    const distance=camera.position.distanceTo(burette.mouth());
+    return distance<=5.8&&(!hit||hit.burette||hit.distance>=distance);
+  }
+  function livePour(p){
+    return p.grip===store.grip()&&p.name===store.held()&&p.run===current.practical&&
+      p.glass===current.glass&&p.eye===current.eyeLevel&&walkActive()&&!dragging;
+  }
+  // Lock the source and inlet before the moving glass can obscure the tube.
+  // Committed µL remain in the burette on interruption. Never replay a hold.
+  function liveCharge(p){
+    return livePour(p)&&Glassware.held(current.glass)===p.hand&&buretteDocked();
+  }
+  function advanceCharge(p,now){
+    const n=window.afterHours.chargeBurette(p.charge,Math.max(0,now-p.at),p.sent);
+    if(n&&!p.sent)LabSound.play('pour');
+    p.sent+=n;
+  }
   const cancelLook=bindContact(viewEl,e=>{
+    if((store.inside()||exteriorPosition())&&walkActive()){
+      pickup.cancel();store.clearPair();
+      panStart={grip:store.grip(),x:e.clientX,y:e.clientY,orbit,at:e.timeStamp};
+      dragging=false;return;
+    }
     if(scoopInput.owns(e))return false;
     if(current.free&&current.glass.scoop==='hand'&&spoon.pick(e))return false;
-    if(glassInput.owns(e)){placement.forget();return false;}
+    if(glassInput.owns(e)||store.drag.active()){placement.forget();return false;}
     if(placement.owns(e)){pickup.cancel();return false;}
     if(current.view==='calendar'||current.deskOpen||current.bookOpen)return false;
+    const name=store.held();
+    const hand=current.free&&Glassware.held(current.glass);
+    if(current.free&&walkActive()&&buretteDocked()&&(!current.eyeLevel||current.eyeLevel==='burette')&&
+       (Glassware.liquids.includes(name)||current.glass.vessels[hand]?.ml)&&pointedPart(e)==='glass:burette'){
+      if(inletReachable(firstContact(ray,world))){
+        pickup.cancel();store.clearPair();dragging=false;
+        panStart={charge:name||hand,sent:0,hand,name,grip:store.grip(),run:current.practical,glass:current.glass,
+          eye:current.eyeLevel,at:e.timeStamp,x:e.clientX,y:e.clientY,orbit,slop:e.pointerType==='touch'?14:7};
+        frames();return;
+      }
+    }
+    if(current.free&&(Glassware.liquids.includes(name)||Glassware.salts[name]||name===VisBench.powder)&&walkActive()){
+      const pour=stockTarget(e);
+      if(pour){
+        pickup.cancel();store.clearPair();dragging=false;
+        panStart={pour,name,grip:store.grip(),run:current.practical,glass:current.glass,eye:current.eyeLevel,
+          at:e.timeStamp,x:e.clientX,y:e.clientY,orbit,slop:e.pointerType==='touch'?14:7};
+        frames();return;
+      }
+    }
     if(current.free&&current.glass.cloth==='hand'&&walkActive())wipePoint=surfaceForCloth(e);
-    const bottle=current.free&&store.bottleAt(e);
+    const bottle=current.free&&current.tool?.held&&store.bottleAt(e);
     if(!bottle)store.clearPair();
-    panStart={x:e.clientX,y:e.clientY,orbit,wiping:!!wipePoint,bottle,at:e.timeStamp};
+    panStart={grip:store.grip(),x:e.clientX,y:e.clientY,orbit,wiping:!!wipePoint,bottle,at:e.timeStamp};
     if(wipePoint)frames();
     dragging=false;
   },e=>{
     if(walkable()&&!walkActive())return;
+    if((panStart.pour||panStart.charge)&&!dragging&&Math.hypot(e.clientX-panStart.x,e.clientY-panStart.y)<=panStart.slop)return;
     if(panStart.wiping){
       if(current.free&&current.glass.cloth==='hand')wipePoint=surfaceForCloth(e)||wipePoint;
       frames();return;
@@ -1929,40 +2800,142 @@ function makeRoom(renderer){
     }else orbit=T.MathUtils.clamp(panStart.orbit-dx/230,-.34,.34);
     frames();
   },e=>{
+    if(panStart.charge){
+      const p=panStart;
+      panStart=null;
+      const quick=!p.sent;
+      if(e&&liveCharge(p)&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<=p.slop)advanceCharge(p,e.timeStamp);
+      if(p.sent&&current.glass===p.glass)window.afterHours.endCharge(p.sent,quick?p.name?'bottle':p.hand:null);
+      dragging=false;frames();return;
+    }
+    if(panStart.pour){
+      const p=panStart;panStart=null;frames();
+      if(e&&livePour(p)&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<=p.slop&&stockTarget(e)===p.pour){
+        const note=window.afterHours.stockPour(p.pour,e.timeStamp-p.at,p.name);
+        if(note)store.receipt(note);
+      }
+      dragging=false;
+      return;
+    }
     if(panStart.wiping){
       wipePoint=null;panStart=null;pickup.cancel();frames();return;
     }
     const click=e&&!dragging&&withinTap(e.clientX-panStart.x,e.clientY-panStart.y);
     const press=panStart;
     panStart=null;dragging=false;
-    if(!click||scoopInput.active()||placement.active()||glassInput.active()){pickup.cancel();store.clearPair();return;}
+    if(!click||press.grip!==store.grip()||scoopInput.active()||placement.active()||glassInput.active()){pickup.cancel();store.clearPair();return;}
+    if(current.view==='vis')return;
+    if(store.inside()){pickup.cancel();store.tap(e,press);return;}
+    if(activeRun()){
+      if(safetyRoom.aim(e,viewEl,camera,ray)){
+        const run=activeRun();
+        if(run.s.id==='exposure'){
+          const fixture=safetyHall.pick(ray,camera);
+          if(fixture)run.act(fixture);
+        }else practice.pick(ray);
+        frames();
+      }
+      return;
+    }
+    if(exteriorPosition()){
+      if(safetyRoom.aim(e,viewEl,camera,ray)){
+        const target=wing.pick(ray,walkPosition??camera.position);
+        if(target&&wing.act(target,walkPosition??camera.position,performance.now()))frames();
+        else if(placement.holding()){
+          const bay=storageBay();
+          if(bay)placement.place(firstContact(ray,world,placement.holding()),bay);
+        }
+      }
+      return;
+    }
+    if((current.free||current.view==='safety'&&window.SafetyDrills3D?.snapshot()?.id===211)&&
+      safetyRoom.aim(e,viewEl,camera,ray)){
+      const fixture=safetyHall.pick(ray,camera);
+      if(fixture){
+        if(current.view==='safety')window.SafetyDrills3D?.act(fixture);
+        else if(safetyHall.toggleFree(fixture))frames();
+        return;
+      }
+    }
+    if(current.view==='safety'){
+      if(safetyRoom.aim(e,viewEl,camera,ray)){
+        const action=safetyRoom.pick(ray);
+        if(action)window.SafetyDrills3D?.act(action);
+      }
+      return;
+    }
+    if(current.free&&store.held()&&walkActive()){
+      const part=pointedPart(e);
+      if(['glass:valve','glass:tare','glass:unit'].includes(part)||
+          store.held()==='Spinach'&&['glass:pan','glass:mortar'].includes(part)){
+        window.afterHours.hit(part);return;
+      }
+    }
     if(current.free&&store.tap(e,press)){pickup.cancel();return;}
     let part=pointedPart(e);
     if(current.eyeLevel&&part!=='glass:'+current.eyeLevel)return;
     if(placement.holding()){
-      placement.place(firstContact(ray,world,placement.holding()),shelfAt(ray.ray,westDesk));
+      if(collection.busy()||burette.busy())return;
+      const hit=firstContact(ray,world,placement.holding());
+      if(placement.holding()==='uv'){
+        if(!placement.inHand('uv'))return;
+        if(ray.intersectObject(uvTarget,false).length)return cycleUV();
+        const id=hit?.id||tablePick(e,current.glass,guardDoor);
+        if(id&&['table','plate','pan','buret'].includes(current.glass.vessels[id]?.slot)){
+          if(pieces[id].group.getWorldPosition(samplePoint).distanceTo(camera.position)<=5.8){
+            if(!uvMode)LabSound.play('tare');
+            switchUV(uvMode||1,id);
+          }
+          return;
+        }
+      }
+      if(placement.inHand('burette')&&hit?.kit==='waste'&&hit.distance<=5.8&&placement.installed('waste')){
+        const amount=window.afterHours.drainBurette();
+        if(amount){
+          if(!reduced.matches)burette.discard(amount);
+          LabSound.play('pour',reduced.matches?0:.32);showCharge();frames();
+        }else by('carry-label').textContent=Glassware.at(current.glass,'buret')?'Remove receiver':
+          current.glass.burette.ml?'Waste jar full':'Burette · Empty';
+        return;
+      }
+      if(placement.holding()==='waste'&&collection.hit(hit,camera.position))return deliverWaste();
+      placement.place(hit,storageBay());
       return;
+    }
+    if(current.free&&!current.tool.held&&walkActive()){
+      const bay=drying.target(ray.ray,firstContact(ray,world));
+      if(bay)return window.afterHours.hit('dry:'+bay);
+    }
+    if(current.practical&&(current.practical.inserted||Glassware.held(current.glass)||current.tool.held)){
+      const command=spectroscopy.target(ray.ray,current.practical,firstContact(ray,world),placement.settled('vis'));
+      if(command)return window.afterHours.hit('vis:'+command);
     }
     // The handheld barrel may be in front of the stand or another target.
     // Only the empty stand returns the pipette. Its dial stays usable in hand.
-    if(current.tool?.held&&pipette.visible&&ray.intersectObject(pipette,true).some(
+    const barrel=pipettes[activeSlot()].pipette;
+    if(current.tool?.held&&barrel.visible&&ray.intersectObject(barrel,true).some(
       it=>it.object.visible&&it.object.material.visible)){
       window.afterHours.hit('dial:increment');
       return;
     }
     if(current.free){
       const state=current.glass,held=Glassware.held(state);
-      if(held==='paper'&&state.solid||held==='rod'){
+      if(held==='jar'||held==='paper'&&state.solid||held==='rod'){
         // Only the transparent sliding sash may open out of the way.
         // Do not let padded vessel targets behind other objects accept a dose.
         const id=tablePick(e,state,guardDoor);
         if(id){
           if(walkActive()&&(held==='rod'?Glassware.canStir(state.vessels[id],id):Glassware.acceptsSolid(state,id))&&
-            camera.position.distanceTo(pieces[id].group.getWorldPosition(V(0,0,0)))<=5.8)
-            window.afterHours.hit('glass:'+id);
+            camera.position.distanceTo(pieces[id].group.getWorldPosition(V(0,0,0)))<=5.8){
+            if(held==='jar')window.afterHours.pourSalt(id,e.timeStamp-press.at);
+            else window.afterHours.hit('glass:'+id);
+          }
           return;
         }
         if(part?.startsWith('glass:')&&pieces[part.slice(6)])return;
+      }
+      if(held==='jar'&&part==='glass:pan'&&state.paper==='pan'){
+        window.afterHours.pourSalt('pan',e.timeStamp-press.at);return;
       }
       if(current.tool?.held){
         const glass=tablePick(e,state);
@@ -1972,6 +2945,22 @@ function makeRoom(renderer){
       if(state.vessels[held]){
         const hit=firstContact(ray,world);
         if(hit?.id&&hit.id===held){pickup.cancel();return;}
+        // A measured pour may use the same generous rim tolerance as the
+        // pipette. Never let that margin steal a scale, base or valve tap.
+        if(specs[held].shape==='cylinder'&&state.vessels[held].ml&&
+           (!part||isTablePart(part)||hit?.id||state.vessels[part.slice(6)]?.slot==='pan')){
+          const glass=tablePick(e,state,guardDoor);
+          if(glass&&walkActive()&&camera.position.distanceTo(pieces[glass].group.getWorldPosition(V()))<=5.8){
+            pickup.cancel();
+            if(current.markerIds.includes('glass:'+glass))window.afterHours.hit('glass:'+glass);
+            return;
+          }
+        }
+        if(part==='glass:burette'){
+          pickup.cancel();
+          if(walkActive()&&inletReachable(hit))window.afterHours.hit(part);
+          return;
+        }
         if(hit?.id&&state.vessels[hit.id].slot==='table'){
           part='glass:'+hit.id;
           if(!walkActive()||!current.markerIds.includes(part)){pickup.cancel();return;}
@@ -2002,8 +2991,10 @@ function makeRoom(renderer){
   viewEl.addEventListener('keydown',e=>{
     if(e.key!=='Home'||!walkActive()||store.inside())return;
     e.preventDefault();
-    scoopInput.cancel();glassInput.cancel();placement.cancel();
+    if(activeRun()){orbit=tilt=0;walkControls.stop();frames();return;}
+    scoopInput.cancel();glassInput.cancel();store.drag.cancel();placement.cancel();
     window.afterHours.leaveEyeLevel();
+    stance=presets.room[0];
     orbit=0;tilt=0;looking=false;walkPosition=null;walkControls.stop();
     window.afterHours?.setWalking(false);
     frames();
@@ -2013,7 +3004,28 @@ function makeRoom(renderer){
     pointer.set((event.clientX-r.left)/r.width*2-1,-((event.clientY-r.top)/r.height)*2+1);
     ray.setFromCamera(pointer,camera);
     const intersections=ray.intersectObjects(hits,false);
+    const parked=id=>specs[id]?.chl&&current.glass.vessels[id].slot==='cabinet';
     if(current.free){
+      // The back rail lies behind a live worktop. Don't reach through a
+      // jamb, a parked instrument or a vessel nearer the front to access it.
+      let face;
+      for(let i=intersections.length-1;i>=0;i--){
+        const {object,distance}=intersections[i];
+        if(object!==hoodReturn&&object.userData.part!=='glass:hose'&&!parked(object.userData.part.slice(6)))continue;
+        face??=firstContact(ray,world);
+        if(distance>5.8||distance>(face?.distance??Infinity)+.005)intersections.splice(i,1);
+      }
+      // Raycast the invisible lip targets directly. A vacant pad can
+      // only be a return point, never a remote pickup.
+      const pad=ray.intersectObjects(accessories.lowTargets.children,false)[0];
+      if(pad&&(firstContact(ray,world)?.distance??Infinity)>=pad.distance-.001){
+        const id=pad.object.userData.shelfId;
+        if(current.glass.vessels[id].slot==='cabinet'&&current.markerIds.includes('glass:'+id))return 'glass:'+id;
+        if(current.markerIds.includes('glass:cabinet'))return 'glass:cabinet';
+      }
+      if(intersections[0]?.object.userData.part==='glass:hose'&&current.markerIds.includes('glass:hose'))return 'glass:hose';
+      const note=intersections.find(it=>it.object.userData.part==='glass:notes');
+      if(note&&current.markerIds.includes('glass:notes')&&(firstContact(ray,world)?.distance??Infinity)>=note.distance-.001)return 'glass:notes';
       const vessels=intersections.filter(it=>{
         const part=it.object.userData.part;
         const id=part.slice(6);
@@ -2034,9 +3046,10 @@ function makeRoom(renderer){
     }
     const eligible=intersections.filter(it=>{
       const part=it.object.userData.part;
+      if(current.free&&part==='dial:increment')return false; // already tested the held barrel
       if(part.startsWith('feed:'))return current.lessonDisplay?.rig==='archive';
       if(['archive','stress'].includes(current.lessonDisplay?.rig)&&!current.markerIds.includes(part)&&part!=='dial:increment')return false;
-      if(!placement.available(part)||current.free&&part==='book')return false;
+      if(part==='glass:notes'||!placement.available(part)||current.free&&part==='book')return false;
       if(part==='glass:sink'&&current.markerIds?.includes('glass:drain'))return false;
       if(part.startsWith('glass:'))return !!current.free&&current.markerIds.includes(part);
       if(exploring()&&!current.free&&!current.markerIds.includes(part)&&part!=='dial:increment')return false;
@@ -2061,7 +3074,7 @@ function makeRoom(renderer){
     // pipette. Resolve that overlap using the visible surfaces in depth order.
     if(!current.tool?.held&&hit?.object.userData.part.startsWith('rack:')&&
        eligible.some(it=>it.object.userData.part==='pipette')){
-      const barrel=ray.intersectObject(pipette,true).find(it=>it.object.material.visible&&it.object.visible);
+      const barrel=ray.intersectObjects(current.free?[pipette,second]:[pipette],true).find(it=>it.object.material.visible&&it.object.visible);
       if(barrel){
         const tubes=Object.values(react).map(t=>t.body).filter(body=>body.visible);
         const glassHit=ray.intersectObjects(tubes,true).find(it=>it.object.visible);
@@ -2072,6 +3085,8 @@ function makeRoom(renderer){
        eligible.some(it=>it.object.userData.part===(hit.object.userData.part==='rack:control'?'rack:spike':'rack:control'))){
       return 'rack:'+nearestTube(ray.ray,rack,V(0,0,0));
     }
+    if(current.free&&!current.tool?.held&&hit?.object.userData.part==='pipette')
+      return rest.worldToLocal(hit.point.clone()).x>0?'pipette:2':'pipette';
     if(hit||!current.free)return hit?.object.userData.part;
     // Small distant controls get a screen-space touch margin. A direct
     // intersection always takes precedence over this nearest-centre fallback.
@@ -2082,7 +3097,17 @@ function makeRoom(renderer){
       const px=group.localToWorld(point.clone()).project(camera);
       if(Math.abs(px.z)>1)continue;
       const distance=Math.hypot((pointer.x-px.x)*r.width/2,(pointer.y-px.y)*r.height/2);
-      if(distance<limit){nearest=id;limit=distance;}
+      if(distance>=limit)continue;
+      // A screen-space fallback must not resurrect a masked shelf hit.
+      if(id==='glass:hose')continue; // use the depth-tested port, never a through-wall fallback
+      if(parked(id.slice(6))||id==='glass:cabinet'&&specs[Glassware.held(current.glass)]?.chl){
+        const sight=new T.Raycaster();
+        sight.setFromCamera(px,camera);
+        const target=group.localToWorld(point.clone()).distanceTo(camera.position);
+        const face=firstContact(sight,world);
+        if(target>5.8||face?.id!==id.slice(6)&&face?.distance<target-.01)continue;
+      }
+      nearest=id;limit=distance;
     }
     return nearest;
   }
@@ -2091,7 +3116,7 @@ function makeRoom(renderer){
     hovered=next;viewEl.style.cursor=next?'pointer':'';frames();
   }
   viewEl.addEventListener('pointermove',e=>{
-    if(current.free&&!store.busy()&&!panStart&&!glassInput.active()&&e.pointerType==='mouse'){
+    if(current.free&&!store.busy()&&!panStart&&!glassInput.active()&&!store.drag.active()&&e.pointerType==='mouse'){
       const part=pointedPart(e);
       highlight(part?.startsWith('glass:')?part:'');
     }
@@ -2100,12 +3125,27 @@ function makeRoom(renderer){
   window.addEventListener('after-hours',e=>{
     if(!e.detail.free||e.detail.glass!==current.glass||e.detail.cameraReset!==current.cameraReset||
       e.detail.tool?.held||e.detail.scan||Glassware.held(e.detail.glass))glassInput.cancel();
-    if(e.detail.cameraReset!==current.cameraReset)placement.cancel();
+    if(store.drag.active()&&(!e.detail.free||e.detail.practical!==current.practical||
+      e.detail.cameraReset!==current.cameraReset||e.detail.tool?.held||e.detail.scan||
+      e.detail.motion!==current.motion||Glassware.held(e.detail.glass)))store.drag.cancel();
+    if(e.detail.cameraReset!==current.cameraReset){contacts.clear();hoodControls.cancel();placement.cancel();}
+    if(e.detail.view!==current.view||e.detail.bookOpen)contacts.clear();
     if(!e.detail.free||e.detail.glass!==current.glass||e.detail.glass.scoop!=='hand'||e.detail.motion!==current.motion)scoopInput.cancel();
     if(current.free&&(!e.detail.free||e.detail.cameraReset!==current.cameraReset||e.detail.bookOpen))
       store.reset(!!e.detail.free&&e.detail.cameraReset!==current.cameraReset);
+    if(!!current.free!==!!e.detail.free)stance=presets.room[0];
+    const changedBench=current.practical!==e.detail.practical;
     current=e.detail;
     placement.sync(current);
+    if(uvMode&&(changedBench||!current.free))switchUV(0);
+    if(changedBench){
+      // Recheck staged bottles against this bench's cables, not the last frame's.
+      wiring.update(placement.ready('probe'),placement.ready('vials'));
+      store.sync(current.practical);
+      if(store.held()==='Spinach')queueMicrotask(()=>{
+        if(store.held()==='Spinach')window.afterHours.equipmentChanged();
+      });
+    }
     if(hovered&&!current.markerIds?.includes(hovered))highlight('');
     updateWalkNav();
     if(lastView!==current.view||lastReset!==current.cameraReset){
@@ -2115,52 +3155,71 @@ function makeRoom(renderer){
     }
     frames();
   });
-  // Keep the switchable diffusers out of the permanent room batches. The
-  // ceiling underside is at 4.625, with just 39 mm of trim below it.
-  const strips=new T.Group();
-  world.add(strips);
-  function ceilingStrip(x,z,length,tint,spill){
-    const fixture=new T.Group();
-    fixture.position.set(x,4.625,z);
-    strips.add(fixture);
-    box(length,.022,.238,darkSteel,0,-.009,0,fixture,false);
-    box(length-.018,.014,.217,bone,0,-.027,0,fixture,false);
-    box(length-.078,.005,.166,soft,0,-.036,0,fixture,false);
-    const diffuser=flat(tint,{toneMapped:false});
-    plane(length-.096,.148,diffuser,0,-.039,0,fixture).rotation.x=Math.PI/2;
-    // A feathered wash on the ceiling only, using the task lamp's soft map.
-    const wash=flat(0xffffff,{map:shadeGlow,transparent:true,opacity:spill,depthWrite:false,toneMapped:false});
-    const pool=plane(length*1.85,1.55,wash,0,-.004,0,fixture);
-    pool.rotation.x=Math.PI/2;
-    return mode=>{
-      diffuser.color.setHex(mode==='daylight'?0x878896:tint);
-      if(mode==='original')diffuser.color.multiplyScalar(.72);
-      pool.visible=mode!=='daylight';
-      wash.opacity=spill*(mode==='dusk'?1:.6);
-    };
-  }
-  const fixtures=[ceilingStrip(-.23,.61,3.24,0xfff9f2,.55),ceilingStrip(2.48,4.30,2.34,0xe4e1df,.36)];
+  // The first Lab draw precedes 3D inventory binding. Rebuild the
+  // pan actions once after restoring a carried sample, without moving it.
+  if(store.held()==='Spinach')window.afterHours.equipmentChanged();
+  const optics=benchOptics(scenery,pieces,specs);
+  const resolution=configureGraphics(by('graphics-quality'),{
+    setHigh(high){
+      if(high!==fineMotion){
+        // Detach the old tier completely, including matrix updates. The
+        // next frame derives poses from the same ongoing operation.
+        if(tiltedWater){
+          tiltedWater.mesh.visible=false;
+          tiltedWater.mesh.removeFromParent();
+          tiltedWater=null;
+        }
+        if(crystals){crystals.mesh.visible=false;crystals.mesh.removeFromParent();}
+        lastMoving=inertia=null;
+        fineMotion=high;
+      }
+      for(const update of stocks)update(high);
+      store.setHigh(high);
+      optics.setHigh(high);
+      fittings.setHigh(high);
+      hardware.setHigh(high);
+      outside.setHigh(high);
+      wing.setHigh(high);
+    }
+  },renderer,key.shadow,resize,quality);
   const lighting=by('lab-lighting'),preference='after-hours-lab-lighting';
   let mode='original',sun;
   try{mode=lightingMode(localStorage.getItem(preference));}catch{}
   function applyLighting(){
-    const day=mode==='daylight',dusk=mode==='dusk';
-    for(const set of fixtures)set(mode);
+    const night=mode==='night',day=mode==='daylight',dusk=mode==='dusk'||night;
+    optics.lighting(mode);
+    store.lighting(mode);
+    labArchitecture.setMood(night?'dusk':mode);
+    renderer.toneMappingExposure=day?1.06:dusk?1.075:1.10;
     if(day&&!sun){sun=buildSunlight();world.add(sun);}
     if(sun)sun.visible=day;
-    outside.setDaylight(day);
+    outside.setLighting(mode);
+    wing.setLighting(mode);
     // Continue the top of the sky beyond the courtyard plane at steep angles.
-    world.background.setHex(day?0x79a1ca:0x141320);
+    world.background.setHex(day?0x648dbe:night?0x050c1c:0x141320);
     // The existing window light and broad fill do the work. Original
-    // retains its previous room mix. The task lamp is the only shadow caster.
-    ambient.color.setHex(day?0xe0eaf7:dusk?0xe6e4ef:0xc6c7e7);
-    ambient.groundColor.setHex(day?0xa89fa0:dusk?0x918b96:0x77717d);
-    ambient.intensity=day?2.65:dusk?2.32:1.74;
-    fill.color.setHex(day?0xfff6ee:dusk?0xe5e4ed:0xc7c4eb);
-    fill.intensity=day?1.56:dusk?1.48:1.18;
-    key.color.setHex(dusk?0xffead4:0xffe3be);
-    key.intensity=day?27:dusk?39:34;
+    // retains its previous room mix. Furniture contacts use one soft batch.
+    ambient.color.setHex(day?0xc0d9f7:dusk?0xe8e5ef:0xcdcfe9);
+    ambient.groundColor.setHex(day?0xb09d87:dusk?0x918b96:0x77717d);
+    ambient.intensity=day?2.50:dusk?2.32:1.74;
+    fill.color.setHex(day?0xffe4c4:dusk?0xd9e0f3:0xd4d5ef);
+    fill.intensity=day?1.62:dusk?1.48:1.18;
+    key.color.setHex(day?0xffcf93:dusk?0xffdfb2:0xffd19c);
+    key.intensity=day?27:dusk?40:35;
+    contactMat.opacity=day?.37:dusk?.51:.47;
     setDaylightFill(cool,equipment.backWork,day);
+    if(!day)cool.color.setHex(dusk?0xffdcb8:0x83baff);
+    // Keep Dusk's task lamp, fixtures, exposure and instrument displays.
+    // Only the sky, reflected light and window fill fall off after hours.
+    if(night){
+      ambient.color.setHex(0xbccbec);
+      ambient.groundColor.setHex(0x706e84);
+      ambient.intensity=1.12;
+      fill.color.setHex(0xb7c7ec);
+      fill.intensity=.58;
+      cool.color.setHex(0x9ab8e9);
+      cool.intensity=4.6;
+    }
     for(const radio of lighting.elements)radio.checked=radio.value===mode;
     frames();
   }

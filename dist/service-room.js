@@ -1,5 +1,8 @@
+import {coatMount} from './building-layout.js?v=5';
+import {paperContents,mortarContents} from './spinach.js?v=188';
+import {extension,hoodX,hoodZ,westX,glassZ,dryingBench,dryingTop,landingDepth} from './room-layout.js?v=189';
 import * as T from './vendor/three.module.min.js';
-import {saltJar} from './scoop-rig.js?v=102';
+import {saltJar} from './scoop-rig.js?v=136';
 
 // Local +Z faces the aisle. The movable pieces retain service-local coordinates.
 export function buildServiceRoom(h){
@@ -12,13 +15,14 @@ export function buildServiceRoom(h){
   const enamel=std(0x8a8896,.23,.52), slab=std(0x373540,.16,.58), porcelain=std(0xb6b5c1,.21,.33);
   const basinDark=std(0x727785,.58,.32), glassRim=std(0xbbbdcd,.28,.23), tick=flat(0xb6b4c0);
   const cleanGlass=new T.MeshPhysicalMaterial({color:0xd1c9e3,metalness:.13,roughness:.17,transparent:true,opacity:.33,depthWrite:false,side:T.DoubleSide,clearcoat:.7});
+  cleanGlass.name='Service vessel glass';
   const lit=flat(0xe0cac1), softLit=flat(0xd2c7e5);
   const counterY=1.02;
-  function counter(x,w,depth=.88){
+  function counter(x,w,depth=.88,backFill=0){
     const g=part(x,0,.09);
     box(w-.075,.74,depth-.075,charcoal,0,.466,depth/2,g,false);
     box(w-.085,.13,depth-.18,darkSteel,0,.099,depth/2-.04,g,false);
-    box(w,.086,depth,slab,0,counterY-.043,depth/2,g,false);
+    box(w,.086,depth+backFill,slab,0,counterY-.043,(depth-backFill)/2,g,false);
     const n=w>1.40?2:1, interval=w/n;
     for(let i=0;i<n;i++){
       const px=-w/2+(i+.5)*interval;
@@ -82,6 +86,36 @@ export function buildServiceRoom(h){
   box(1.27,.037,.353,steel,0,-.267,.182,dryer,false);
   box(1.27,.018,.041,silver,0,-.248,.353,dryer,false);
 
+  const leaf=std(0x595764,.14,.58);
+  function landing(parent,x,width,edge){
+    box(width,.068,landingDepth,leaf,x,counterY-.034,edge-landingDepth/2,parent,false);
+    box(width,.012,.014,silver,x,counterY-.05,edge-.002,parent,false);
+    const n=Math.ceil(width/1.65);
+    for(let i=0;i<=n;i++)
+      box(.052,.105,.31,charcoal,x+(i/n-.5)*(width-.33),.9,edge-.345,parent,false);
+  }
+
+  const {wallX,wallZ,endZ,elbowX,frontZ,seamX}=dryingTop;
+  const drying=counter(-dryingBench.x,dryingBench.width,dryingBench.depth,wallZ-dryingBench.back);
+  drying.name='Drying bench';
+  landing(service,-dryingBench.x,dryingBench.width,service.position.z-frontZ);
+  // The return faces into the room. The slabs meet at the elbow without
+  // overlapping top faces. A continuous upstand seals the two wall edges.
+  const arm=part(-(wallX+elbowX)/2,0,service.position.z-(wallZ+endZ)/2);
+  arm.name='Drying bench return';
+  const w=elbowX-wallX,d=wallZ-endZ;
+  box(w,.086,d,slab,0,counterY-.043,0,arm,false);
+  box(w-.075,.74,d-.075,charcoal,0,.466,0,arm,false);
+  box(w-.18,.13,d-.085,darkSteel,.04,.099,0,arm,false);
+  const face=frontZ-endZ;
+  for(const offset of [.25,.75]){
+    const z=d/2-face*offset;
+    box(.041,.665,face/2-.05,enamel,-w/2+.027,.491,z,arm,false);
+    box(.04,.025,.22,steel,-w/2-.003,.748,z,arm,false);
+  }
+  box(.014,.012,face,silver,-w/2+.002,counterY-.05,(d-face)/2,arm,false);
+  box(seamX-wallX,.075,.04,steel,-(seamX+wallX)/2,counterY+.0375,service.position.z-wallZ+.02,service,false);
+  box(.04,.075,d-.04,steel,w/2-.02,counterY+.0375,.02,arm,false);
   const weigh=counter(1.17,1.65,.91);
   weigh.name='Analytical balance bench';
   const instrument=part(1.15,1.021,.46);
@@ -117,9 +151,7 @@ export function buildServiceRoom(h){
   const kit=part(0),paper=part(0),scoop=part(0);
   // A clear, flush leaf along the front of the weighing station.
   // Its 1.46 m front edge leaves clearance to the existing walking stop.
-  box(1.65,.068,.46,std(0x595764,.14,.58),1.17,counterY-.034,1.23,kit,false);
-  box(1.65,.012,.014,silver,1.17,counterY-.05,1.458,kit,false);
-  for(const x of [.51,1.83])box(.052,.105,.31,charcoal,x,.9,1.115,kit,false);
+  landing(kit,1.17,1.65,1.46);
   const stirrer=part(0),rodHome=V(1.917,1.044,.38);
   stirrer.position.copy(rodHome);
   tube(.073,.026,steel,rodHome.x,1.033,rodHome.z,kit,false);
@@ -140,6 +172,8 @@ export function buildServiceRoom(h){
   const crystals=flat(0xf1e6da);
   const heap=tube(.036,.055,crystals,0,.035,0,paper,false,13,.087);
   const salt=saltJar(h,kit,crystals,porcelain);
+  const curcumin=label(.168,.064,'CURCUMIN','SOLID','#ffe6ad','#504453',0,-.083,.124,salt.jar);
+  curcumin.visible=false;
   box(.393,.019,.135,charcoal,1.70,1.033,.76,kit,false);
   box(.244,.017,.035,silver,.055,0,0,scoop,false);
   box(.129,.029,.049,lilac,.117,0,0,scoop,false);
@@ -159,10 +193,11 @@ export function buildServiceRoom(h){
     box(.009,.011,.009,crystals,Math.cos(i*2.4)*radius,0,Math.sin(i*2.4)*radius,grains,false);
   }
   grains.visible=false;
-  const accessories={...salt,stirrer,rodHome,bin,grains,guardDoor,stationery,shield,faucet,kit,paper,scoop,heap,dose,paperHome,scoopHome,jet};
+  const accessories={showLeaves:paperContents(h,paper,service),...salt,curcumin,stirrer,rodHome,bin,grains,guardDoor,stationery,shield,faucet,kit,paper,scoop,heap,dose,paperHome,scoopHome,jet};
   for(const item of [kit,paper,scoop,stirrer,jet])item.visible=false;
 
-  const cabinet=part(3.14,0,.12);
+  const cabinet=part(-westX,0,service.position.z-glassZ);
+  cabinet.rotation.y=-Math.PI/2;
   cabinet.name='Glassware cabinet';
   box(1.90,.14,.69,darkSteel,0,.089,.31,cabinet,false);
   box(1.90,2.62,.062,charcoal,0,1.444,-.005,cabinet,false);
@@ -175,9 +210,29 @@ export function buildServiceRoom(h){
     box(1.82,.029,.026,steel,0,y+.009,.656,cabinet,false);
   }
   box(1.59,.020,.060,softLit,0,2.621,.557,cabinet,false);
+  // A small stack on a clip, outside the opening and the shelf targets.
+  const notes=accessories.notes=new T.Group();
+  cabinet.add(notes);
+  notes.position.set(1.047,1.125,.694);
+  box(.304,.232,.024,darkSteel,0,0,0,notes,false);
+  box(.28,.192,.022,lilac,0,-.006,.022,notes,false);
+  const stationeryInk=tex(320,220,(ctx,w,h)=>{
+    ctx.fillStyle='#e7dbf5';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#c7b2e1';ctx.fillRect(0,0,w,37);
+    ctx.fillStyle='#503e68';ctx.textAlign='center';ctx.font='bold 69px sans-serif';
+    ctx.fillText('Labels',w/2,136);
+    ctx.fillRect(48,164,w-96,4);
+  });
+  plane(.28,.192,flat(0xffffff,{map:stationeryInk}),0,-.01,.037,notes).rotation.z=-.04;
+  const doors=accessories.lowDoors=new T.Group();
+  // Keep the original phone hit areas on the bare lip. Only the glass
+  // itself carries the printed ID, even while it is on this shelf.
+  const pads=accessories.lowTargets=new T.Group();
+  pads.visible=false;
+  cabinet.add(doors,pads);
   for(const x of [-.448,.448]){
-    box(.864,.51,.048,enamel,x,.485,.641,cabinet,false);
-    box(.144,.027,.062,steel,x,.664,.677,cabinet,false);
+    box(.864,.51,.048,enamel,x,.485,.641,doors,false);
+    box(.144,.027,.062,steel,x,.664,.677,doors,false);
   }
   label(.68,.12,'GLASSWARE','RETURN CLEAN','#e5dcef','#454050',-.47,2.756,.648,cabinet);
   function hollow(outline,x,y,z,g=cabinet){
@@ -191,8 +246,8 @@ export function buildServiceRoom(h){
     const nose=plane(.038,.053,flat(0xd1c9e3,{transparent:true,opacity:.26,side:T.DoubleSide,depthWrite:false}),x+r*.45,y+h-.015,z+r*.91,g);
     nose.rotation.z=-.29;
   }
-  function cylinder(x,y,z,r,h,g=cabinet){
-    tube(r*1.9,.025,gray,x,y+.012,z,g,false,10);
+  function cylinder(x,y,z,r,h,g=cabinet,foot=r*1.9){
+    tube(foot,.025,gray,x,y+.012,z,g,false,10);
     hollow([[0,.025],[r,.025],[r,h],[r-.007,h],[r-.007,.06],[0,.025]],x,y,z,g);
     ring(r,.005,glassRim,x,y+h,z,g);
     for(let i=1;i<=8;i++)box(i%2?.028:.044,.003,.005,tick,x+.010,y+h*.18+i*h*.078,z+r+.002,g,false);
@@ -214,10 +269,11 @@ export function buildServiceRoom(h){
     const ctx=canvas.getContext('2d');
     ctx.fillStyle='#282439';ctx.strokeStyle='#f0ecf7';
     ctx.font='bold 54px monospace';ctx.textBaseline='middle';ctx.lineWidth=7;
-    for(let ml=division;ml<=nominal;ml+=division){
+    for(let i=1;i<=Math.round(nominal/division);i++){
+      const ml=Number((i*division).toFixed(2));
       const y=canvas.height*(1-Glassware.levelAt(spec,ml)/height);
-      const major=ml%(division*5)===0;
-      const w=major?246:ml%(division*2)===0?140:98,h=major?8:5;
+      const major=i%5===0;
+      const w=major?246:i%2===0?140:98,h=major?8:5;
       ctx.fillStyle='#eeeaf5';ctx.fillRect(22,y-h/2-1.6,w+3,h+3.2);
       ctx.fillStyle='#282439';ctx.fillRect(23,y-h/2,w,h);
       if(major){
@@ -242,32 +298,248 @@ export function buildServiceRoom(h){
     return plug;
   }
   const pieces={};
+  // Each piece has one world-space home and uses the same glass-handling path.
+  function extractionPiece(id,spec,g){
+    const {height:H,r}=spec,green=flat(0x48633f);
+    const wall=(...profile)=>hollow(profile,0,0,0,g);
+    const knob=(radius,height,mat,y)=>tube(radius,height,mat,0,y,0,g,false,24);
+    const labelY=id==='mortar'?.044:id==='filter'?.155:id.startsWith('organic')?.19:.08;
+    const title=label(r*1.8,.043,spec.name.toUpperCase(),'','#ede8db','#424153',0,labelY,r+.003,g);
+    if(id==='mortar'){
+      const bowl=wall([0,.01],[.088,.01],[r,H],[r-.022,H],[.07,.038],[0,.038]);
+      bowl.material=porcelain;
+      const pestle=knob(.023,.258,bone,.188),draw=mortarContents(h,g);
+      return v=>{
+        const t=Math.min(1,(v.crushed??v.ground??0)/120);
+        const a=v.agitate?(v.stroke!=null?v.stroke*2*Math.PI*13:v.agitate*2):0;
+        const stroke=v.agitate?(v.stroke==null?1:Math.min(1,v.stroke*14,(1-v.stroke)*14)):0;
+        draw(v.leaves,t,a);
+        pestle.rotation.z=.42+stroke*(.28*Math.sin(a)-.25);
+        pestle.rotation.x=.13*stroke*Math.cos(a);
+        pestle.position.set(.024+stroke*(.034*Math.cos(a)-.024),
+          .188+.032*stroke*(.5+.5*Math.sin(a)),.026*stroke*Math.sin(a));
+      };
+    }
+    if(id==='tlc'){
+      title.position.y=.028;
+      wall([0,.01],[r,.01],[r,H-.022],[r-.008,H-.022],[r-.008,.028],[0,.028]);
+      const cap=knob(r,.026,slab,H-.013);
+      const plate=new T.Group();g.add(plate);
+      box(.155,.27,.006,bone,0,.135,0,plate);
+      const front=box(.146,.003,.003,slab,0,0,.006,plate);
+      box(.146,.002,.003,slab,0,.045,.006,plate);
+      const spot=box(.018,.009,.004,green,0,.045,.006,plate);
+      const wet=box(.15,1,.002,flat(0xc4b1ca),0,0,.004,plate);
+      const lines=Pigments.peaks.map(([,color])=>{
+        const band=box(.069,.009,.003,flat(color),0,0,.007,plate);
+        const circle=ring(.019,.0015,slab,0,0,.011,plate);
+        circle.rotation.x=Math.PI/2;circle.scale.x=2.3;
+        return {band,circle};
+      });
+      return (v,uv)=>{
+        const p=v.plate;
+        plate.visible=!!p;
+        if(!p)return;
+        cap.position.x=p.inJar?0:-.07;
+        if(!p.inJar)plate.rotation.y=0;
+        plate.position.set(0,p.inJar?.037:.13,p.inJar?.051:r+.014);
+        spot.visible=p.spots>0&&p.front<=1;
+        wet.visible=p.inJar&&p.front>0;wet.scale.y=Math.max(.001,.045*p.front);wet.position.y=wet.scale.y/2;
+        front.visible=!!p.mark;front.position.y=.045*(p.mark||0);
+        const bands=Pigments.bands(v);
+        lines.forEach(({band,circle},i)=>{
+          const b=bands[i];
+          band.visible=!!b;circle.visible=!!b&&!!p.circled;
+          if(!b)return;
+          band.material.color.set(uv&&b.name.startsWith('Chl')?0xff3064:b.color);
+          band.position.y=circle.position.y=.045*(1+b.cm);
+          band.scale.y=p.large||p.blurred?2:1;
+        });
+      };
+    }
+    if(id==='separator'){
+      const base=knob(r,.018,slab,.019),post=box(.018,H-.03,.018,steel,-r,.24,0,g);
+      const hoop=ring(r*.88,.006,steel,0,.296,0,g);
+      wall([0,.1],[.012,.105],[.012,.18],[r*.85,.295],[r*.85,.38],[.044,.437],[.044,.465]);
+      const cap=knob(.042,.025,slab,.464);
+      const valve=box(.096,.023,.025,lilac,0,.135,.02,g,false);
+      // Clip each phase to the same taper, including the last liquid at
+      // the stopcock. A partial drain must not draw the upper layer twice.
+      const radius=y=>Math.min(.104,.01+(y-.18)*.84,.104-Math.max(0,y-.38)*1.18);
+      const level=ml=>.18+.115*Math.cbrt(Math.min(1,ml/14))+.129*Math.max(0,ml-14)/36;
+      function phase(){
+        const mesh=put(new T.LatheGeometry(Array.from({length:6},()=>new T.Vector2()),28),
+          flat(0x96bbce,{transparent:true,opacity:.85,depthWrite:false,side:T.DoubleSide}),0,0,0,g,false);
+        const a=mesh.geometry.attributes.position;
+        let last;
+        return (lo,hi,color)=>{
+          mesh.visible=hi>lo+.00001;
+          if(!mesh.visible)return;
+          mesh.material.color.set(color);
+          const key=lo+'/'+hi;
+          if(last===key)return;
+          last=key;
+          const bottom=level(lo),top=level(hi),ys=[bottom,bottom,T.MathUtils.clamp(.295,bottom,top),T.MathUtils.clamp(.38,bottom,top),top,top];
+          for(let i=0;i<=28;i++)for(let j=0;j<6;j++){
+            const z=i*Math.PI/14,R=j===0||j===5?0:radius(ys[j]);
+            a.setXYZ(6*i+j,R*Math.sin(z),ys[j],R*Math.cos(z));
+          }
+          a.needsUpdate=true;mesh.geometry.computeBoundingSphere();
+        };
+      }
+      const lower=phase(),upper=phase();
+      return (v,uv,p,{ml,opening,drain})=>{
+        cap.visible=!!v.sealed;
+        base.visible=post.visible=hoop.visible=v.slot!=='hand';
+        valve.rotation.z=opening*Math.PI/2;
+        p.water.visible=false;
+        const ready=v.vents&&v.rest>=120&&!v.sealed;
+        const organic=drain?.organic||(ready?v.solution?.heptane/1000:0)||0;
+        const boundary=Math.max(0,ml-organic);
+        lower(0,boundary,organic?0xb2ccdc:p.water.material.color);
+        upper(boundary,ml,v.solution?.pigment||drain?.pigment?uv?0xff3464:0x628543:0xdfd9b6);
+        p.level=ml?level(ml):0;
+      };
+    }
+    if(id==='filter'){
+      wall([0,.013],[r,.014],[r,.16],[.046,.267],[.046,.316]);
+      const head=knob(.102,.084,porcelain,.361),neck=knob(.036,.075,steel,.29);
+      const cake=knob(.093,.006,green,.405);
+      const side=new T.Group();side.name='vacuum barb';side.position.set(-.147,.229,-.064);g.add(side);
+      rod([-.068,.194,-.031],side.position.toArray(),.019,steel,g).castShadow=false;
+      const jet=knob(.007,1,flat(0x547845),.16);
+      const feed=knob(.094,.014,flat(0x758744),.411);
+      return (v,uv,p,{ml,suction})=>{
+        const hasHead=v.slot!=='hand'||!v.ml;
+        head.visible=neck.visible=hasHead;
+        cake.visible=hasHead&&!!v.cake;
+        feed.visible=hasHead&&ml>0&&(v.solution?.pulp>0||suction<1);
+        const level=.017+.137*Math.sqrt(ml/spec.capacity)*(v.solution?.pulp&&hasHead?0:suction);
+        jet.visible=hasHead&&suction>0&&suction<1;
+        jet.scale.y=.253-level;jet.position.y=(level+.253)/2;
+        if(level<=.017)p.water.visible=false;
+        p.water.scale.x=p.water.scale.z=.88;
+        p.water.scale.y=Math.max(.0001,level-.017);p.water.position.y=.017+p.water.scale.y/2;
+        p.level=level;
+      };
+    }
+    if(id==='extractor'){
+      wall([0,.013],[r,.015],[r,.055],[.041,.23],[.041,H]);
+      ring(.041,.006,glassRim,0,H,0,g);
+      return (v,uv,p)=>{p.water.scale.x=p.water.scale.z=.59;g.rotation.z=v.agitate?.08*Math.sin(v.agitate*2):g.rotation.z;};
+    }
+    // The long tip and lower barrel must fit inside the bore even
+    // on the last draw. Keep the original foot and storage pitch.
+    cylinder(0,0,0,r*.9,H,g,r*.61*1.9);
+    return (v,uv,p)=>{p.water.scale.x=p.water.scale.z=.89;};
+  }
   const waterMat=flat(0x85b8c5,{transparent:true,opacity:.78,depthWrite:false});
   for(const [id,spec] of Object.entries(Glassware.specs)){
     const {shape,x,y,z,r,height}=spec;
-    const home=V(cabinet.position.x+x,y,cabinet.position.z+z);
+    const home=spec.chl?V(-hoodX-x,y,service.position.z-hoodZ-z):V(x,y,z).applyQuaternion(cabinet.quaternion).add(cabinet.position);
+    const guidedHome=spec.guidedX==null?home:V(spec.guidedX,y,z).applyQuaternion(cabinet.quaternion).add(cabinet.position);
     const group=part(...home.toArray());
+    group.rotation.copy(cabinet.rotation);
     const build={beaker,cylinder,flask}[shape];
-    let original,calibrated,plug;
-    if(shape==='beaker')build(0,0,0,r,height,group);
+    let original,calibrated,plug,showKit;
+    if(spec.chl)showKit=extractionPiece(id,spec,group);
+    else if(shape==='cell'){
+      box(.114,.025,.114,cleanGlass,0,.013,0,group);
+      for(const sign of [-1,1]){
+        box(.006,height,.115,cleanGlass,.055*sign,height/2,0,group);
+        box(.11,height,.006,cleanGlass,0,height/2,.055*sign,group);
+        box(.006,height,.006,glassRim,.053*sign,height/2,.057,group);
+        box(.115,.006,.006,glassRim,0,height,.055*sign,group);
+      }
+      box(.019,.065,.116,black,.05,height-.033,0,group);
+      box(.112,.014,.113,lilac,0,.023,0,group);
+      accessories.cellLabel=label(.149,.06,'CELL','800 µL','#f5efff','#443857',x,y-.032,.673,cabinet);
+    }else if(id==='dryVial'){
+      hollow([[0,.01],[r,.01],[r,height],[r-.008,height],[r-.008,.034],[0,.034]],0,0,0,group);
+      ring(r-.003,.004,glassRim,0,height,0,group);
+    }else if(shape==='beaker')build(0,0,0,r,height,group);
     else{
       original=new T.Group();calibrated=new T.Group();group.add(original,calibrated);
-      build(0,0,0,r,spec.shelfHeight??height,original);
+      if(!spec.tag)build(0,0,0,r,spec.shelfHeight??height,original);
       if(shape==='flask')plug=volumetric(spec,calibrated);
       else graduated(spec,calibrated);
     }
-    const water=tube(Glassware.radiusAt(spec,0),1,waterMat,0,0,0,group,false,32);
+    if(spec.tag){
+      const title=id==='dryVial'?'VIAL':spec.nominal+' mL '+spec.tag.at(-1);
+      const map=tex(256,84,(ctx,w,h)=>{
+        ctx.fillStyle='#ddd9e7';ctx.fillRect(0,0,w,h);
+        ctx.fillStyle='#312e40';ctx.font='bold 57px sans-serif';ctx.textAlign='center';
+        ctx.fillText(title,w/2,62,w-12);
+      });
+      const ink=new T.MeshBasicMaterial({map});
+      const pad=plane(.193,.063,ink,x,.207,.674,pads);
+      pad.userData.shelfId=id;
+      // Keep the identifier with the individual flask on either worktop.
+      const width=r*1.36;
+      for(const side of [1,-1]){
+        const print=plane(width,width*.328,ink,0,.032+(height-.032)*.205,side*(spec.profile?r*.92+.007:r+.001),group);
+        if(side<0)print.rotation.y=Math.PI;
+      }
+    }
+    // Bend one removable slip over the shoulder between the inventory
+    // plate and the graduation. Its texture is reused across edits.
+    let showNote;
+    if(shape==='flask'){
+      let previous='',paper,map,lastSlot;
+      showNote=(text,slot,eye)=>{
+        if(!text){if(paper)paper.visible=false;previous='';return;}
+        if(!paper){
+          map=tex(480,160,()=>{});
+          const surface=new T.PlaneGeometry(1,1,16,6);
+          const pos=surface.attributes.position;
+          for(let i=0;i<pos.count;i++){
+            const u=pos.getX(i),t=pos.getY(i);
+            const y=.032+(height-.032)*(.375+.142*t-.009*u);
+            const radius=Glassware.radiusAt(spec,y)+.008;
+            // Ease the edges away from the glass like slightly stiff paper.
+            const angle=u*1.83;
+            pos.setXYZ(i,radius*Math.sin(angle),y,radius*Math.cos(angle)+u*u*r*.48);
+          }
+          paper=put(surface,flat(0xffffff,{map}),0,0,0,calibrated,false);
+        }
+        // Face the label out on pickup or set-down. It stays fixed while
+        // the observer walks around a resting flask.
+        if(slot!==lastSlot||!previous||slot==='hand'&&!group.rotation.z){
+          const local=group.worldToLocal(eye.clone());
+          paper.rotation.y=slot==='cabinet'?0:Math.atan2(local.x,local.z);
+          lastSlot=slot;
+        }
+        if(previous===text)return;
+        previous=text;
+        paper.visible=true;
+        const ctx=map.image.getContext('2d');
+        ctx.fillStyle='#ebdafa';ctx.fillRect(0,0,480,160);
+        ctx.fillStyle='#cebbe5';ctx.fillRect(0,0,480,19);
+        ctx.beginPath();ctx.moveTo(440,160);ctx.lineTo(480,120);ctx.lineTo(480,160);ctx.fill();
+        ctx.fillStyle='#352a46';ctx.font='600 italic 95px sans-serif';
+        ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(text,240,92,436);
+        map.needsUpdate=true;
+      };
+    }
+    const water=shape==='cell'?box(.103,1,.103,waterMat.clone(),0,0,0,group,false):tube(Glassware.radiusAt(spec,0),1,waterMat.clone(),0,0,0,group,false,32);
+    if(id==='filter'||id.startsWith('organic')){
+      water.renderOrder=2;water.material.opacity=.91;
+    }
     water.visible=false;
     const halo=ring(r+.012,.005,softLit,0,.01,0,group);
     halo.visible=false;
     // Undissolved grains stay in the base until stirred.
     const bed=tube(.50,1,crystals,0,0,0,group,false,15,1);
     bed.visible=false;
-    pieces[id]={group,home,height,water,halo,bed,original,calibrated,plug,level:0};
+    pieces[id]={showKit,group,home,guidedHome,height,showNote,water,halo,bed,original,calibrated,plug,level:0};
   }
 
   // Two coats with modeled sleeves, collar facets and stitched pocket panels.
-  const coatRack=part(-3.30,0,.11);
+  const coatRack=new T.Group();
+  coatRack.name='Room 03 entry coat alcove';
+  coatRack.position.set(coatMount.x,0,coatMount.railZ);coatRack.scale.setScalar(.90);
+  coatRack.visible=false;world.add(coatRack);
   box(1.68,.126,.086,slab,0,2.72,.034,coatRack,false);
   for(const x of [-.53,0,.53]){
     tube(.027,.098,steel,x,2.735,.103,coatRack,false,14).rotation.x=Math.PI/2;
@@ -300,7 +572,7 @@ export function buildServiceRoom(h){
   label(.61,.12,'LAB COATS','ROOM 03','#e3d9eb','#413744',-.33,2.994,.09,coatRack);
 
   // Continuous wall line and low-output task fixtures echo the original bench.
-  box(9.76,.092,.10,slab,0,3.34,.033,service,false);
+  box(9.76+extension,.092,.10,slab,extension/2,3.34,.033,service,false);
   for(const [x,w,mat] of [[-.82,1.42,lit],[2.67,1.45,softLit]]){
     box(w+.1,.119,.19,charcoal,x,3.178,.112,service,false);
     box(w,.048,.127,mat,x,3.137,.174,service,false);
@@ -309,7 +581,7 @@ export function buildServiceRoom(h){
   const cabinetLight=new T.PointLight(0xc2b4df,8,4.9,2);cabinetLight.position.set(-2.82,3.34,7.14);world.add(cabinetLight);
   const stream=tube(.018,1,flat(0xb0d8dc,{transparent:true,opacity:.72}),0,0,.407,sink,false,16);
   stream.visible=false;
-  return {service,pieces,stream,screen,sink,instrument,cabinet,accessories,backWork};
+  return {extractionPiece,service,pieces,stream,screen,sink,instrument,cabinet,accessories,backWork,coatRack};
 }
 
 export function mountWallNotes(h,calendarMounted=false,infill){
@@ -336,19 +608,55 @@ export function mountWallNotes(h,calendarMounted=false,infill){
   }
   if(!calendarMounted){print(.64,.77,.50,3.40,'notes');print(.39,.49,1.15,3.18,'shift');}
 
-  // The right-hand wall closes the panorama with a recessed, uninteractive lab door.
+  // One physical leaf, detailed on both faces. The proximity sensor still owns the swing.
   const jamb=new T.Group();jamb.position.set(4.988,0,4.30);jamb.rotation.y=-Math.PI/2;world.add(jamb);
   const door=std(0x686478,.13,.64), doorTrim=std(0x9691a2,.40,.44);
-  box(1.18,2.68,.10,mat,0,1.34,.003,jamb,false);
-  box(1.03,2.59,.058,door,0,1.304,.073,jamb,false);
+  const leaf=new T.Group(),anchor=new T.Group();
+  anchor.position.x=-.53;leaf.position.x=.53;anchor.add(leaf);jamb.add(anchor);
+  jamb.userData.exitHinge=anchor;
+  leaf.name='Room 03 lab door';
+  const doorSkin=(l,r,b,t)=>box(r-l,t-b,.058,door,(l+r)/2,(b+t)/2,.073,leaf,false);
+  // Cut an actual opening so the vision panel works from either side.
+  const [vl,vr,vb,vt]=[-.185,.115,1.65,2.205];
+  doorSkin(-.515,.515,.009,vb);doorSkin(-.515,.515,vt,2.599);
+  doorSkin(-.515,vl,vb,vt);doorSkin(vr,.515,vb,vt);
+
   for(const x of [-.576,.576])box(.061,2.73,.053,doorTrim,x,1.35,.124,jamb,false);
   box(1.18,.055,.055,doorTrim,0,2.705,.122,jamb,false);
-  box(.36,.61,.022,mat,-.035,1.927,.110,jamb,false);
-  plane(.286,.537,flat(0x45465d),-.035,1.927,.129,jamb);
-  plane(.023,.51,flat(0x69677d),.065,1.928,.132,jamb).rotation.z=-.04;
-  box(.089,.21,.025,doorTrim,.36,1.025,.127,jamb,false);
-  box(.171,.031,.052,doorTrim,.314,1.066,.163,jamb,false);
+  const vision=plane(vr-vl,vt-vb,flat(0x92a1bb,{
+    transparent:true,opacity:.31,side:T.DoubleSide,depthWrite:false
+  }),-.035,(vb+vt)/2,.073,leaf);
+  vision.name='Room 03 glazed vision panel';
+  for(const z of [.038,.106]){
+    for(const x of [vl-.009,vr+.009])box(.028,.607,.022,mat,x,1.927,z,leaf,false);
+    for(const y of [vb-.009,vt+.009])box(.357,.026,.022,mat,-.035,y,z,leaf,false);
+    for(const x of [vl-.003,vr+.003])box(.007,.547,.025,doorTrim,x,1.927,z,leaf,false);
+  }
+  box(.089,.21,.025,doorTrim,.36,1.025,.127,leaf,false);
+  box(.171,.031,.052,doorTrim,.314,1.066,.163,leaf,false);
   h.label(.43,.106,'ROOM 03','LABORATORY','#e2d9e8','#42384d',.06,2.92,.057,jamb);
+  // Wrap the jamb trim to the gallery face and fit a stainless threshold.
+  const outer=new T.Group();outer.name='Room 03 gallery-side frame';jamb.add(outer);
+  for(const x of [-.577,.577]){
+    box(.068,2.696,.318,mat,x,1.346,-.050,outer,false);
+    box(.039,2.682,.033,doorTrim,x,1.345,-.210,outer,false);
+    box(.014,2.578,.018,mat,x*.907,1.311,-.072,outer,false);
+  }
+  box(1.222,.062,.315,mat,0,2.673,-.049,outer,false);
+  box(1.216,.044,.036,doorTrim,0,2.663,-.213,outer,false);
+  for(const z of [-.238,-.207,-.176])box(1.071,.011,.013,doorTrim,0,.006,z,outer,false);
+  const galleryTag=h.label(.431,.103,'ROOM 03','TEACHING LAB','#ece0eb','#41384f',0,2.531,.030,leaf);
+  galleryTag.rotation.y=Math.PI;
+  box(.449,.118,.020,mat,0,2.531,.043,leaf,false);
+  box(.089,.21,.021,doorTrim,.36,1.025,.033,leaf,false);
+  box(.034,.042,.066,doorTrim,.36,1.066,.006,leaf,false);
+  box(.164,.031,.033,doorTrim,.307,1.066,-.026,leaf,false);
+  box(.029,.038,.011,mat,.36,.977,.019,leaf,false);
+  for(const y of [.285,1.33,2.37])box(.032,.098,.033,doorTrim,-.513,y,.039,leaf,false);
+  box(.898,.205,.012,doorTrim,0,.172,.038,leaf,false);
+  for(const x of [-.416,.416])for(const y of [.091,.253])
+    box(.011,.011,.003,mat,x,y,.031,leaf,false);
+
   box(.14,.113,.023,doorTrim,.82,1.31,.058,jamb,false);
   box(.079,.070,.009,mat,.82,1.31,.074,jamb,false);
   box(1.18,.74,.045,doorTrim,-1.58,2.12,.047,jamb,false);

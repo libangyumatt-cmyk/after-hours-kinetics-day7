@@ -1,0 +1,231 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const G=require('../dist/glassware.js');
+const F=require('../dist/free-bench.js');
+const [pure,premix]=G.stocks;
+function put(s,id,slot){
+  assert.ok(G.move(s,id,'hand'));
+  assert.ok(G.move(s,id,slot));
+}
+test('two stock sources survive dilution and loaded/empty pan tare without a sequence lock',()=>{
+  const s=G.create(),v=s.vessels.beaker;
+  assert.equal(G.stockPour(s,pure,'beaker',10),0);
+  put(s,'beaker','pan');
+  assert.equal(G.reading(s),G.specs.beaker.mass);
+  G.tare(s);
+  assert.equal(G.stockPour(s,'Isopropanol','beaker',10),0);
+  assert.equal(G.stockPour(s,pure,'beaker',10000/35),10);
+  assert.equal(G.reading(s),7.89);
+  assert.equal(G.stockPour(s,premix,'beaker',10000/35),10);
+  assert.equal(G.strength(v.solution),'75% v/v ethanol');
+  assert.equal(G.reading(s),16.835);
+  G.tare(s);
+  assert.equal(G.reading(s),0);
+  put(s,'beaker','sink');
+  assert.equal(G.reading(s),-108.835);
+  G.tare(s);assert.equal(G.reading(s),0);
+  s.running=true;G.advance(s,1);
+  assert.equal(G.volume(v),38000);
+  assert.deepEqual(v.solution.stocks,[10000,10000]);
+  assert.equal(G.alcohol(v.solution),15000);
+  assert.equal(G.strength(v.solution),'39.47% v/v ethanol');
+});
+test('open first, fill later, pause without receiver and switch vessels under an open stopcock',()=>{
+  const s=G.create(),b=s.burette;
+  b.open=true;
+  assert.equal(G.dispense(s,10),0);
+  assert.equal(G.stockPour(s,premix,'burette',6000),50);
+  assert.equal(G.stockPour(s,pure,'burette',10),0);
+  assert.equal(G.dispense(s,30),0);
+  put(s,'beaker','buret');
+  assert.equal(G.dispense(s,1.25),2500);
+  assert.equal(G.alcohol(s.vessels.beaker.solution),1250);
+  put(s,'beaker','pan');
+  assert.equal(G.dispense(s,30),0);
+  put(s,'cylinder','buret');
+  b.open=false;assert.equal(G.dispense(s,5),0);
+  assert.equal(G.volume(b),47500);
+  b.open=true;assert.equal(G.dispense(s,60),47500);
+  assert.equal(G.volume(b),0);
+  assert.equal(G.alcohol(s.vessels.cylinder.solution),23750);
+  assert.equal(G.dispense(s,60),0);
+  assert.equal(G.stockPour(s,pure,'burette',2000),10);
+  assert.deepEqual(b.solution.stocks,[10000,0]);
+});
+test('glass to burette and full receiver cap retain every excess microlitre',()=>{
+  const s=G.create(),v=s.vessels.beaker;
+  put(s,'beaker','pan');
+  assert.equal(G.stockPour(s,pure,'beaker',2000),70);
+  G.move(s,'beaker','hand');
+  assert.equal(G.stockPour(s,premix,'burette',10),0);
+  assert.equal(G.charge(s,G.held(s),6000),50000);
+  assert.equal(G.pour(s,'burette'),0);
+  assert.equal(v.ml,20);
+  G.move(s,'beaker','pan');
+  G.stockPour(s,premix,'beaker',50000);
+  assert.equal(G.stockPour(s,premix,'beaker',100),0);
+  const t={held:true,volume:3};
+  assert.ok(G.transfer(s,'beaker',t));
+  put(s,'beaker','buret');s.burette.open=true;
+  assert.equal(G.dispense(s,3),3);
+  assert.equal(G.dispense(s,3),0);
+  assert.equal(G.volume(s.burette),49997);
+  assert.equal(v.ml,G.specs.beaker.capacity);
+  assert.ok(Math.abs(v.solution.stocks[0]+t.load.stocks[0]-20003)<1e-7);
+});
+test('a pipette aliquot and tube split preserve stock volumes all the way to waste',()=>{
+  const s=G.create(),f=F.create(),t={held:true,volume:500};
+  put(s,'beaker','pan');
+  for(const name of G.stocks)G.stockPour(s,name,'beaker',10000/35);
+  assert.ok(F.pipetteGlass(f,t,s,'beaker'));
+  assert.deepEqual(t.load.stocks,[250,250]);
+  assert.ok(F.add(f,t,'tube','control'));
+  t.volume=100;assert.ok(F.take(f,t,'tube','control'));
+  assert.deepEqual(f.tube.control.stocks,[200,200]);
+  assert.equal(G.strength(t.load),'75% v/v ethanol');
+  assert.ok(F.discard(f,t));
+  assert.equal(f.waste,100);
+  assert.deepEqual(f.stocks,[50,50]);
+  assert.deepEqual(s.vessels.beaker.solution.stocks,[9750,9750]);
+});
+
+test('the free bench can weigh powder gross, then zero the loaded paper and remove it',()=>{
+  const s=G.create();
+  for(const key of ['pad','pan','stand','salt','pan','stand'])assert.ok(G.balance(s,key,false,.0031));
+  assert.equal(G.reading(s),.4031);
+  G.tare(s);assert.equal(G.reading(s),0);
+  assert.ok(G.balance(s,'pan'));assert.equal(G.reading(s),-.4031);
+  assert.equal(s.solid,.0031);
+});
+test('a solvent mixture retains its identity at the vial capacity and is not a water blank',()=>{
+  const s=F.create();
+  F.setMode(s,'Absorbance');
+  const load=G.stockLiquid(premix,12000);
+  assert.equal(F.addLiquid(s,'vials:control',12000,load),500);
+  assert.deepEqual(s.vial.control.stocks,[0,500]);
+  assert.equal(F.prepareScan(s),null);
+  assert.equal(s.probe.error,'Not blank');
+});
+
+test('a graduated cylinder delivers measured liquid, not its rounded reading or nominal capacity',()=>{
+  const s=G.create(),v=s.vessels.cylinder3,beaker=s.vessels.beaker3;
+  put(s,'beaker3','pan');
+  put(s,'cylinder3','sink');
+  G.stockPour(s,premix,'cylinder3',952.2);
+  assert.equal(G.volume(v),33327);
+  assert.equal(G.volumeLabel(G.specs.cylinder3,v.ml),'≈ 33.3 mL');
+  G.move(s,'cylinder3','hand');
+  assert.equal(G.pour(s,'beaker3'),33.327);
+  assert.equal(v.ml,0);
+  assert.deepEqual(beaker.solution.stocks,[0,33327]);
+  G.move(s,'cylinder3','sink');
+  G.stockPour(s,pure,'cylinder3',2000);
+  G.move(s,'cylinder3','hand');
+  assert.equal(G.pour(s,'beaker3'),16.673);
+  assert.equal(G.pour(s,'beaker3'),0);
+  assert.deepEqual(beaker.solution.stocks,[16673,33327]);
+  assert.equal(G.charge(s,G.held(s),6000),50000);
+  assert.equal(G.volume(v),3327);
+  assert.ok(!G.move(s,'flask2','hand'));
+  assert.ok(G.move(s,'cylinder3','sink'));
+  put(s,'flask2','buret');
+  s.burette.open=true;assert.equal(G.dispense(s,2),4000);
+  assert.deepEqual(s.vessels.flask2.solution.stocks,[4000,0]);
+  assert.equal(G.alcohol(s.burette.solution),46000);
+  assert.ok(G.move(s,'cylinder3','hand'));
+  assert.equal(G.pour(s,'flask2'),3.327);
+  assert.deepEqual(s.vessels.flask2.solution.stocks,[7327,0]);
+});
+
+test('all cylinders accept either direct stock by tap or hold with no quota, selection or preview mutation',()=>{
+  for(const id of Object.keys(G.specs).filter(id=>G.specs[id].shape==='cylinder')){
+    const s=G.create(),v=s.vessels[id];
+    assert.ok(G.move(s,id,'hand')&&G.place(s,id,{x:.4,y:1.059,z:1}));
+    const cap=G.specs[id].capacity;
+    assert.equal(G.stockDose(s,pure,id,900),Math.min(cap*1000,31500));
+    assert.equal(v.ml,0);
+    assert.equal(G.stockPour(s,pure,id,49),1);
+    const second=Math.min(cap-1,14);
+    assert.equal(G.stockPour(s,premix,id,400),second);
+    assert.equal(G.alcohol(v.solution),1000+500*second);
+    assert.equal(G.stockPour(s,pure,id,50000),cap-1-second);
+    assert.equal(G.stockPour(s,premix,id,0),0);
+  }
+});
+
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-12,a+' != '+b);
+function mix(s){
+  assert.ok(G.balance(s,'rod'));
+  assert.ok(G.stir(s,'beaker'));
+  assert.ok(G.balance(s,'rod'));
+}
+test('5 mg salt in 2 mL ethanol: clear sampling leaves 3 mg, then the remainder dissolves',()=>{
+  const s=G.create(),v=s.vessels.beaker;
+  put(s,'beaker','pan');
+  G.balance(s,'pad');s.solid=.005;
+  G.tipPaper(s,'beaker');G.balance(s,'pad');
+  G.receive(v,G.stockLiquid(pure,2000));
+  G.tare(s);
+  mix(s);
+  near(G.reading(s),0);
+  near(G.concentration(v),1);near(v.solid,.003);
+  const tool={held:true,volume:500};
+  G.transfer(s,'beaker',tool);
+  near(tool.load.dissolved,.0005);near(v.solid,.003);near(v.solution.dissolved,.0015);
+  G.receive(v,G.stockLiquid(pure,4500));near(v.solid,.003);
+  mix(s);
+  near(G.concentration(v),.75);near(v.solution.dissolved,.0045);
+  near(v.solution.dissolved+tool.load.dissolved,.005);
+  assert.ok(!v.solid);
+});
+test('curcumin depends on actual solvent fractions, re-equilibrates and decants without its bed',()=>{
+  const s=G.create(),v=s.vessels.beaker;
+  put(s,'beaker','pan');
+  assert.equal(G.tipCurcumin(s,'Litmus','beaker',200),0);
+  assert.equal(G.tipCurcumin(s,'Curcumin','beaker',100),.005);
+  assert.equal(G.tipCurcumin(s,'Curcumin','flask',100),0);
+  G.receive(v,G.stockLiquid(pure,1000));
+  mix(s);
+  assert.ok(!v.solid);near(G.concentration(v),5);
+  put(s,'beaker','sink');s.running=true;G.advance(s,1/18);s.running=false;
+  put(s,'beaker','pan');
+  assert.equal(G.strength(v.solution),'50% v/v ethanol');
+  mix(s);
+  const bed=v.solid;
+  near(v.solution.curcumin,2*G.solubility.curcumin(.5));
+  near(v.curcuminSolid,bed);near(v.solution.curcumin+bed,.005);
+  assert.ok(bed>.004);
+  // Pour into a partially filled receiver to check a real headroom limit.
+  put(s,'beaker3','sink');s.running=true;G.advance(s,49/18);s.running=false;
+  const b=s.vessels.beaker3;
+  assert.ok(G.move(s,'beaker','hand'));
+  near(G.pour(s,'beaker3'),1);
+  near(v.solid,bed);near(b.solution.curcumin+v.solution.curcumin+v.solid,.005);
+  G.pour(s,'drain');near(v.curcuminSolid,bed);
+  near(G.discardSolid(s),bed);
+  assert.ok(!v.solid&&!v.curcuminSolid&&v.residue!=null);
+});
+test('mixed powders retain separate limits through motor cycles, fresh solvent and rack transfers',()=>{
+  const s=G.create(),v=s.vessels.beaker;
+  put(s,'beaker','plate');
+  G.tipCurcumin(s,'Curcumin','beaker',60);
+  G.balance(s,'jar');G.tipJar(s,'beaker');G.balance(s,'jar');
+  G.receive(v,G.stockLiquid(premix,1000));
+  G.motor(s,'bar');G.motor(s,'motor');
+  assert.ok(G.spin(s,3));assert.ok(!G.spin(s,30));assert.ok(!G.needsMix(v));
+  near(v.solution.curcumin,G.solubility.curcumin(.5));
+  near(v.solution.dissolved-v.solution.curcumin,G.solubility.salt(.5));
+  near(v.solid+v.solution.dissolved,.255);
+  assert.equal(G.tipCurcumin(s,'Curcumin','beaker',60),0);
+  G.receive(v,G.stockLiquid(premix,30000));
+  assert.ok(G.needsMix(v)&&G.spin(s,3));assert.ok(!v.solid);
+  const lab=F.create(),tool={held:true,volume:500};
+  G.transfer(s,'beaker',tool);
+  assert.ok(F.add(lab,tool,'tube','control'));
+  tool.volume=200;
+  assert.ok(F.take(lab,tool,'tube','control'));
+  G.transfer(s,'beaker',tool);
+  near(v.solution.curcumin+lab.tube.control.curcumin,.005);
+  near(v.solution.dissolved+lab.tube.control.dissolved,.255);
+});

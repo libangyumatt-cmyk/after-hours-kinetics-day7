@@ -39,9 +39,10 @@ test('the wall waits until in view, restarts if interrupted, and plays only once
 test('the bound leaves cover each original day once and only show live dates',()=>{
   const course=require('../dist/course-core');
   assert.deepEqual(ink.pages[0].days,course.days.map(d=>d.id));
-  assert.deepEqual(ink.pages.map(p=>p.title),['Kinetics Lab','CHEM M2LA']);
+  assert.deepEqual(ink.pages.map(p=>p.title),['Kinetics Lab','CHEM M2LA','Lab Safety']);
   assert.equal(ink.paged,true);
-  assert.deepEqual(ink.pages[1].days,[ink.vis.id]);
+  assert.deepEqual(ink.pages[1].days,[ink.vis.id,ink.iron.id,ink.clock.id,ink.chl.id]);
+  assert.deepEqual(ink.pages[2].days,ink.safety.map(d=>d.id));
   const cells=ink.layout(0);
   assert.equal(cells.length,9);
   assert.equal(new Set(cells.map(c=>c.x)).size,3);
@@ -49,7 +50,7 @@ test('the bound leaves cover each original day once and only show live dates',()
   const wall=ink.binding(1);
   for(const id of [8,9,1]){
     wall.enter(id);
-    for(const to of [-1,0,2])assert.equal(wall.flip(to,0,true),false);
+    for(const to of [-1,0,3])assert.equal(wall.flip(to,0,true),false);
     assert.deepEqual(wall.state(),{index:0,turn:null});
     assert.ok(wall.flip(1,0,true));wall.settle();
     wall.enter(ink.vis.id);assert.equal(wall.state().index,1);

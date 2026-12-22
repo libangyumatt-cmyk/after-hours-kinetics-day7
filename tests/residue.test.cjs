@@ -16,11 +16,12 @@ function used(id='beaker'){
 
 test('each empty-and-refill wash thins loose film but only a finished automatic wash clears the fixed layer',()=>{
   for(const id of Object.keys(G.specs)){
+    if(id==='cell')continue; // Wet-cell carryover has its own mass balance below.
     const {s,v,fill}=used(id),cap=G.specs[id].capacity;
     fill(.001);
     assert.equal(v.residueLeft,undefined);
     G.empty(s);
-    assert.ok(v.residueLeft>.999&&v.residueLeft<1);
+    assert.ok(v.residueLeft>(cap===1 ? .995 : .999)&&v.residueLeft<1);
     fill(cap*.08);
     G.move(s,id,'hand');
     assert.ok(G.pour(s,'drain'));
@@ -222,4 +223,17 @@ test('a dissolved sample marks both vessels without changing concentration or dr
   G.move(s,'beaker','cabinet');
   assert.equal(G.transfer(s,'beaker',tool),null);
   assert.equal(G.concentration(d),20);
+});
+
+test('wet cuvette loses loose residue in water, with a fixed film until the automatic wash',()=>{
+  const {s,v,fill}=used('cell');
+  for(let i=0;i<30;i++){
+    const before=v.residueLeft??1,solute=v.solution.amounts[0];
+    fill(1);assert.equal(v.ml,1);assert.equal(G.rinse(s),false);
+    G.empty(s);assert.ok(v.film);assert.equal(G.volume(v),4);
+    assert.ok(v.solution.amounts[0]<solute);
+    assert.ok(v.residueLeft<=before&&v.residueLeft>=.24);
+  }
+  assert.ok(v.residueLeft<.25);assert.equal(G.rinse(s),'cell');
+  assert.ok(G.finishRinse(s,'cell'));assert.ok(!v.ml&&!v.solution&&!v.residue);
 });

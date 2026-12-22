@@ -14,8 +14,8 @@ export function counterTools(h,service,hitbox){
   plate.position.y=1.059;
   service.parent.add(plate);
   const teal=flat(0xb5e0db),ceramic=std(0xcdcbd3,.15,.38);
-  box(.42,.087,.42,darkSteel,0,.046,0,plate,false);
-  box(.43,.063,.419,std(0x8c899d,.21,.56),0,.068,0,plate,false);
+  h.hardware.bevel(box(.42,.087,.42,darkSteel,0,.046,0,plate,false),.017);
+  h.hardware.bevel(box(.43,.063,.419,std(0x8c899d,.21,.56),0,.068,0,plate,false),.014);
   tube(.189,.018,charcoal,0,.107,-.018,plate,false,40);
   tube(.182,.014,ceramic,0,.121,-.018,plate,false,40);
   ring(.155,.002,steel,0,.129,-.018,plate);
@@ -23,6 +23,8 @@ export function counterTools(h,service,hitbox){
   lamp.rotation.x=Math.PI/2;
   const dial=tube(.03,.027,charcoal,.147,.061,.221,plate,false);
   dial.rotation.x=Math.PI/2;
+  h.hardware.grip(dial,28);
+  h.hardware.trim(plate,'magnet');
   box(.004,.003,.018,bone,0,.014,.014,dial,false);
   label(.19,.049,'MAGNETIC','STIRRER','#dfe9ea','#222831',-.04,.057,.211,plate);
   box(.116,.007,.025,charcoal,-.08,.102,.18,plate,false);

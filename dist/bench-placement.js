@@ -1,6 +1,9 @@
+import {deskRect,dryingTop,dryer,hoodX,hoodZ,hoodCase} from './room-layout.js?v=189';
 import * as T from './vendor/three.module.min.js';
-import {bayCentre,shelfSlots} from './aisle-furniture.js?v=97';
-import {bench,bindContact} from './lab-walk.js?v=83';
+import {standWidth,standDepth,leadClearance} from './burette.js?v=181';
+import {bayCentre,shelfSlots} from './aisle-furniture.js?v=154';
+import {isInstrumentSlot} from './instrument-lockers.js?v=1';
+import {bench,bindContact} from './lab-walk.js?v=189';
 
 // Bounds relative to each group's origin, including the rotated reader dial,
 // the timer display and the stock tray's off-centre lip. Last entry is lift.
@@ -9,8 +12,15 @@ export const homes={
   probe:{x:1.84,z:.22},stock:{x:-2.37,z:0},pipette:{x:-1.36,z:.145},waste:{x:-2.99,z:.88},
   magnet:{x:-1.735,z:7.025}
 };
+const halfWidth=standWidth/2+.016,halfDepth=standDepth/2+.019;
+export const timerScale=.83;
+export const uvHome={x:.66,z:1.31};
 const shapes={
-  timer:[-.42,.42,-.30,.30,.43],rack:[-.38,.38,-.21,.30,.50],
+  uv:[-.28,.28,-.095,.095,.164],
+  burette:[-halfWidth,halfWidth,-halfDepth,halfDepth,1.59],
+  vis:[-.362,.362,-.302,.402,.38],
+  timer:[-.42,.42,-.30,.30,.43].map(v=>v*timerScale),
+  rack:[-.38,.38,-.21,.30,.50],
   vials:[-.38,.38,-.19,.26,.36],probe:[-.66,.67,-.39,.47,.58],
   stock:[-.62,.78,-.34,.34,.54],pipette:[-.20,.20,-.165,.165,.78],
   waste:[-.28,.28,-.28,.28,.49],magnet:[-.23,.23,-.24,.24,.15]
@@ -19,11 +29,27 @@ const fixed=[[-2.33,-1.79,-.86,-.34,.58]];
 const ids=Object.keys(homes),surface=1.059;
 const preference='after-hours.free.layout.v1',legacy='after-hours.free.timer-position';
 export function assembly(part){
+  if(part==='glass:uv')return 'uv';
+  if(part==='glass:burette')return 'burette';
   if(part==='glass:plate')return 'magnet';
   const id=part?.split(':')[0];
-  return Object.hasOwn(homes,id)?id:null;
+  return Object.hasOwn(shapes,id)?id:null;
 }
-function bounds(id,{x,z}){
+// At the rear the timer is square to the counter instead of angled.
+// Allow a small clearance around the .74 base and the protruding LCD.
+const timerHalfWidth=.39*timerScale,timerHalfDepth=.265*timerScale;
+const onReturn=({x,z})=>x<elbowX&&z<frontZ;
+function bounds(id,p){
+  const {x,z}=p;
+  if(id==='uv'&&topFor(id,p)===rear&&onReturn(p)){
+    const [l,r,b,f,h]=shapes.uv;
+    return [x+b,x+f,z+l,z+r,h];
+  }
+  if(id==='timer'&&topFor(id,p)===rear){
+    const w=onReturn(p)?timerHalfDepth:timerHalfWidth;
+    const d=onReturn(p)?timerHalfWidth:timerHalfDepth;
+    return [x-w,x+w,z-d,z+d,shapes.timer[4]];
+  }
   const [l,r,b,f,h]=shapes[id];
   return [x+l,x+r,z+b,z+f,h];
 }
@@ -46,7 +72,7 @@ export function firstContact(ray,world,ignore){
       if(node.userData.reagent)reagent=node.userData.reagent;
       node=node.parent;
     }
-    if(!node&&(!ignore||id!==ignore&&kit!==ignore))return {id,kit,reagent,point:hit.point,distance:hit.distance};
+    if(!node&&(!ignore||id!==ignore&&kit!==ignore))return {id,kit,reagent,point:hit.point,distance:hit.distance,...(obj.userData.burette?{burette:true}:{})};
   }
   return null;
 }
@@ -64,25 +90,40 @@ export function clearLeads({x,y,z},r,leads){
 }
 // Only upper faces of the physical worktops are eligible. Coordinates are
 // world space, including the reversed service counter and west writing desk.
+// One connected counter, including the two flush leaves. Do not put a
+// collision seam through the elbow or between the balance and drying bays.
+const {wallX,wallZ,endZ,elbowX,frontZ,seamX}=dryingTop;
+const cutout=[elbowX,-.345,endZ,frontZ];
+const dryerBase=[dryer.x-dryer.width*dryer.scale/2,dryer.x+dryer.width*dryer.scale/2,
+  dryer.z-dryer.depth*dryer.scale/2,dryer.z+dryer.depth*dryer.scale/2];
 const tops=[
   {y:surface,area:[-bench.right,bench.right,bench.back,bench.front-.01],blocked:[[bench.cutX,bench.right,bench.back,bench.cutZ]]},
-  {y:.978,area:[-4.84,-4.19,2.616,6.624],blocked:[
-    [-4.84,-4.19,4.12,5.66], // clipboard, pen and paper stack
-    [-4.84,-4.51,3.67,4.11] // tray
-  ]},
+  {y:.978,area:deskRect([-2.004,2.004,.116,.766]),blocked:[
+    [-1.04,.50,.116,.766], // clipboard, pen and paper stack
+    [.51,.95,.116,.446] // tray
+  ].map(deskRect)},
   {y:1.021,area:[1.50,1.95,7.16,8.015],blocked:[[1.56,1.78,7.75,7.98]]},
   {y:1.021,area:[-.15,.30,7.16,8.015],blocked:[[-.15,.30,7.33,8.015]]},
-  {y:1.02,area:[-1.995,-.345,6.77,8.14],blocked:[
+  {y:1.02,area:[wallX+.04,-.345,endZ,wallZ-.04],blocked:[
+    cutout,dryerBase,[seamX,-.345,8.14,wallZ],
     [-1.997,-1.837,7.76,7.94], // upright stirring rod and socket
     [-1.51,-.79,7.45,8.07],[-1.84,-1.56,7.53,8],[-1.90,-1.50,7.40,7.55],
     [-.77,-.44,7.49,7.75],[-.76,-.46,7.82,8.12]
   ]}
 ];
-// Only the stirrer travels between the two equipment benches. Persist
-// its footprint in world X/Z and derive the height and facing from the top.
+// Cross-bench equipment keeps world X/Z. Derive its height and facing
+// from the counter on placement, while dragging and after reload.
 const rear=tops.at(-1);
+// The raised parking rail and the sash tracks never accept a working load.
+// Leave tall stands and wired assemblies on their existing worktops.
+const hood={y:1+hoodCase.deck,area:[
+  hoodX-hoodCase.clear/2,hoodX+hoodCase.clear/2,hoodZ+hoodCase.rail+.015,hoodZ+hoodCase.front-.042
+],blocked:[]};
+tops.push(hood);
+const hoodTools=new Set(['timer','uv','magnet','waste','vis']);
 function topFor(id,p){
-  return id==='magnet'&&p?.z>bench.front?rear:tops[0];
+  if(p?.z<bench.back&&hoodTools.has(id))return hood;
+  return (id==='timer'||id==='uv'||id==='magnet'||id==='burette')&&p?.z>bench.front?rear:tops[0];
 }
 function clearOf({x,z,r},[l,right,b,f]){
   return Math.hypot(Math.max(l-x,0,x-right),Math.max(b-z,0,z-f))>=r;
@@ -90,6 +131,7 @@ function clearOf({x,z,r},[l,right,b,f]){
 export function worktopAt({x,y,z}){
   return tops.find(top=>{
     const [l,r,b,f]=top.area;
+    if(top===rear&&(x>elbowX&&z<frontZ||x>seamX&&z>8.14))return false;
     return Math.abs(y-top.y)<.00001&&x>=l&&x<=r&&z>=b&&z<=f;
   });
 }
@@ -102,14 +144,15 @@ export function fitsGlass(p,r,layout=homes){
     obstacles(null,layout).every(box=>clearOf(disk,box));
 }
 function obstacles(id,layout){
-  return fixed.concat(ids.filter(key=>key!==id&&layout[key].slot===undefined).map(key=>bounds(key,layout[key])));
+  return fixed.concat(Object.keys(layout).filter(key=>key!==id&&layout[key].slot===undefined).map(key=>bounds(key,layout[key])));
 }
 export function fits(id,p,layout=homes,glass=[]){
   if(!Object.hasOwn(shapes,id)||!Number.isFinite(p?.x)||!Number.isFinite(p.z))return false;
   const box=bounds(id,p),[l,r,b,f]=box;
-  if(topFor(id,p)===rear){
-    const [left,right,back,front]=rear.area;
-    if(l<left||r>right||b<back||f>front||rear.blocked.some(other=>gap(box,other)<-epsilon))return false;
+  const top=topFor(id,p);
+  if(top!==tops[0]){
+    const [left,right,back,front]=top.area;
+    if(l<left||r>right||b<back||f>front||top.blocked.some(other=>gap(box,other)<-epsilon))return false;
   }else if(l < -bench.right||r>bench.right||b<bench.back||f>bench.front||
     (r>bench.cutX&&b<bench.cutZ))return false;
   return glass.every(p=>clearOf(p,box))&&obstacles(id,layout).every(other=>gap(box,other)>=-epsilon);
@@ -117,7 +160,8 @@ export function fits(id,p,layout=homes,glass=[]){
 // Extend the existing layout with a discriminated shelf location. An item
 // in hand keeps its last committed origin for cancellation and reload.
 export function shelfFits(slot,layout,except){
-  return shelfSlots.includes(slot)&&!ids.some(id=>id!==except&&layout[id].slot===slot);
+  const valid=shelfSlots.includes(slot)&&except!=='vis'||slot==='vis'&&except==='vis'||isInstrumentSlot(slot);
+  return valid&&!Object.keys(layout).some(id=>id!==except&&layout[id]?.slot===slot);
 }
 function persist(host,layout){
   try{
@@ -125,10 +169,64 @@ function persist(host,layout){
     host.localStorage.removeItem(legacy);
   }catch{/* Layout still works for this session when storage is blocked. */}
 }
-export function readLayout(host){
-  const result={...homes};
+// VIS has its own central bay. Keep the eight general-purpose
+// cupboard slots available and retain older layouts byte-for-byte on read.
+const visHome={slot:'vis'},standHome={x:2.94,z:1.12};
+// Resolve the wand last so changing its default position never
+// displaces an old glass, bottle or device. Reuse the general cabinet bays.
+function addUV(layout,saved,occupied){
+  if(shelfFits(saved?.slot,layout))return {slot:saved.slot};
+  const clear=p=>fits('uv',p,layout,occupied);
+  if(clear(saved))return {x:saved.x,z:saved.z};
+  if(clear(uvHome))return uvHome;
+  for(const top of [tops[0],rear]){
+    const [left,right,back,front]=top.area;
+    for(let z=back+.17;z<front;z+=.08)for(let x=left+.17;x<right;x+=.08){
+      if(clear({x,z}))return {x,z};
+    }
+  }
+  const slot=shelfSlots.find(slot=>shelfFits(slot,layout));
+  return slot===undefined?null:{slot};
+}
+export function readLayout(host,withVis=false,withStand=false,uvObstacles){
+  let data;
+  try{data=JSON.parse(host.localStorage.getItem(preference));}catch{}
+  const layout=readDevices(host,withVis,data);
+  if(withStand)addStand(layout,data?.burette);
+  if(uvObstacles||data?.uv){
+    const spot=addUV(layout,data?.uv,uvObstacles||[]);
+    if(spot)layout.uv=spot;
+  }
+  return layout;
+}
+// Add the stand after validating existing equipment. In particular a pre-v138
+// bench may already have the VIS or another device at the default site.
+function addStand(layout,saved){
+  if(shelfFits(saved?.slot,layout)){
+    layout.burette={slot:saved.slot};
+    return;
+  }
+  if(fits('burette',saved,layout)){
+    layout.burette={x:saved.x,z:saved.z};
+    return;
+  }
+  for(const z of [standHome.z,.34,-.01])for(const x of [standHome.x,3.29,2.42,1.81,1.2,.6,0,-.7,-1.4,-2.1,-2.93,-3.3]){
+    if(fitsGlass({x,y:surface,z},leadClearance,layout)){
+      layout.burette={x,z};
+      return;
+    }
+  }
+  // A heavily rearranged bench may have no free spot on the old search grid.
+  for(let z=1.33;z>-.83;z-=.08)for(let x=3.42;x>-3.43;x-=.08){
+    if(fits('burette',{x,z},layout)){
+      layout.burette={x,z};
+      return;
+    }
+  }
+}
+function readDevices(host,withVis,data){
+  const result=withVis?{...homes,vis:visHome}:{...homes};
   try{
-    const data=JSON.parse(host.localStorage.getItem(preference));
     if(!data){
       const p=JSON.parse(host.localStorage.getItem(legacy));
       if(fits('timer',p)){result.timer={x:p.x,z:p.z};persist(host,result);}
@@ -152,6 +250,8 @@ export function readLayout(host){
         result[id]=homes[id];again=true;
       }
     }
+    if(withVis&&isInstrumentSlot(data.vis?.slot)&&shelfFits(data.vis.slot,result,'vis'))result.vis={slot:data.vis.slot};
+    else if(withVis&&fits('vis',data.vis,result))result.vis={x:data.vis.x,z:data.vis.z};
   }catch{/* Missing or corrupt preferences use the canonical bench. */}
   return result;
 }
@@ -180,7 +280,7 @@ export function projectedFoot(){
   };
 }
 
-export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,pick,open,restore,storage,occupied=()=>[],locked=()=>false}){
+export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,pick,open,restore,storage,clearSite=()=>true,occupied=()=>[],locked=()=>false}){
   const canvas=renderer.domElement,station=stage.querySelector('#station'),hint=stage.querySelector('#bench-placement');
   const foot=projectedFoot(),items={},labels=[...stage.querySelectorAll('[data-part]')].filter(b=>assembly(b.dataset.part)&&!b.dataset.part.startsWith('probe:'));
   const outline=new T.LineLoop(new T.BufferGeometry().setFromPoints(
@@ -194,18 +294,35 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     items[id]={id,group,baseY:group.position.y,baseRotation:group.quaternion.clone(),scale:group.scale.clone(),casters};
   }
   let free=false,layout,grab=null,flight=null,skipClick=null;
-  const names={magnet:'Magnetic stirrer',timer:'Timer',pipette:'Pipette stand',stock:'Stock tray',vials:'Vial rack',waste:'Waste jar',rack:'Mixer',probe:'Probe'};
+  // The method records this same layout. Attaching or filing it never
+  // replaces the player's bench with an older arrangement.
+  let benchState;
+  function remember(){
+    if(benchState)benchState.layout=layout;
+    persist(window,layout);
+  }
+  const defaults={...homes,...(parts.uv?{uv:uvHome}:{}),...(parts.vis?{vis:visHome}:{}),...(parts.burette?{burette:standHome}:{})};
+  function load(host){
+    const saved=benchState?.reagents?.table;
+    const blocked=parts.uv?occupied().concat(Array.isArray(saved)?saved.map(p=>({...p,r:.11})):[]):undefined;
+    return readLayout(host,!!parts.vis,!!parts.burette,blocked);
+  }
+  const names={uv:'UV wand',burette:'Burette',vis:'VIS 03',magnet:'Magnetic stirrer',timer:'Timer',pipette:'Pipette stand',stock:'Stock tray',vials:'Vial rack',waste:'Waste jar',rack:'Mixer',probe:'Probe'};
   let held=null,pending=null,passage=null;
   const sound=id=>storage?.sound?.(id);
   const stored=id=>free&&layout[id]?.slot!==undefined;
-  const available=id=>!free||(!held&&!stored(assembly(id)));
+  const available=id=>!free||(!held&&!stored(id==='glass:valve'||id==='glass:buret'?'burette':assembly(id)));
   const ready=id=>!free||(!stored(id)&&held?.id!==id);
-  const inSlot=slot=>ids.find(id=>id!==held?.id&&layout[id].slot===slot);
+  const inSlot=slot=>Object.keys(defaults).find(id=>id!==held?.id&&layout[id]?.slot===slot);
+  function showSlots(holding){
+    storage.show(free,holding,inSlot);
+    storage.remote?.show(free,holding,inSlot);
+  }
   function refresh(){
     if(!storage)return;
-    storage.show(free,passage?null:held,inSlot);
+    showSlots(passage?null:held);
     storage.bar.hidden=!held;
-    if(held)storage.message.textContent=names[held.id]+(held.id==='magnet'?' · Tap a shelf or either bench':' · Tap a shelf or the bench');
+    if(held)storage.message.textContent=names[held.id];
     controls();frames();
   }
   function forget(){
@@ -229,7 +346,7 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     const item=held,origin=layout[item.id];held=null;
     if(destination){
       layout[item.id]=destination;
-      persist(window,layout);
+      remember();
     }
     if(destination?.slot!==undefined)crossDoor(item,false);
     else{
@@ -242,14 +359,21 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
   function place(hit,bay){
     if(!held||!free||!canGrab())return;
     if(bay&&bay.distance<=5.8&&(!hit||hit.distance>=bay.distance-.01)){
-      if(shelfFits(bay.slot,layout,held.id))return release({slot:bay.slot});
-      storage.message.textContent='Shelf occupied · Choose an empty spot';
-      return;
+      if(!isInstrumentSlot(bay.slot)&&(held.id==='vis')!==(bay.slot==='vis')){storage.message.textContent='VIS 03 · centre shelf';return;}
+      if(!shelfFits(bay.slot,layout,held.id)){
+        storage.message.textContent='Shelf occupied';
+        return;
+      }
+      if(held.id==='burette'&&!storage.stowBurette()){
+        storage.message.textContent='Remove the receiver before storage';
+        return;
+      }
+      return release({slot:bay.slot});
     }
-    if(hit&&hit.distance<=5.8&&worktopAt(hit.point)===topFor(held.id,hit.point)&&fits(held.id,hit.point,layout,occupied())){
+    if(hit&&hit.distance<=5.8&&worktopAt(hit.point)===topFor(held.id,hit.point)&&fits(held.id,hit.point,layout,occupied())&&clearSite(held.id,hit.point)){
       return release({x:hit.point.x,z:hit.point.z});
     }
-    storage.message.textContent='Choose a clear spot or an empty shelf';
+    storage.message.textContent='No space here';
   }
   function tap(part,e){
     const item=items[assembly(part)];
@@ -273,7 +397,8 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
       pending=null;
       if(selecting)return;
       if(!free||held||!canGrab())return;
-      if(!stored(item.id))open(part);
+      if(item.id==='uv')carry(item);
+      else if(!stored(item.id))open(part);
     },ms)};
   }
   function shadows(item,on){
@@ -289,7 +414,11 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     const size=Math.min(.46*w/(r-l),.43*h/height,.14);
     group.scale.copy(scale).multiplyScalar(size);
     group.position.set(w*.46,-h*.64,-depth).applyMatrix4(camera.matrixWorld);
-    group.quaternion.copy(camera.quaternion).multiply(handAngle);
+    if(id==='uv'){
+      group.scale.setScalar(Math.min(.96*w,.84*h,.25));
+      group.position.set(.52*w,-.64*h,-depth).applyMatrix4(camera.matrixWorld);
+      group.quaternion.copy(camera.quaternion).multiply(wandAngle);
+    }else group.quaternion.copy(camera.quaternion).multiply(handAngle);
   }
   // A placement is committed once, on acceptance. Only the render pose
   // travels. Closing a page or changing modes never replays the contact.
@@ -304,21 +433,21 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     // Capture the exact stored pose including any existing reader scaling.
     shelfPose(item,slot);
     const seat=group.position.clone(),size=group.scale.clone(),turn=group.quaternion.clone();
-    // Close to the desk there is no room to pass in front of the swept
-    // leaf. Bring the instrument up from below the door instead.
-    const depth=camera.position.x-seat.x;
+    // At close range align the load with the opening before the leaf swings.
+    const outward=(isInstrumentSlot(slot)?storage.remote.pose(slot).cases:storage.cases).getWorldDirection(new T.Vector3());
+    const depth=camera.position.clone().sub(seat).dot(outward);
     const low=1-T.MathUtils.smoothstep(depth,1.55,1.93);
     const reach=T.MathUtils.clamp(depth-.46,.35,1.04);
-    passage={item,out,slot,seat,size,turn,low,reach,start:performance.now(),contact:false};
+    passage={item,out,slot,seat,size,turn,outward,low,reach,start:performance.now(),contact:false};
     if(!out)handPose(item);
   }
   function finishPassage(){
     if(!passage)return;
     const {item,out,slot}=passage;
     passage=null;
-    storage.swing(slot,0);
+    swing(slot,0);
     if(out)handPose(item);else land(item);
-    storage.show(free,held,inSlot);
+    showSlots(held);
     frames();
   }
   function advancePassage(now){
@@ -327,7 +456,7 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     const t=out?1-u:u,smooth=T.MathUtils.smoothstep;
     // Open outwards, align in front of the leaf, slide in straight and
     // settle the final few millimetres before the hinge eases shut.
-    storage.swing(slot,smooth(t,.08*low,.29)*(1-smooth(t,.76,1)));
+    swing(slot,smooth(t,.08*low,.29)*(1-smooth(t,.76,1)));
     const {group}=item;
     handPose(item);
     const approach=smooth(t,.045,.46-.12*low),insert=smooth(t,.46+.06*low,.72);
@@ -337,10 +466,9 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     group.scale.lerp(size,approach).multiplyScalar(1-.54*low*approach*(1-insert));
     group.position.lerp(seat,approach);
     const lift=.035*approach*(1-smooth(t,.67,.75));
-    // Cabinet local +Z faces into the room along world +X.
-    group.position.x+=approach*(1-insert)*reach;
+    group.position.addScaledVector(passage.outward,approach*(1-insert)*reach);
     const duck=low*smooth(t,0,.11)*(1-smooth(t,.34,.52));
-    group.position.y=T.MathUtils.lerp(group.position.y+lift,1.30,duck);
+    group.position.y=T.MathUtils.lerp(group.position.y+lift,seat.y+.06,duck);
     if(!passage.contact&&u>=(out ? .29 : .75)){
       passage.contact=true;
       sound(out?'kit-move':'kit-shelf');
@@ -348,41 +476,54 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     if(u===1)finishPassage();
     return !!passage;
   }
+  function swing(slot,t){
+    if(isInstrumentSlot(slot))storage.remote.swing(slot,t);
+    else storage.swing(slot,t);
+  }
   function shelfPose(item,slot){
     const {group}=item;
-    const {x,y}=bayCentre(slot);
+    const {cases,x,y,width,depth,height,front}=isInstrumentSlot(slot)?storage.remote.pose(slot):{
+      ...bayCentre(slot),cases:storage.cases,width:.48,depth:slot==='vis'?.41:.36,height:.37,front:.474
+    };
     const [l,r,b,f,h]=shapes[item.id];
-    const size=Math.min(.48/(r-l),.36/(f-b),.37/h);
+    const size=Math.min(width/(r-l),depth/(f-b),height/h);
     group.scale.copy(item.scale).multiplyScalar(size);
-    group.position.copy(storage.cases.localToWorld(new T.Vector3(
-      x-(l+r)*.5*size,y+(item.baseY-surface)*size,.474-f*size)));
-    group.rotation.set(0,Math.PI/2,0);
+    group.position.copy(cases.localToWorld(new T.Vector3(
+      x-(l+r)*.5*size,y+(item.baseY-surface)*size,front-f*size)));
+    cases.getWorldQuaternion(group.quaternion);
+  }
+  function faceAisle(item,p){
+    item.group.rotation.y=(item.id==='timer'||item.id==='uv')&&onReturn(p)?Math.PI/2:Math.PI;
   }
   function land(item){
-    const p=(free?layout:homes)[item.id];
+    const p=(free?layout:defaults)[item.id];
+    if(!p)return;
     const {group}=item;
     if(p.slot!==undefined)shelfPose(item,p.slot);
     else{
       group.scale.copy(item.scale);
       group.quaternion.copy(item.baseRotation);
       const top=topFor(item.id,p);
-      if(top===rear)group.rotation.y=Math.PI;
+      if(top===rear)faceAisle(item,p);
       group.position.set(p.x,item.baseY+(top.y-surface),p.z);
     }
     shadows(item,true);
   }
   function displaced(a,b){
-    return a.slot!==undefined||Math.hypot(a.x-b.x,a.z-b.z)>.001;
+    return a.slot!==undefined||b.slot!==undefined||Math.hypot(a.x-b.x,a.z-b.z)>.001;
   }
   function save(id,{x,z}){
-    layout[id]={x,z};persist(window,layout);
+    layout[id]={x,z};remember();
     controls();
   }
   function moved(id){
+    if(id==='uv')return free&&(!layout.uv||displaced(uvHome,layout.uv));
+    if(id==='burette')return free&&(!layout[id]||displaced(standHome,layout[id]));
+    if(id==='vis')return free&&!stored(id);
     return free&&(layout[id].x!==homes[id].x||layout[id].z!==homes[id].z);
   }
   function controls(){
-    restore.hidden=!free||!ids.some(moved);
+    restore.hidden=!free||!Object.keys(defaults).some(moved);
     const reset=station.querySelector('[data-timer="reset"]');
     if(reset&&free){
       reset.disabled=!fits('timer',homes.timer,layout,occupied());
@@ -392,6 +533,8 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
   function clearance(item,x,z){
     const box=bounds(item.id,{x,z});
     let height=.075;
+    if(topFor(item.id,{x,z})===rear)
+      height=Math.max(height,.67*(1-T.MathUtils.smoothstep(gap(box,dryerBase),-.035,.035)));
     const glass=occupied().map(({x,z,r,height})=>[x-r,x+r,z-r,z+r,height+.05]);
     for(const other of obstacles(item.id,layout).concat(glass)){
       height=Math.max(height,other[4]*(1-T.MathUtils.smoothstep(gap(box,other),-.035,.035)));
@@ -416,12 +559,13 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     const {item}=grab,{id,group,baseY}=item;
     const top=topFor(id,layout[id]);
     const p=grab.keyboard?grab:foot.project(camera,canvas.getBoundingClientRect(),grab,top.y);
-    grab.valid=!!p&&topFor(id,p)===top&&fits(id,p,layout,occupied());
+    grab.valid=!!p&&topFor(id,p)===top&&fits(id,p,layout,occupied())&&clearSite(id,p);
     if(p){
       // Limit only the off-table preview. Never commit a clamped position.
       const [left,right,back,front]=top.area;
       const x=T.MathUtils.clamp(p.x,left,right);
       const z=T.MathUtils.clamp(p.z,back,front);
+      if(top===rear&&(id==='timer'||id==='uv'))faceAisle(item,{x,z});
       group.position.set(x,baseY+(top.y-surface)+clearance(item,x,z),z);
     }
     const [l,r,b,f]=bounds(id,group.position);
@@ -433,7 +577,7 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     grab.moved=true;
     if(flight){land(flight.item);flight=null;}
     stage.classList.add('placing-kit');
-    hint.textContent='No space here · Release to return';
+    hint.textContent='No space here';
     shadows(grab.item,false);
     outline.visible=true;
   }
@@ -483,7 +627,10 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     stage.classList.remove('placing-kit');
     hint.hidden=true;outline.visible=false;
     const changed=e&&g.valid&&free&&canGrab()&&!locked(g.item.id)&&displaced(layout[g.item.id],g.item.group.position);
-    if(changed)save(g.item.id,g.item.group.position);
+    if(changed){
+      save(g.item.id,g.item.group.position);
+      if(g.item.id==='uv')storage?.changed();
+    }
     settle(g.item,changed);
   }
   // Each grab has one owner. The camera and walk stick retain their own contacts.
@@ -500,6 +647,9 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
   for(const label of labels){
     label.addEventListener('click',e=>{
       if(skipClick===label&&e.detail){e.preventDefault();e.stopImmediatePropagation();}
+      else if(label.dataset.part==='glass:uv'&&free){
+        e.preventDefault();e.stopImmediatePropagation();carry(items.uv);
+      }
       skipClick=null;
     },true);
     label.addEventListener('contextmenu',e=>{if(grab?.label===label)e.preventDefault();});
@@ -530,13 +680,13 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
       return;
     }
     const glass=occupied();
-    if(ids.some(id=>locked(id)&&moved(id)||!fits(id,homes[id],homes,glass))){
+    if(Object.keys(defaults).some(id=>locked(id)&&moved(id)||defaults[id].slot===undefined&&!fits(id,defaults[id],defaults,glass))){
       restore.textContent='Move the glassware first';
       window.setTimeout(()=>{restore.textContent='Restore bench layout';},1800);
       return;
     }
-    finishPassage();forget();layout={...homes};flight=null;
-    persist(window,layout);
+    finishPassage();forget();layout={...defaults};flight=null;
+    remember();
     refresh();
     for(const item of Object.values(items))land(item);
     renderer.shadowMap.needsUpdate=true;controls();frames();storage?.changed();
@@ -558,12 +708,23 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
 
   function sync(state){
     if(grab&&(!state.free||!canGrab()||locked(grab.item.id)))cancel();
+    if(state.free){
+      benchState=state.practical;
+      if(!layout&&benchState?.layout){
+        layout=load({localStorage:{getItem:()=>JSON.stringify(benchState.layout)}});
+      }
+      layout??=load(window);
+      if(benchState)benchState.layout=layout;
+      // A saved switch setting from the former stand cannot power a wand.
+      if(parts.uv&&benchState?.glass)delete benchState.glass.uv;
+    }
     if(free!==!!state.free){
+      if(grab)cancel();
       finishPassage();
       forget();
       held=null;
       free=!!state.free;
-      if(free)layout??=readLayout(window);
+      if(free)layout??=load(window);
       for(const label of labels){
         if(free)label.setAttribute('aria-description','Double-tap or Shift + Enter to carry. Drag or use Shift + arrows to move. Escape cancels.');
         else label.removeAttribute('aria-description');
@@ -594,10 +755,12 @@ export function mountBench({stage,parts,camera,frames,renderer,reduced,canGrab,p
     }
     return !!flight;
   }
+  const wandAngle=new T.Quaternion().setFromEuler(new T.Euler(.2,-.78,-.45));
   const handAngle=new T.Quaternion().setFromEuler(new T.Euler(.28,-.22,0));
   return {sync,update,cancel,moved,ready,available,tap,forget,place,inSlot,stored,
+    installed:id=>!!layout?.[id]&&!stored(id),
     settled:id=>ready(id)&&flight?.item.id!==id&&grab?.item.id!==id&&!passage,
-    holding:()=>held?.id,owns:e=>grab?.id===e.pointerId,active:()=>!!grab||!!(passage&&!held),
+    inHand:id=>held?.id===id&&!passage,holding:()=>held?.id,owns:e=>grab?.id===e.pointerId,active:()=>!!grab||!!(passage&&!held),
     fitsGlass:(p,r)=>free&&!held&&!grab&&!flight&&fitsGlass(p,r,layout)
   };
 }

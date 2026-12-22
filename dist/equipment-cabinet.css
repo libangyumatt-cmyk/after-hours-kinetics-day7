@@ -1,0 +1,33 @@
+/* Day 00 tools remain on the actual shelves; the note does not touch the camera. */
+#quick-start[hidden],#guide-invite,#equipment-cabinet[hidden],#guide-level-bar[hidden]{display:none!important}
+#guide-sticky{position:absolute;z-index:4;transform:translate(-50%,-50%) rotate(-3deg);min-height:48px;min-width:148px;padding:.28rem .62rem;color:#38283a;font:700 .91rem Georgia,serif;line-height:1.1;box-shadow:2px 3px 8px #130c1fa6;border-radius:4px;border:1px solid #a27eaf;background:linear-gradient(138deg,#f2e1fa,#d8bce9);touch-action:manipulation}
+#guide-sticky small{display:block;color:#704d62;font:700 .62rem var(--mono);letter-spacing:.08em;margin-bottom:.15rem}
+#guide-sticky:hover{color:#261d32;background:#fff1d8}
+#guide-level-bar{position:absolute;z-index:5;inset:10px 9px auto;display:flex;align-items:flex-start;justify-content:space-between;gap:.65rem;pointer-events:none}
+#guide-level-bar div{background:#261d33e8;color:#efe4f8;border-radius:5px;padding:.43rem .58rem}
+#guide-level-bar strong,#guide-level-bar span{display:block}
+#guide-level-bar strong{font:700 .77rem var(--mono)}
+#guide-level-bar span{margin-top:.20rem;font-size:.83rem;color:#d8c9e4}
+#guide-level-exit,#equipment-dismiss{pointer-events:auto;min-height:44px;background:#2c2439ef;padding:.4rem .65rem;font-size:.82rem;white-space:nowrap}
+#guide-direct-finder{display:none;position:absolute;z-index:4;bottom:10px;right:11px;color:#eaddf5;border:1px solid #675275;border-radius:7px;padding:.14rem .38rem;background:#282132ef;font-size:.79rem}
+.viewport[data-scene="orientation"] #guide-direct-finder{display:block}
+#guide-equipment-list{width:min(45vw,11.7rem);min-height:39px;color:#f3e7fb;background:#30253a;border:0;font:inherit}
+#equipment-cabinet{position:absolute;z-index:5;right:12px;top:73px;width:min(30%,282px);max-height:calc(100% - 135px);overflow:auto;overscroll-behavior:contain;background:#282032f0;color:#f4eafa;border:1px solid #8a719d;border-radius:8px;padding:.72rem .79rem}
+#equipment-cabinet .equipment-note-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.45rem}
+#cabinet-kind{font:700 .64rem var(--mono);color:#e0bfee;letter-spacing:.032em;text-transform:uppercase}
+#cabinet-name{font:normal 1.3rem/1.1 Georgia,serif;margin:.22rem 0 .55rem}
+#cabinet-copy p{font-size:.91rem;line-height:1.35;margin:0 0 .58rem}
+#cabinet-copy strong{display:block;color:#e1bded;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;margin-bottom:.10rem}
+#equipment-dismiss{font-size:1.28rem;line-height:1;min-width:39px;min-height:39px;padding:0}
+.viewport[data-scene="orientation"] :is(.viewport-top,#book-in-view,#tool-feedback,#cue-bearing,#reagent-door,#walk-views,#walk-toggle){display:none!important}
+.mainbench:has(.viewport[data-scene="orientation"]) :is(#day-strip,#phone-day-goal,#open-notes){display:none!important}
+.shell:has(.viewport[data-scene="orientation"]) .modes{visibility:hidden;pointer-events:none}
+.no-3d #guide-sticky:not([hidden]){top:auto;bottom:50px;left:50%}
+@media(max-width:679px){
+  #guide-level-bar span{font-size:.72rem}
+  #guide-level-bar strong{font-size:.64rem}
+  #guide-direct-finder{bottom:9px;right:7px}
+  #equipment-cabinet{top:auto;bottom:58px;right:7px;left:7px;width:auto;max-height:35%;padding:.53rem .64rem}
+  #cabinet-name{font-size:1.14rem;margin:.15rem 0 .35rem}
+  #cabinet-copy p{font-size:.85rem}
+}

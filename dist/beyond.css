@@ -1,0 +1,105 @@
+#beyond-menu,#beyond{font:15px/1.4 system-ui,sans-serif;color:#302c41}
+#beyond[hidden],#b-paper[hidden],#wall-days [data-beyond][hidden]{display:none!important}
+#beyond-menu,#b-paper{background:#fff6e8;border:1px solid #b4a39f;padding:clamp(14px,3vw,28px);border-radius:14px;box-shadow:0 16px 50px #0f142650;overflow:auto;overscroll-behavior:contain}
+#beyond-menu{width:min(650px,94vw);max-height:90dvh;margin:auto}
+#beyond-menu::backdrop{background:#191527a6}
+:is(#beyond-menu,#beyond) header{display:flex;align-items:flex-start;gap:6px}
+:is(#beyond-menu,#beyond) header div{flex:1}
+:is(#beyond-menu,#beyond) h2,#b-paper h3{font:700 clamp(22px,3vw,32px)/1.06 Georgia,serif;margin:3px 0 5px}
+:is(#beyond-menu,#beyond) small{font:700 12px/1.2 monospace;letter-spacing:.09em;color:#276359}
+:is(#beyond-menu,#beyond) button{font:650 14px/1.15 system-ui,sans-serif;border-radius:9px;color:#fff7ea;background:#343049;border:1px solid #a397b5;padding:8px 13px;pointer-events:auto;min-height:44px;touch-action:manipulation;cursor:pointer}
+:is(#beyond-menu,#beyond) button:focus-visible{outline:3px solid #fdac4a;outline-offset:2px}
+#beyond-menu p{margin:10px 0;font-size:14px}
+.beyond-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
+#beyond-menu [data-lesson]{display:grid;text-align:left;align-content:start;gap:6px;padding:16px;background:#f6ead9;color:#342e43;border-color:#cab9b2}
+#beyond-menu [data-lesson]:hover{background:#e0ebd9;border-color:#477b6d}
+#beyond-menu [data-lesson] b{font:700 21px/1.1 Georgia,serif}
+#beyond-menu [data-lesson] span{font:500 13px/1.3 system-ui;color:#605566}
+#beyond{position:absolute;inset:0;z-index:5;pointer-events:none}
+#beyond header{padding:12px clamp(12px,2vw,25px) 24px;color:#fff6e8;background:linear-gradient(#131526ea,#161a2bae 64%,transparent)}
+#beyond header small{color:#c2efda}
+#beyond footer{position:absolute;bottom:15px;left:max(143px,22%);right:14px;width:min(620px,72%);margin:auto;padding:13px 16px;color:#fff5e9;border-radius:11px;background:#19172bef;box-shadow:0 2px 9px #18162944}
+#b-message{margin:0}
+#b-options,#b-buttons,#b-turn{display:flex;flex-wrap:wrap;gap:6px}
+#b-options:not(:empty),#b-buttons{margin-top:10px}
+#beyond #b-options button:first-child,#beyond #b-buttons button:last-child{background:#c4e5d0;color:#163d37;border-color:#dbf2de}
+#beyond #b-options button[aria-pressed=true]{background:#d1bcff;color:#281940}
+#b-turn{position:absolute;bottom:146px;left:17px}
+#b-turn button{font-size:24px;padding:0;width:46px;background:#27243ed9}
+#b-paper{position:absolute;inset:0;width:min(540px,93%);height:fit-content;max-height:90%;margin:auto;pointer-events:auto;box-shadow:0 0 0 100vmax #151225a8}
+#b-paper p{margin:11px 0}
+#b-paper strong{display:block;color:#2a5a50}
+#beyond:has(#b-paper:not([hidden])) :is(footer,#b-turn,header){display:none}
+@media(max-width:650px){
+  #beyond-menu .beyond-grid{grid-template-columns:1fr;gap:6px;margin:12px 0}
+  #beyond-menu [data-lesson]{padding:10px 13px;gap:4px}
+  #beyond h2{font-size:20px}
+  #beyond header{padding:9px 8px 18px}
+  #beyond small{font-size:11px}
+  #beyond button{font-size:13px;padding:7px 9px}
+  #beyond footer{bottom:9px;left:112px;right:7px;width:auto;font-size:13px;padding:10px}
+  #b-turn{left:8px;bottom:122px}
+}
+@media(max-height:470px){
+  #beyond header{padding:5px 10px 14px}
+  #beyond h2{font-size:20px}
+  #beyond footer{padding:8px 10px;bottom:6px;font-size:13px}
+  #b-turn{bottom:106px}
+}
+
+#beyond-menu summary{color:#23564e;font-weight:650;padding:11px 0;cursor:pointer}
+#beyond-menu details{border-block:1px solid #d6c9ba}
+#beyond-menu details .beyond-grid{margin-top:0}
+
+/* Leave the lower part of the demo visible behind the short water cue. */
+@media(min-width:761px){
+  #beyond[data-station] footer:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;bottom:9px;padding:8px 12px}
+  #beyond[data-station] #b-options{margin:0;flex-shrink:0}
+}
+
+/* A fixed simulator, with a direct exit option even on a portrait screen. */
+#viewport:has(#beyond[data-response]:not([hidden])) #walk,
+#beyond[data-response] #b-turn{display:none!important}
+#beyond-menu [data-lesson=response]{grid-column:1/-1;background:#dcebe3;border-color:#649887}
+#beyond-menu [data-lesson=response]:hover{background:#cbe4da}
+#beyond[data-response] footer{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  left:8px;right:8px;width:auto;max-width:785px;bottom:7px;padding:7px 10px;
+}
+#beyond[data-response] footer[hidden]{display:none}
+#beyond[data-response] #b-options{margin:0;flex-shrink:0}
+#beyond[data-response] #b-options [data-act=evacuate]{background:#175449;color:#f1fff2;border-color:#90d8b4}
+#beyond[data-response] #b-paper{font-size:14px;line-height:1.3;padding:13px 15px}
+#beyond[data-response] #b-copy p{margin:8px 0}
+#beyond[data-response] #b-copy p:not(:last-child) strong{display:inline;margin-right:.6em}
+#beyond[data-response] header{padding:7px 10px 12px}
+@media(max-width:700px){
+  #beyond[data-response] footer{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;font-size:13px;line-height:1.2}
+  #beyond[data-response] #b-options button{flex:1;padding:5px}
+  #beyond[data-response] h2{font-size:18px}
+  #beyond[data-response] header button{padding:7px}
+}
+@media(max-height:470px) and (min-width:550px){
+  #beyond[data-response] footer{display:flex;bottom:3px;padding:4px 8px;font-size:12px}
+  #beyond[data-response] #b-options button{flex:none}
+}
+
+#b-aim:not([hidden]){
+  position:absolute;inset:0;cursor:crosshair;pointer-events:auto;
+  touch-action:none;user-select:none;-webkit-touch-callout:none;
+}
+#beyond[data-response] header{position:relative;z-index:1}
+#beyond[data-response] #b-options [data-act=spray]{
+  touch-action:none;user-select:none;-webkit-touch-callout:none;
+  background:#ffe4a4;color:#262034;border-color:#ffecc5;
+}
+#beyond[data-response][data-spraying] #b-options [data-act=spray]{
+  background:#7de4cc;box-shadow:inset 0 0 0 2px #1b5c56;
+}
+@media(max-width:700px){
+  #beyond[data-response] footer{grid-template-rows:minmax(2.4em,auto) auto}
+  #beyond[data-response] #b-options{flex-wrap:nowrap}
+  #beyond[data-response] #b-options button{font-size:12px;line-height:1.1;min-width:0}
+  #beyond[data-response] #b-options [data-act=spray]{font-size:14px}
+  #beyond[data-response] #b-place{font-size:10px;letter-spacing:.04em}
+}
